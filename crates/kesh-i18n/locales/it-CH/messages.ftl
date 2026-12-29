@@ -3115,7 +3115,7 @@ api-keys-toast-copy-failed = Copia non riuscita — seleziona e copia manualment
 api-keys-toast-revoke-success = Chiave revocata.
 
 # Story 17-4b — Recupero della password via email (rendering backend, DC10)
-error-smtp-send-failed = Invio dell'email non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verifica prima di inviare di nuovo.
+error-smtp-send-failed = Invio dell'email non riuscito. Se il server di invio ha tardato a rispondere o se la connessione si è interrotta, il messaggio potrebbe essere partito: verifica prima di inviare di nuovo.
 
 # Story 20-3b1 — invio fattura via e-mail
 error-smtp-not-configured = L'invio di e-mail non è configurato su questa istanza (variabili KESH_SMTP_*).
@@ -3125,6 +3125,7 @@ error-invoice-due-date-before-date = La scadenza non può essere anteriore alla 
 error-invoice-list-payment-needs-validated = Una fattura in bozza o annullata non ha un pagamento: scegliete un altro stato o tutti i pagamenti
 error-contact-archived = Il contatto della fattura è archiviato. Riattivarlo prima di inviare la fattura per e-mail.
 error-email-sent-invoice-gone = L'e-mail è stata inviata al contatto, ma la fattura è stata eliminata nel frattempo — non è stato possibile contrassegnarla come « inviata ». Non inviare di nuovo l'e-mail.
+error-email-sent-not-recorded = L'e-mail è stata inviata al contatto, ma Kesh non ha potuto registrare l'invio: la fattura non è contrassegnata come « inviata ». Non inviare di nuovo l'e-mail.
 error-company-email-invalid = L'indirizzo e-mail dell'azienda non è valido.
 error-invalid-or-expired-token = Link di reimpostazione non valido o scaduto.
 email-password-reset-subject = Reimpostazione della password Kesh
@@ -3468,7 +3469,8 @@ error-reminder-nothing-due = Su questa fattura non resta nulla da esigere: nessu
 error-reminder-amounts-changed = L'importo dovuto è cambiato dall'anteprima (è arrivato un pagamento): riaprire l'anteprima prima di inviare.
 reminders-error-rate-limited = Limite di invio raggiunto
 reminders-error-database-error = Errore tecnico
-reminders-error-smtp-failed = Invio e-mail non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verificate prima di inviare di nuovo.
+reminders-error-smtp-failed = Invio e-mail non riuscito. Se la connessione si è interrotta, il messaggio potrebbe essere partito: verificate prima di inviare di nuovo.
+reminders-error-smtp-timeout = Il server di invio non ha risposto in tempo: il messaggio potrebbe essere partito. Verificate presso il cliente prima di inviare di nuovo.
 reminders-error-not-attempted = Non inviato: l’invio in blocco si è fermato prima di questa fattura. Inviatela di nuovo.
 reminders-error-sent-but-gone = E-mail inviata, ma la fattura è scomparsa nel frattempo (non registrato)
 reminders-error-sent-not-recorded = E-mail inviata, ma non registrata (errore tecnico)

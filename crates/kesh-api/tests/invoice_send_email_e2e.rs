@@ -808,6 +808,89 @@ async fn smtp_failure_returns_500_and_does_not_mark(pool: MySqlPool) {
     assert_eq!(count_audit_emailed(&pool, invoice_id).await, 0);
 }
 
+/// #2332 — l'e-mail est parti, la base refuse le marquage : **409** `EMAIL_SENT_NOT_RECORDED`, qui
+/// dit de ne pas renvoyer, et non un 500 ; la facture n'est pas marquée et l'envoi laisse sa trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn envoi_parti_mais_non_marque_est_un_409_avec_trace(pool: MySqlPool) {
+    let (_, _, invoice_id) = seed_sendable(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    // Seul le marquage échoue : le figeage du PDF, avant l'envoi, passe.
+    sqlx::raw_sql(
+        "CREATE TRIGGER t_refus_marquage BEFORE UPDATE ON invoices FOR EACH ROW \
+         BEGIN IF NOT (NEW.emailed_at <=> OLD.emailed_at) THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'panne simulée'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(&token)
+        .json(&json!({ "subject": "Objet", "body": "b" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 409);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "EMAIL_SENT_NOT_RECORDED", "{body}");
+    assert_eq!(mock.sent_emails().len(), 1, "l'e-mail est parti une fois");
+    let (emailed_at, emailed_to) = fetch_emailed(&pool, invoice_id).await;
+    assert!(emailed_at.is_none() && emailed_to.is_none(), "non marquée");
+    assert_eq!(count_audit_emailed(&pool, invoice_id).await, 1);
+    let details = last_audit_emailed_details(&pool, invoice_id).await;
+    assert_eq!(details["recordFailed"], true, "{details}");
+    assert_eq!(details["to"], "pia@example.ch");
+    assert_eq!(details["subject"], "Objet");
+}
+
+/// #2332 — un interblocage pendant le marquage : seul le **marquage** est rejoué. L'e-mail part une
+/// fois, la facture est marquée, une seule trace. Le déclencheur lève une 1213 à la première
+/// écriture seulement (compteur MyISAM, que l'annulation n'efface pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn marquage_rejoue_sur_interblocage_sans_renvoyer_l_e_mail(pool: MySqlPool) {
+    let (_, _, invoice_id) = seed_sendable(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    sqlx::raw_sql(
+        "CREATE TABLE t_2332 (n INT NOT NULL) ENGINE = MyISAM; INSERT INTO t_2332 VALUES (0); \
+         CREATE TRIGGER t_2332_interblocage BEFORE UPDATE ON invoices FOR EACH ROW \
+         BEGIN IF NOT (NEW.emailed_at <=> OLD.emailed_at) AND (SELECT n FROM t_2332) = 0 THEN \
+         UPDATE t_2332 SET n = n + 1; \
+         SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'interblocage simulé'; \
+         END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(&token)
+        .json(&json!({ "subject": "Objet", "body": "b" }))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status();
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(statut, 200, "{body}");
+    let leve: i32 = sqlx::query_scalar("SELECT n FROM t_2332")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(leve, 1, "la 1213 a bien été levée, une fois");
+    assert_eq!(mock.sent_emails().len(), 1, "un seul e-mail");
+    assert!(fetch_emailed(&pool, invoice_id).await.0.is_some());
+    assert_eq!(count_audit_emailed(&pool, invoice_id).await, 1);
+    let details = last_audit_emailed_details(&pool, invoice_id).await;
+    assert!(details["recordFailed"].is_null(), "{details}");
+}
+
 /// SMTP non configuré (smtp_ready=false) → 412 SMTP_NOT_CONFIGURED, aucune
 /// capture mock (garde AVANT l'envoi — anti « envoi fantôme » NoopMailer).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1501,6 +1584,68 @@ async fn send_reminder_is_dated_by_the_app_clock(pool: MySqlPool) {
     assert_eq!(sent_at, instant.naive_utc());
 }
 
+/// #2332 — un interblocage pendant l'enregistrement d'un rappel envoyé, seul puis par lot : seul
+/// l'**enregistrement** est rejoué. Un e-mail, un rappel, une trace par facture. Le déclencheur
+/// lève une 1213 à la première trace de chaque facture, donc **après** l'insertion du rappel
+/// (compteur MyISAM, que l'annulation n'efface pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn enregistrement_d_un_rappel_rejoue_sans_renvoyer_l_e_mail(pool: MySqlPool) {
+    let ids = seed_lot_de_trois(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
+    sqlx::raw_sql(
+        "CREATE TABLE t_rappel (id BIGINT PRIMARY KEY) ENGINE = MyISAM; \
+         CREATE TRIGGER t_rappel_interblocage BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'invoice.reminder_sent' \
+                   AND NOT EXISTS (SELECT 1 FROM t_rappel WHERE id = NEW.entity_id) THEN \
+         INSERT INTO t_rappel VALUES (NEW.entity_id); \
+         SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'interblocage simulé'; \
+         END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{}/reminders/send", ids[0])))
+        .bearer_auth(&token)
+        .json(&json!({ "levelNumber": 1, "subject": "x", "body": "y" }))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status();
+    let seul: serde_json::Value = resp.json().await.unwrap();
+    let par_lot = lot(&app, &token, &ids[1..]).await;
+    assert_eq!(statut, 201, "{seul}");
+    assert_eq!(
+        par_lot["accepted"].as_array().unwrap().len(),
+        2,
+        "{par_lot}"
+    );
+
+    let levees: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM t_rappel")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(levees, 3, "une 1213 levée par facture");
+    assert_eq!(mock.sent_emails().len(), 3, "un seul e-mail par facture");
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 1);
+        let traces: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_log \
+             WHERE action = 'invoice.reminder_sent' AND entity_id = ?",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(traces, 1, "une seule trace");
+    }
+}
+
 /// Gardes unitaire : facture suspendue → 422 DUNNING_PAUSED, AUCUN e-mail parti (C1).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn send_reminder_paused_rejected_before_smtp(pool: MySqlPool) {
@@ -1984,6 +2129,8 @@ async fn send_reminder_batch_smtp_failure_is_per_invoice(pool: MySqlPool) {
     assert_eq!(failed.len(), 2, "les 2 factures échouent individuellement");
     for f in failed {
         assert_eq!(f["errorCode"], "SMTP_SEND_FAILED");
+        // #2275 : hors échéance de Kesh, aucun délai dépassé n'est annoncé.
+        assert!(f["details"].is_null(), "{f}");
     }
     // Aucun e-mail parti → aucune trace, cohérent avec l'unitaire.
     assert_eq!(reminder_count(&pool, a).await, 0);
@@ -3016,6 +3163,8 @@ async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlP
     let e = echecs(&body);
     assert_eq!(e.len(), 3, "les trois factures sont en failed[] : {body}");
     assert!(e.iter().all(|(_, code, _)| code == "SMTP_SEND_FAILED"));
+    // #2275 : la seule tentée dit que son envoi est resté sans réponse.
+    assert_eq!(body["failed"][0]["details"], json!({ "timeout": true }));
     assert_eq!(
         e.iter().filter(|(_, _, skipped)| *skipped).count(),
         2,

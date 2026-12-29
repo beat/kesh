@@ -1130,6 +1130,69 @@ async fn partiels_residuels_supprimes(pool: MySqlPool) {
 // Verrou (AC27, AC35)
 // ============================================================================
 
+/// #725 — verrou tenu par une opération figée : un export et un import complets rendent
+/// 409 `BACKUP_IN_PROGRESS` après le délai, sans rien écrire, et le verrou reste à qui le tient.
+/// Celui qui l'obtient avant la fin du délai va, lui, à son terme.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn verrou_fige_export_et_import_rendent_409(pool: MySqlPool) {
+    let i = monter(pool.clone()).await;
+    let now = instant(0);
+    assert_eq!(
+        run_once(&i.state, TestEnv::large(), now, Trigger::Schedule)
+            .await
+            .unwrap(),
+        OK
+    );
+    let octets = std::fs::read(i.auto().join(nom_de_sauvegarde(now))).unwrap();
+    let exporter = || {
+        i.client
+            .get(i.url("/api/v1/admin/full-export"))
+            .header("Authorization", format!("Bearer {}", i.jwt))
+            .send()
+    };
+    let importer = i
+        .client
+        .post(i.url("/api/v1/admin/full-import"))
+        .header("Authorization", format!("Bearer {}", i.jwt))
+        .multipart(
+            multipart::Form::new().part("file", multipart::Part::bytes(octets).file_name("a")),
+        )
+        .send();
+    let audits = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_log")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let avant = audits().await;
+
+    let garde = i.state.backup_lock.clone().lock_owned().await;
+    let reponses = tokio::time::timeout(
+        kesh_api::routes::admin::DELAI_ATTENTE_DU_VERROU + Duration::from_secs(20),
+        async { tokio::join!(exporter(), importer) },
+    )
+    .await
+    .expect("export et import ne doivent pas attendre sans fin");
+    for (nom, r) in [("export", reponses.0), ("import", reponses.1)] {
+        let r = r.unwrap();
+        assert_eq!(r.status(), 409, "{nom}");
+        let corps: Value = r.json().await.unwrap();
+        assert_eq!(corps["error"]["code"], "BACKUP_IN_PROGRESS", "{nom}");
+    }
+    assert_eq!(audits().await, avant, "rien d'écrit");
+    assert!(
+        i.state.backup_lock.clone().try_lock_owned().is_err(),
+        "l'opération en cours garde le verrou"
+    );
+
+    // Rendu pendant l'attente : l'export aboutit.
+    let (r, ()) = tokio::join!(exporter(), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        drop(garde);
+    });
+    assert_eq!(r.unwrap().status(), 200);
+}
+
 /// Verrou tenu (comme par un import) : `run_once` saute sans attendre ni
 /// écrire (tue M-c6) ; `POST …/run` rend 409 `BACKUP_IN_PROGRESS` (tue
 /// M-c17) ; après la libération, `run_once` écrit.

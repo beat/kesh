@@ -3115,7 +3115,7 @@ api-keys-toast-copy-failed = Kopieren nicht möglich — bitte manuell markieren
 api-keys-toast-revoke-success = Schlüssel widerrufen.
 
 # Story 17-4b — Passwort-Wiederherstellung per E-Mail (Backend-Rendering, DC10)
-error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
+error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Hat der Versandserver zu langsam geantwortet oder wurde die Verbindung unterbrochen, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
 
 # Story 20-3b1 — Rechnungsversand per E-Mail
 error-smtp-not-configured = Der E-Mail-Versand ist auf dieser Instanz nicht konfiguriert (Variablen KESH_SMTP_*).
@@ -3125,6 +3125,7 @@ error-invoice-due-date-before-date = Das Fälligkeitsdatum darf nicht vor dem Re
 error-invoice-list-payment-needs-validated = Ein Entwurf oder eine stornierte Rechnung hat keine Zahlung: Wählen Sie einen anderen Status oder alle Zahlungen
 error-contact-archived = Der Kontakt der Rechnung ist archiviert. Reaktivieren Sie ihn, bevor Sie die Rechnung per E-Mail senden.
 error-email-sent-invoice-gone = Die E-Mail wurde dem Kontakt zugestellt, aber die Rechnung wurde zwischenzeitlich gelöscht — sie konnte nicht als « gesendet » markiert werden. Senden Sie die E-Mail nicht erneut.
+error-email-sent-not-recorded = Die E-Mail wurde dem Kontakt gesendet, aber Kesh konnte den Versand nicht erfassen: Die Rechnung ist nicht als « gesendet » markiert. Senden Sie die E-Mail nicht erneut.
 error-company-email-invalid = Die E-Mail-Adresse des Unternehmens ist ungültig.
 error-invalid-or-expired-token = Ungültiger oder abgelaufener Link zum Zurücksetzen des Passworts.
 email-password-reset-subject = Zurücksetzen Ihres Kesh-Passworts
@@ -3470,7 +3471,8 @@ error-reminder-nothing-due = Auf dieser Rechnung ist nichts mehr offen: keine Ma
 error-reminder-amounts-changed = Der offene Betrag hat sich seit der Vorschau geändert (eine Zahlung ist eingegangen): Öffnen Sie die Vorschau erneut, bevor Sie senden.
 reminders-error-rate-limited = Sendelimit erreicht
 reminders-error-database-error = Technischer Fehler
-reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
+reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen. Wurde die Verbindung unterbrochen, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
+reminders-error-smtp-timeout = Der Versandserver hat nicht rechtzeitig geantwortet: Die Nachricht ist möglicherweise versandt worden. Fragen Sie beim Kunden nach, bevor Sie erneut senden.
 reminders-error-not-attempted = Nicht versandt: Der Sammelversand wurde vor dieser Rechnung angehalten. Senden Sie sie erneut.
 reminders-error-sent-but-gone = E-Mail gesendet, aber die Rechnung ist zwischenzeitlich verschwunden (nicht erfasst)
 reminders-error-sent-not-recorded = E-Mail gesendet, aber nicht erfasst (technischer Fehler)

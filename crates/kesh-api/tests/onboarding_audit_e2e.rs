@@ -1444,13 +1444,11 @@ fn selective_trigger(action: &str) -> String {
     )
 }
 
-/// Test 2 (15-7b1, AC 1) — atomicité de la DERNIÈRE transaction de
-/// `seed_demo` : l'échec d'une écriture d'audit annule la levée du drapeau
-/// provisoire, les réglages, les taux, l'étape et l'autre entrée. Les quatre
-/// premières validations (société renommée, plan, exercice) sont commitées
-/// AVANT elle : ce résidu est asserté, et le rejeu échoue — atomicité des
-/// quatre premières validations hors périmètre, suivie par #538.
-async fn seed_demo_last_transaction_is_atomic(pool: MySqlPool, failing_action: &str) {
+/// Test 2 (15-7b1, AC 1 ; #538) — atomicité de `seed_demo` : l'échec d'une
+/// écriture d'audit annule **tout** — le renommage de la société, le plan,
+/// l'exercice, la levée du drapeau provisoire, les réglages, les taux, l'étape
+/// et l'autre entrée —, et le chargement se relance.
+async fn seed_demo_writes_all_or_nothing(pool: MySqlPool, failing_action: &str) {
     let (app, token, company_id) = bootstrap(&pool).await;
     assert!(
         is_stub(&pool, company_id).await,
@@ -1470,7 +1468,7 @@ async fn seed_demo_last_transaction_is_atomic(pool: MySqlPool, failing_action: &
     let (status, body) = post(&app, &token, "seed-demo", None).await;
     assert_eq!(status, 500, "{body}");
 
-    // La dernière transaction est annulée en entier.
+    // La transaction est annulée en entier.
     assert_eq!(audit_count(&pool).await, audit, "aucune entrée neuve");
     let demo_seeded: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM audit_log WHERE action = 'installation.demo_seeded'",
@@ -1492,33 +1490,33 @@ async fn seed_demo_last_transaction_is_atomic(pool: MySqlPool, failing_action: &
         0
     );
 
-    // Résidu des quatre premières validations, commitées avant elle (#538).
-    assert!(accounts_count(&pool, company_id).await > 0, "plan commité");
+    // #538 : ni plan, ni exercice, ni société renommée.
+    assert_eq!(accounts_count(&pool, company_id).await, 0, "aucun compte");
     assert_eq!(
         count_for_company(&pool, "fiscal_years", company_id).await,
-        1
+        0
     );
-    assert_ne!(
+    assert_eq!(
         company_snapshot(&pool, company_id).await.0,
         name_before,
-        "société renommée"
+        "société non renommée"
     );
 
-    // Rejeu impossible : `bulk_create_from_chart` fait des INSERT secs et
-    // `create_for_seed` refuse le chevauchement — 500 jusqu'à une remise à
-    // zéro (#538).
+    // La cause levée, le chargement se relance et aboutit.
     sqlx::raw_sql("DROP TRIGGER t_15_7b1_fail")
         .execute(&pool)
         .await
         .unwrap();
     let (status, body) = post(&app, &token, "seed-demo", None).await;
-    assert_eq!(status, 500, "rejeu après échec : {body}");
+    assert_eq!(status, 200, "relance après échec : {body}");
+    assert!(accounts_count(&pool, company_id).await > 0);
+    assert_eq!(state_row(&pool).await.0, 3);
 }
 
 /// Test 2 — le déclencheur fait échouer la SECONDE écriture (l'étape).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn seed_demo_is_atomic_with_its_step_entry(pool: MySqlPool) {
-    seed_demo_last_transaction_is_atomic(pool, "installation.step_completed").await;
+    seed_demo_writes_all_or_nothing(pool, "installation.step_completed").await;
 }
 
 /// Test 2, variante — le déclencheur fait échouer la synthèse
@@ -1527,7 +1525,7 @@ async fn seed_demo_is_atomic_with_its_step_entry(pool: MySqlPool) {
 /// écriture d'audit de la transaction.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn seed_demo_is_atomic_with_its_synthesis_entry(pool: MySqlPool) {
-    seed_demo_last_transaction_is_atomic(pool, "installation.demo_seeded").await;
+    seed_demo_writes_all_or_nothing(pool, "installation.demo_seeded").await;
 }
 
 /// Test 2, variante (Story tva1-1a, AC-9) — le déclencheur fait échouer la
@@ -1535,7 +1533,7 @@ async fn seed_demo_is_atomic_with_its_synthesis_entry(pool: MySqlPool) {
 /// taux 2018-2023, aucune entrée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn seed_demo_is_atomic_with_its_swiss_set_entry(pool: MySqlPool) {
-    seed_demo_last_transaction_is_atomic(pool, "vat_code.swiss_set_installed").await;
+    seed_demo_writes_all_or_nothing(pool, "vat_code.swiss_set_installed").await;
 }
 
 // --- Test 3 (15-7b1) --------------------------------------------------------
@@ -1594,7 +1592,7 @@ async fn seed_demo_by_session_is_attributed_to_the_admin(pool: MySqlPool) {
 /// `NewAuditLogEntry::user(` dans `kesh-seed` : garde de régression (vert dès
 /// avant la story ; la preuve de l'AC 7 est le test 3). (b) Plus d'`UPDATE` du
 /// drapeau provisoire dans le handler : `clear_stub_in_tx` le lève dans la
-/// dernière transaction — aucun test de comportement ne distinguerait un
+/// transaction du chargement — aucun test de comportement ne distinguerait un
 /// `UPDATE` résiduel redondant (R-1/F-2 de la validation P1).
 ///
 /// Revue P1 (B-4 = A-4) : les deux sources sont **normalisées** avant la
@@ -1638,10 +1636,10 @@ async fn is_demo(pool: &MySqlPool) -> bool {
         .unwrap()
 }
 
-/// Ce que la dernière transaction de `seed_demo` n'a PAS écrit : ni synthèse,
+/// Ce qu'un `seed_demo` refusé n'a PAS écrit : ni synthèse,
 /// ni entrée neuve, ni étape (ni version), ni levée du drapeau provisoire, ni
 /// réglages, ni taux, ni `is_demo`.
-async fn assert_last_transaction_wrote_nothing(
+async fn assert_transaction_wrote_nothing(
     pool: &MySqlPool,
     company_id: i64,
     audit_before: &[String],
@@ -1671,8 +1669,7 @@ async fn assert_last_transaction_wrote_nothing(
 /// Revue P1 (E-1 = A-1) — la revérification de l'étape SOUS VERROU, prouvée
 /// sans le handler (dont la pré-vérification non verrouillée la masquerait) :
 /// `kesh_seed::seed_demo` appelé directement sur une installation déjà passée
-/// à l'étape `step` rend `StepAlreadyCompleted`, et sa dernière transaction
-/// n'écrit rien. Les quatre premières validations, elles, ont commité (#538).
+/// à l'étape `step` rend `StepAlreadyCompleted` et n'écrit rien (#538).
 async fn seed_demo_refuses_a_passed_step_under_lock(pool: MySqlPool, step: i32) {
     let (app, token, company_id) = bootstrap(&pool).await;
     assert!(
@@ -1696,10 +1693,8 @@ async fn seed_demo_refuses_a_passed_step_under_lock(pool: MySqlPool, step: i32) 
         matches!(result, Err(kesh_seed::SeedError::StepAlreadyCompleted)),
         "étape {step} : {result:?}"
     );
-    assert_last_transaction_wrote_nothing(&pool, company_id, &audit, state).await;
-    // Résidu des quatre premières validations (#538) : la garde est bien
-    // celle de la DERNIÈRE transaction, non une garde amont.
-    assert!(accounts_count(&pool, company_id).await > 0, "plan commité");
+    assert_transaction_wrote_nothing(&pool, company_id, &audit, state).await;
+    assert_eq!(accounts_count(&pool, company_id).await, 0, "aucun compte");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1712,13 +1707,11 @@ async fn seed_demo_refuses_step_4_under_lock(pool: MySqlPool) {
     seed_demo_refuses_a_passed_step_under_lock(pool, 4).await;
 }
 
-/// Revue P1 (E-1 = A-1) — le 400 du handler sur la course `start-production`
-/// contre `seed-demo`, rendue déterministe : un déclencheur franchit l'étape
-/// au moment où `create_for_seed` insère l'exercice — après la
-/// pré-vérification non verrouillée, avant la dernière transaction. La route
-/// rend `400 ONBOARDING_STEP_ALREADY_COMPLETED` (et non 500), et la dernière
-/// transaction n'écrit rien. Le résidu (société renommée, plan, exercice) est
-/// celui de #538.
+/// Revue P1 (E-1 = A-1), #538 — la course `start-production` contre `seed-demo`,
+/// rendue déterministe : une transaction tient `onboarding_state`, le chargement
+/// passe sa pré-vérification puis attend ce verrou, l'étape est franchie et
+/// commitée. La route rend `400 ONBOARDING_STEP_ALREADY_COMPLETED` (et non 500),
+/// et l'installation de production ne porte aucune donnée de démonstration.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn seed_demo_race_with_start_production_is_a_400(pool: MySqlPool) {
     let (app, token, company_id) = bootstrap(&pool).await;
@@ -1728,31 +1721,46 @@ async fn seed_demo_race_with_start_production_is_a_400(pool: MySqlPool) {
     );
     to_demo_step(&app, &token).await;
     let audit = audit_sequence(&pool).await;
-    sqlx::raw_sql(
-        "CREATE TRIGGER t_15_7b1_race AFTER INSERT ON fiscal_years FOR EACH ROW \
-         UPDATE onboarding_state SET step_completed = 3",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    let name_before = company_snapshot(&pool, company_id).await.0;
 
-    let (status, body) = post(&app, &token, "seed-demo", None).await;
+    let mut production = pool.begin().await.unwrap();
+    sqlx::query(kesh_db::repositories::onboarding::LOCK_SQL)
+        .fetch_all(&mut *production)
+        .await
+        .unwrap();
+    let franchir = async {
+        assert!(
+            kesh_db::test_fixtures::attendre_une_requete_en_cours(
+                &pool,
+                &["onboarding_state", "FOR UPDATE"],
+                || false
+            )
+            .await
+        );
+        sqlx::query("UPDATE onboarding_state SET step_completed = 3")
+            .execute(&mut *production)
+            .await
+            .unwrap();
+        production.commit().await.unwrap();
+    };
+    let ((status, body), ()) = tokio::join!(post(&app, &token, "seed-demo", None), franchir);
     assert_eq!(status, 400, "{body}");
     assert_eq!(body["error"]["code"], "ONBOARDING_STEP_ALREADY_COMPLETED");
 
     let state = state_row(&pool).await;
-    assert_eq!(state.0, 3, "l'étape franchie par le déclencheur");
-    assert_last_transaction_wrote_nothing(&pool, company_id, &audit, state).await;
+    assert_eq!(state.0, 3, "l'étape franchie par la production");
+    assert_transaction_wrote_nothing(&pool, company_id, &audit, state).await;
+    assert_eq!(accounts_count(&pool, company_id).await, 0, "aucun compte");
     assert_eq!(
         count_for_company(&pool, "fiscal_years", company_id).await,
-        1,
-        "le déclencheur a bien joué"
+        0
     );
+    assert_eq!(company_snapshot(&pool, company_id).await.0, name_before);
 }
 
 /// Revue P1 (B-3) — le prédicat de rejeu, sur une VRAIE erreur 1213 rendue
 /// par MariaDB (`SIGNAL … MYSQL_ERRNO = 1213`) et passée par `map_db_error`,
-/// comme `final_attempt` la voit : reconnue ; une autre erreur de base (1205),
+/// comme `seed_attempt` la voit : reconnue ; une autre erreur de base (1205),
 /// une erreur de dépôt et le refus d'étape ne le sont pas.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn is_seed_retryable_accepts_1213_and_only_it(pool: MySqlPool) {
@@ -1774,14 +1782,14 @@ async fn is_seed_retryable_accepts_1213_and_only_it(pool: MySqlPool) {
     assert!(!is_seed_retryable(&SeedAttemptError::StepAlreadyCompleted));
 }
 
-/// Revue P1 (B-3) — le rejeu de la dernière transaction, de bout en bout : un
+/// Revue P1 (B-3) — le rejeu de la transaction, de bout en bout : un
 /// déclencheur lève une 1213 à la PREMIÈRE écriture de la synthèse, et à elle
 /// seule (compteur dans une table MyISAM, que l'annulation n'efface pas).
 /// Le second essai aboutit : 200, une seule synthèse, l'étape franchie une
 /// fois. Sans rejeu (prédicat faux ou `retry_with` retiré), la route rendrait
 /// 500.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn seed_demo_last_transaction_is_replayed_on_deadlock(pool: MySqlPool) {
+async fn seed_demo_is_replayed_on_deadlock(pool: MySqlPool) {
     let (app, token, company_id) = bootstrap(&pool).await;
     to_demo_step(&app, &token).await;
     let before = audit_sequence(&pool).await;

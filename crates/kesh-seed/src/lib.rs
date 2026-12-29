@@ -15,11 +15,12 @@ use chrono::Datelike;
 use kesh_db::backup::reset_cleared_tables;
 use kesh_db::entities::audit_log::{AUDIT_ENTITY_ID_NONE, Acteur, NewAuditLogEntry};
 use kesh_db::entities::onboarding::UiMode;
-use kesh_db::entities::{Language, NewFiscalYear, OrgType};
+use kesh_db::entities::{Company, CompanyUpdate, Language, NewFiscalYear, OrgType};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::companies::OrphanPrincipals;
 use kesh_db::repositories::{
-    audit_log, companies, company_invoice_settings, fiscal_years, onboarding, vat_codes, vat_rates,
+    accounts, audit_log, companies, company_invoice_settings, fiscal_years, onboarding, vat_codes,
+    vat_rates,
 };
 use kesh_db::retry::{DEFAULT_MAX_DEADLOCK_ATTEMPTS, is_deadlock_error, retry_with};
 use kesh_i18n::Locale;
@@ -34,7 +35,7 @@ pub enum SeedError {
     #[error("Erreur SQL brute : {0}")]
     Sqlx(#[from] sqlx::Error),
 
-    /// L'étape d'onboarding n'est plus 2 **sous le verrou** de la dernière
+    /// L'étape d'onboarding n'est plus 2 **sous le verrou** de la
     /// transaction (Story 15-7b1) : une installation concurrente l'a franchie
     /// (`start-production`). Le handler le rend en
     /// `400 ONBOARDING_STEP_ALREADY_COMPLETED`.
@@ -50,7 +51,7 @@ pub enum SeedError {
     ResetForbidden,
 }
 
-/// L'erreur d'**un essai** de la dernière transaction de [`seed_demo`] —
+/// L'erreur d'**un essai** de la transaction de [`seed_demo`] —
 /// Story 15-7b1 (AC 1, choix C-15-7-27, C-15-7-37).
 ///
 /// ⚠️ **Sans `From<sqlx::Error>`, et c'est voulu** : le prédicat de rejeu
@@ -87,7 +88,7 @@ impl From<SeedAttemptError> for SeedError {
     }
 }
 
-/// Prédicat de rejeu de la dernière transaction de [`seed_demo`] et de chaque
+/// Prédicat de rejeu de la transaction de [`seed_demo`] et de chaque
 /// essai de [`reset_demo`] : un interblocage MariaDB (1213), et lui seul —
 /// Story 15-7b1 (décision C54 de l'epic : tout flux d'écriture rejoue sur
 /// 1213), réemployé par la 15-7b2.
@@ -145,44 +146,32 @@ fn demo_address(locale: &Locale) -> kesh_db::entities::address::StructuredAddres
 ///
 /// Récupère la société unique (posée par le premier démarrage ou par l'étape
 /// `language`), la renomme en société de démonstration, charge le plan
-/// comptable PME, crée l'exercice de l'année, puis — dans une **dernière
-/// transaction** — lève le drapeau provisoire, pose les réglages de
-/// facturation et les quatre taux de TVA, franchit l'étape 2 → 3
-/// (`is_demo = true`) et écrit `installation.demo_seeded` puis
+/// comptable PME, crée l'exercice de l'année, lève le drapeau provisoire, pose
+/// les réglages de facturation et les quatre taux de TVA, franchit l'étape
+/// 2 → 3 (`is_demo = true`) et écrit `installation.demo_seeded` puis
 /// `installation.step_completed` (Story 15-7b1, AC 1).
 ///
 /// `actor` : l'entrée est attribuée au jeton d'API
 /// quand la route en a été atteinte ([`NewAuditLogEntry::par`], jamais `::user` — #431).
 /// La version et le mode d'affichage de l'onboarding sont **relus sous
-/// verrou** dans la dernière transaction : ils ne sont plus des paramètres.
+/// verrou** : ils ne sont pas des paramètres.
 ///
-/// # Ce qui est atomique, et ce qui ne l'est pas
+/// # Une seule transaction (#538)
 ///
-/// ⚠️ Seule la **dernière transaction** est atomique avec sa trace. Les quatre
-/// premières validations — le verrou de comptage, le renommage de la société,
-/// le plan comptable, l'exercice — commitent chacune la leur, AVANT elle.
-/// **Après un échec de la dernière transaction, la société renommée, le plan et
-/// l'exercice restent commités ; relancer `seed-demo` échoue (500)** — les
-/// comptes s'insèrent sans `IGNORE` et l'exercice refuse le chevauchement.
-/// Seule la remise à zéro rend l'installation à l'étape de départ, **et
-/// seulement par l'API** : l'interface ne la propose que dans la bannière de
-/// démonstration, affichée si `isDemo`
-/// (`frontend/src/routes/(app)/+layout.svelte`), alors que l'échec laisse
-/// `is_demo = false`. Atomicité des quatre premières validations : #538.
-///
-/// Même résidu sur le refus `StepAlreadyCompleted` (400) : si
-/// `start-production` franchit l'étape entre la pré-vérification non
-/// verrouillée du handler et la dernière transaction, la société renommée, le
-/// plan et l'exercice de démonstration restent commités sur une installation
-/// passée en production (#538).
+/// Tout s'écrit dans **une** transaction, le verrou d'`onboarding_state` pris en
+/// premier et l'étape revérifiée sous ce verrou. Un échec n'écrit **rien** :
+/// relancer `seed-demo` repart du même état. De même, si `start-production` a
+/// franchi l'étape entre la pré-vérification non verrouillée du handler et ce
+/// verrou, le refus `StepAlreadyCompleted` (400) laisse l'installation telle
+/// quelle. Deux `seed-demo` concurrents s'attendent : le second reçoit ce 400.
 ///
 /// # Rejeu
 ///
-/// La dernière transaction est rejouée sur interblocage (1213) par
+/// La transaction est rejouée sur interblocage (1213) par
 /// `kesh_db::retry::retry_with` ([`is_seed_retryable`]) : chaque essai ouvre
-/// sa transaction et la conclut ; un essai annulé n'écrit ni taux, ni
-/// réglages, ni trace. La boucle `InactiveOrInvalidAccounts` (trois rejeux,
-/// quatre essais, 50 ms) l'enveloppe, conservée par prudence (C-15-7-14).
+/// sa transaction et la conclut ; un essai annulé n'écrit rien. La boucle
+/// `InactiveOrInvalidAccounts` (trois rejeux, quatre essais, 50 ms)
+/// l'enveloppe, conservée par prudence (C-15-7-14).
 ///
 /// # La date du jour
 ///
@@ -195,126 +184,11 @@ pub async fn seed_demo(
     actor: SeedActor,
     aujourd_hui: chrono::NaiveDate,
 ) -> Result<(), SeedError> {
-    let lang = locale_to_language(locale);
-
-    // P6: Lock-and-validate the singleton company row inside a short tx.
-    // The FOR UPDATE lock covers ONLY the count-validation step (`len() != 1`):
-    // it is committed before companies::update runs, so a concurrent reset_demo
-    // could reset the company IN PLACE (version + 1, Story 15-7b2) between this
-    // commit and companies::update, which detects it via its optimistic version
-    // check (DbError::OptimisticLockConflict). The wider window this opens is
-    // tracked by #538.
-    //
-    // Fenêtre résiduelle (Story 15-7b1) : `companies::update`,
-    // `bulk_create_from_chart` et `fiscal_years::create_for_seed` commitent
-    // chacune leur transaction, hors de ce verrou et AVANT la dernière
-    // transaction. Si celle-ci échoue, la société renommée, le plan et
-    // l'exercice restent commités et un nouveau `seed-demo` échoue jusqu'à
-    // une remise à zéro. Rendre ces quatre validations atomiques : #538.
-    let company = {
-        let mut tx = pool.begin().await?;
-        let companies_locked = sqlx::query_as::<_, kesh_db::entities::Company>(
-            "SELECT id, name, first_name, last_name, address, address_street, address_building, address_postal_code, \
-                    address_city, address_country, ide_number, org_type, accounting_language, \
-                    instance_language, email, phone, website, is_stub, books_locked_through, \
-                    multi_currency_enabled, fx_gain_account_id, fx_loss_account_id, fx_transit_account_id, \
-                    version, created_at, updated_at \
-             FROM companies ORDER BY id FOR UPDATE",
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-
-        // P1-C2: Validate exactly 1 company exists (prevent corruption from race conditions).
-        // Under FOR UPDATE the count is observed atomically with the subsequent update.
-        if companies_locked.len() != 1 {
-            tx.rollback().await.ok();
-            return Err(SeedError::Db(kesh_db::errors::DbError::Invariant(format!(
-                "Expected exactly 1 company for seed_demo, found {}",
-                companies_locked.len()
-            ))));
-        }
-        let company = companies_locked.into_iter().next().expect("len checked");
-
-        // Release the lock before calling companies::update — that helper opens its
-        // own transaction, and holding the FOR UPDATE here would deadlock against it.
-        tx.commit().await?;
-
-        // Update company with demo info (optimistic version check inside).
-        use kesh_db::entities::CompanyUpdate;
-        companies::update(
-            pool,
-            company.id,
-            company.version,
-            CompanyUpdate {
-                name: demo_company_name(locale).to_string(),
-                first_name: None,
-                last_name: None,
-                address_structured: demo_address(locale),
-                ide_number: Some("CHE109322551".to_string()),
-                org_type: OrgType::Pme,
-                accounting_language: lang,
-                instance_language: lang,
-                email: None,
-                // Story 16-3a (#151) — la société de démonstration porte des
-                // coordonnées, pour que le PDF de démo montre le bloc émetteur
-                // complet plutôt qu'un cas dégradé.
-                phone: Some("+41 21 123 45 67".to_string()),
-                website: Some("https://example.ch".to_string()),
-            },
-        )
-        .await?
-    };
-
-    // Plan comptable PME dans la langue comptable de la company démo
-    let chart =
-        kesh_core::chart_of_accounts::load_chart(company.org_type.as_str()).map_err(|e| {
-            SeedError::Db(kesh_db::errors::DbError::Invariant(format!(
-                "chart load: {e}"
-            )))
-        })?;
-    let lang_key = company.accounting_language.as_str().to_lowercase();
-    // Le plan s'insère dans sa propre transaction, commitée avant la dernière
-    // (fenêtre résiduelle ci-dessus, #538). Deux `seed-demo` concurrents
-    // passent tous deux la pré-vérification non verrouillée du handler ; le
-    // perdant échoue ici (doublon de comptes) ou à `companies::update`
-    // (version), en 500.
-    let accounts = kesh_db::repositories::accounts::bulk_create_from_chart(
-        pool, company.id, &chart, &lang_key,
-    )
-    .await?;
-
-    // Exercice fiscal : l'année du jour que l'appelant a lu (Story 35-5b).
-    let current_year = aujourd_hui.year();
-    let start = chrono::NaiveDate::from_ymd_opt(current_year, 1, 1).expect("valid date");
-    let end = chrono::NaiveDate::from_ymd_opt(current_year, 12, 31).expect("valid date");
-
-    // Story 3.7 T1.9 — `create_for_seed` n'écrit pas `fiscal_year.created` :
-    // la démonstration est tracée par sa synthèse, `installation.demo_seeded`
-    // (Story 15-7b1), qui porte `fiscal_year_id`.
-    let fiscal_year = fiscal_years::create_for_seed(
-        pool,
-        NewFiscalYear {
-            company_id: company.id,
-            name: format!("Exercice {current_year}"),
-            start_date: start,
-            end_date: end,
-        },
-    )
-    .await?;
-
-    let facts = DemoFacts {
-        company_id: company.id,
-        org_type: company.org_type,
-        accounts_created: accounts.len(),
-        fiscal_year_id: fiscal_year.id,
-        actor,
-    };
-
     // Rejeu conservé par prudence, sans effet attendu (C-15-7-14, arbitrage
-    // réservé à Guy) : dans la dernière transaction, les comptes de rôle sont
-    // lus par lectures verrouillantes (dernier état commité), si bien que
-    // `InactiveOrInvalidAccounts` y est permanent. Il enveloppe le rejeu sur
-    // interblocage, qui s'y ajoute sans le remplacer.
+    // réservé à Guy) : les comptes de rôle sont lus par lectures verrouillantes
+    // (dernier état commité), si bien que `InactiveOrInvalidAccounts` y est
+    // permanent. Il enveloppe le rejeu sur interblocage, qui s'y ajoute sans le
+    // remplacer.
     let mut retries = 0;
     let max_retries = 3;
     loop {
@@ -322,7 +196,7 @@ pub async fn seed_demo(
             "kesh_seed::seed_demo",
             DEFAULT_MAX_DEADLOCK_ATTEMPTS,
             is_seed_retryable,
-            || final_attempt(pool, &facts),
+            || seed_attempt(pool, locale, actor, aujourd_hui),
         )
         .await;
         match result {
@@ -346,44 +220,82 @@ pub async fn seed_demo(
     Ok(())
 }
 
-/// Ce que les quatre premières validations de [`seed_demo`] ont produit, et
-/// que la dernière transaction inscrit au journal.
-struct DemoFacts {
-    company_id: i64,
-    org_type: OrgType,
-    accounts_created: usize,
-    fiscal_year_id: i64,
+/// Un essai de [`seed_demo`] : `BEGIN` → corps → `COMMIT`, annulation
+/// explicite sur erreur. L'erreur d'une annulation est journalisée et
+/// **jamais** substituée à l'erreur d'origine.
+async fn seed_attempt(
+    pool: &MySqlPool,
+    locale: &Locale,
     actor: SeedActor,
-}
-
-/// Un essai de la dernière transaction de [`seed_demo`] : `BEGIN` → corps →
-/// `COMMIT`, annulation explicite sur erreur. L'erreur d'une annulation est
-/// journalisée et **jamais** substituée à l'erreur d'origine.
-async fn final_attempt(pool: &MySqlPool, facts: &DemoFacts) -> Result<(), SeedAttemptError> {
+    aujourd_hui: chrono::NaiveDate,
+) -> Result<(), SeedAttemptError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    match final_body(&mut tx, facts).await {
+    match seed_body(&mut tx, locale, actor, aujourd_hui).await {
         Ok(()) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(())
         }
         Err(e) => {
             if let Err(rb) = tx.rollback().await {
-                tracing::warn!("seed_demo : annulation de la dernière transaction en échec : {rb}");
+                tracing::warn!("seed_demo : annulation de la transaction en échec : {rb}");
             }
             Err(e)
         }
     }
 }
 
-/// Le corps de la dernière transaction de [`seed_demo`] — Story 15-7b1, AC 1.
+/// Verrouille la société unique et la renomme en société de démonstration.
+/// `Invariant` si l'installation n'en porte pas exactement une.
+async fn rename_to_demo_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    locale: &Locale,
+) -> Result<Company, DbError> {
+    let companies_locked: Vec<(i64, i32)> =
+        sqlx::query_as("SELECT id, version FROM companies ORDER BY id FOR UPDATE")
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let [(company_id, version)] = companies_locked[..] else {
+        return Err(DbError::Invariant(format!(
+            "Expected exactly 1 company for seed_demo, found {}",
+            companies_locked.len()
+        )));
+    };
+    let lang = locale_to_language(locale);
+    companies::update_in_tx(
+        tx,
+        company_id,
+        version,
+        CompanyUpdate {
+            name: demo_company_name(locale).to_string(),
+            first_name: None,
+            last_name: None,
+            address_structured: demo_address(locale),
+            ide_number: Some("CHE109322551".to_string()),
+            org_type: OrgType::Pme,
+            accounting_language: lang,
+            instance_language: lang,
+            email: None,
+            // Story 16-3a (#151) — la société de démonstration porte des
+            // coordonnées, pour que le PDF de démo montre le bloc émetteur
+            // complet plutôt qu'un cas dégradé.
+            phone: Some("+41 21 123 45 67".to_string()),
+            website: Some("https://example.ch".to_string()),
+        },
+    )
+    .await
+}
+
+/// Le corps de la transaction de [`seed_demo`] — Story 15-7b1, AC 1, étendu à
+/// tout le chargement par #538.
 ///
 /// Séquence de verrous, telle qu'écrite à la ligne `seed_demo` du Pattern 5
 /// (`docs/MULTI-TENANT-SCOPING-PATTERNS.md`) : `onboarding_state → companies →
-/// accounts (TVA, puis rôles et comptes du plan de insert_with_defaults_in_tx) →
-/// company_invoice_settings (puis, en partagé, comptes désignés et comptes
-/// bancaires — Story 36-19) → vat_rates → vat_codes → vat_rates → audit_log` —
-/// l'ordre de `finalize` (réglages puis taux, puis le jeu suisse de codes TVA et
-/// les taux 2018-2023, Story tva1-1a), précédé des trois comptes de TVA (Story
+/// accounts (plan) → fiscal_years → accounts (TVA, puis rôles et comptes du plan de
+/// insert_with_defaults_in_tx) → company_invoice_settings (puis, en partagé, comptes
+/// désignés et comptes bancaires — Story 36-19) → vat_rates → vat_codes → vat_rates →
+/// audit_log` — l'ordre de `finalize` (réglages puis taux, puis le jeu suisse de codes
+/// TVA et les taux 2018-2023, Story tva1-1a), précédé des trois comptes de TVA (Story
 /// 31-5, #707). L'interblocage avec `finalize` est exclu par le verrou de société
 /// que chacun tient jusqu'à la fin de sa transaction. Ne commite jamais.
 ///
@@ -391,13 +303,15 @@ async fn final_attempt(pool: &MySqlPool, facts: &DemoFacts) -> Result<(), SeedAt
 /// comptes de TVA du plan, pour qu'une facture avec TVA s'y valide sans réglage
 /// préalable. Le chemin production (`finalize`) ne les désigne pas : un assujetti
 /// le fait dans *Administration → Facturation*.
-async fn final_body(
+async fn seed_body(
     tx: &mut Transaction<'_, MySql>,
-    facts: &DemoFacts,
+    locale: &Locale,
+    acteur: SeedActor,
+    aujourd_hui: chrono::NaiveDate,
 ) -> Result<(), SeedAttemptError> {
-    // 1. Verrou d'état EN PREMIER, revérification de l'étape sous verrou. La
-    //    ligne est garantie par le handler (`get_or_init_state`) : son absence
-    //    est une corruption.
+    // 1. Verrou d'état EN PREMIER, revérification de l'étape sous verrou, avant
+    //    toute écriture. La ligne est garantie par le handler
+    //    (`get_or_init_state`) : son absence est une corruption.
     let state = onboarding::lock_state_in_tx(tx).await?.ok_or_else(|| {
         DbError::Invariant("onboarding_state absent sous verrou pendant seed_demo".into())
     })?;
@@ -405,40 +319,64 @@ async fn final_body(
         return Err(SeedAttemptError::StepAlreadyCompleted);
     }
 
-    // 2. Le drapeau provisoire, borné à la société et `version` bumpée s'il
+    // 2. La société, son plan comptable PME dans sa langue comptable, et
+    //    l'exercice de l'année du jour que l'appelant a lu (Story 35-5b).
+    //    `create_for_seed_in_tx` n'écrit pas `fiscal_year.created` : la
+    //    démonstration est tracée par sa synthèse, `installation.demo_seeded`,
+    //    qui porte `fiscal_year_id`.
+    let company = rename_to_demo_in_tx(tx, locale).await?;
+    let chart = kesh_core::chart_of_accounts::load_chart(company.org_type.as_str())
+        .map_err(|e| DbError::Invariant(format!("chart load: {e}")))?;
+    let lang_key = company.accounting_language.as_str().to_lowercase();
+    let accounts_created =
+        accounts::bulk_create_from_chart_in_tx(tx, company.id, &chart, &lang_key)
+            .await?
+            .len();
+    let annee = aujourd_hui.year();
+    let fiscal_year = fiscal_years::create_for_seed_in_tx(
+        tx,
+        NewFiscalYear {
+            company_id: company.id,
+            name: format!("Exercice {annee}"),
+            start_date: chrono::NaiveDate::from_ymd_opt(annee, 1, 1).expect("valid date"),
+            end_date: chrono::NaiveDate::from_ymd_opt(annee, 12, 31).expect("valid date"),
+        },
+    )
+    .await?;
+
+    // 3. Le drapeau provisoire, borné à la société et `version` bumpée s'il
     //    était levé (changement de sémantique assumé : l'ancien `UPDATE` du
     //    handler n'était borné à aucune société, F-3 de la P3 de la 15-7a1).
-    companies::clear_stub_in_tx(tx, facts.company_id).await?;
+    companies::clear_stub_in_tx(tx, company.id).await?;
 
-    // 3. Les trois comptes de TVA verrouillés AVANT la ligne de réglages (ordre
+    // 4. Les trois comptes de TVA verrouillés AVANT la ligne de réglages (ordre
     //    `accounts → company_invoice_settings`, Story 31-5, #707), puis les
     //    réglages de facturation (lectures verrouillantes des comptes de rôle),
     //    la désignation de la TVA sur une ligne dont l'enveloppe a posé les
     //    comptes — NEUVE, ou VIERGE et complétée (Story 36-19) —, et les quatre
     //    taux de TVA — l'ordre de `finalize`.
     let vat_accounts =
-        company_invoice_settings::lock_vat_role_accounts_in_tx(tx, facts.company_id).await?;
+        company_invoice_settings::lock_vat_role_accounts_in_tx(tx, company.id).await?;
     let (_settings, invoice_settings_created) =
-        company_invoice_settings::insert_with_defaults_in_tx(tx, facts.company_id).await?;
+        company_invoice_settings::insert_with_defaults_in_tx(tx, company.id).await?;
     if invoice_settings_created {
         // Ligne créée, ou vierge et complétée, par cette transaction, qui la
         // tient en `FOR UPDATE` : personne ne l'a lue depuis, aucun `version`
         // à bumper (C-31-5-4 ; Story 36-19, revue P1 B1/E5).
-        company_invoice_settings::designate_vat_accounts_in_tx(tx, facts.company_id, &vat_accounts)
+        company_invoice_settings::designate_vat_accounts_in_tx(tx, company.id, &vat_accounts)
             .await?;
     }
-    let rates = vat_rates::seed_default_swiss_rates_in_tx(tx, facts.company_id).await?;
+    let rates = vat_rates::seed_default_swiss_rates_in_tx(tx, company.id).await?;
     // Story tva1-1a (AC-9, #394) — le jeu suisse de codes TVA et les taux
     // 2018-2023 ; son entrée d'audit précède `installation.demo_seeded`, dont
     // `vat_rates_created` ne compte que les taux de 2024.
-    let swiss_set = vat_codes::install_swiss_set_in_tx(tx, facts.company_id).await?;
+    let swiss_set = vat_codes::install_swiss_set_in_tx(tx, company.id).await?;
 
-    // 4. L'étape, sur la version et le mode relus sous verrou.
+    // 5. L'étape, sur la version et le mode relus sous verrou.
     let ui_mode = state.ui_mode.unwrap_or(UiMode::Guided);
     onboarding::update_step_in_tx(tx, 3, true, Some(ui_mode), state.version).await?;
 
-    // 5. La synthèse, puis l'étape — en dernier.
-    let acteur = facts.actor;
+    // 6. La synthèse, puis l'étape — en dernier.
     vat_codes::trace_swiss_set_in_tx(tx, acteur, &swiss_set).await?;
     audit_log::insert_in_tx(
         tx,
@@ -448,10 +386,10 @@ async fn final_body(
             "installation",
             AUDIT_ENTITY_ID_NONE,
             Some(serde_json::json!({
-                "company_id": facts.company_id,
-                "org_type": facts.org_type,
-                "accounts_created": facts.accounts_created,
-                "fiscal_year_id": facts.fiscal_year_id,
+                "company_id": company.id,
+                "org_type": company.org_type,
+                "accounts_created": accounts_created,
+                "fiscal_year_id": fiscal_year.id,
                 "vat_rates_created": rates.len(),
                 // Story 36-19 (revue P2, LOW-1) : `true` si la démonstration a
                 // posé les comptes d'une ligne qui n'en avait aucun — ligne créée,

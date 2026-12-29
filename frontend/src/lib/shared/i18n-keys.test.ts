@@ -2157,7 +2157,9 @@ const ATTENDU = {
 	// Story 127-1 : + 17 (#2315 : marque et filtre de la liste, quatre ; #2316 : retirer un PDF d'origine, treize)
 	// = **6845**, relevé par la garde.
 	// Réunion de la Story 127-1 : 6854 + 17 = **6871**.
-	sitesTotal: 6871,
+	// Réunion de la Story 126-2 : + 1 = **6851**.
+	// Reprise de la Story 126-2 : + 1 = **6872**.
+	sitesTotal: 6872,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

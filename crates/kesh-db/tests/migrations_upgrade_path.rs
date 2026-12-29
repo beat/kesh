@@ -593,6 +593,113 @@ async fn check_downgrade_protection_fresh_install_on_empty_db(pool: MySqlPool) {
     );
 }
 
+/// #921 — la base pleine dont la table de version a disparu : refus, sans rien écrire.
+/// La base normale, juste avant, démarre.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn table_de_version_absente_d_une_base_migree_est_refusee(pool: MySqlPool) {
+    let v = env!("CARGO_PKG_VERSION");
+    check_downgrade_protection(&pool, v)
+        .await
+        .expect("la base normale démarre");
+    sqlx::query("DROP TABLE _kesh_version")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = check_downgrade_protection(&pool, v).await.unwrap_err();
+    assert!(matches!(e, VersionError::TableMissing), "{e:?}");
+    assert!(e.to_string().contains("restaurez une sauvegarde complète"));
+}
+
+/// #921 — la table **et** la ligne de sa migration effacées du registre : les migrations
+/// suivantes, notées réussies, disent que la base n'est pas neuve.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn table_de_version_et_sa_ligne_du_registre_absentes_sont_refusees(pool: MySqlPool) {
+    sqlx::query("DROP TABLE _kesh_version")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let effacees = sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
+        .bind(kesh_db::version::MIGRATION_KESH_VERSION)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(effacees, 1);
+    let lu = check_downgrade_protection(&pool, env!("CARGO_PKG_VERSION")).await;
+    assert!(matches!(lu, Err(VersionError::TableMissing)), "{lu:?}");
+}
+
+/// #921 — la même base, relue depuis une copie de toutes ses tables (un vidage restauré) :
+/// la table de version revient, Kesh démarre et n'a rien à migrer.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn base_restauree_avec_sa_table_de_version_demarre(pool: MySqlPool) {
+    let v = env!("CARGO_PKG_VERSION");
+    sqlx::raw_sql(
+        "CREATE TABLE copie LIKE _kesh_version; INSERT INTO copie SELECT * FROM _kesh_version; \
+         DROP TABLE _kesh_version",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(check_downgrade_protection(&pool, v).await.is_err());
+    sqlx::query("RENAME TABLE copie TO _kesh_version")
+        .execute(&pool)
+        .await
+        .unwrap();
+    check_downgrade_protection(&pool, v)
+        .await
+        .expect("la base restaurée démarre");
+    kesh_db::MIGRATOR.run(&pool).await.expect("rien à migrer");
+}
+
+/// #921 — une installation neuve interrompue **juste avant** la migration qui crée la table de
+/// version porte déjà des migrations : elle n'est pas refusée, et reprend jusqu'au bout.
+#[sqlx::test(migrations = false)]
+async fn installation_interrompue_avant_la_table_de_version_reprend(pool: MySqlPool) {
+    let v = env!("CARGO_PKG_VERSION");
+    let avant = kesh_db::MIGRATOR
+        .migrations
+        .iter()
+        .position(|m| m.version == kesh_db::version::MIGRATION_KESH_VERSION)
+        .expect("la migration de la table de version est embarquée");
+    assert!(avant > 0);
+    apply_migrations_up_to(&pool, avant)
+        .await
+        .expect("premières migrations");
+    assert_eq!(
+        check_downgrade_protection(&pool, v).await.unwrap(),
+        DowngradeCheckOutcome::FreshInstall
+    );
+    // La suivante crée bien la table : c'est la bonne frontière.
+    apply_migrations_up_to(&pool, avant + 1)
+        .await
+        .expect("migration de la table de version");
+    check_downgrade_protection(&pool, v)
+        .await
+        .expect("la table existe");
+    kesh_db::MIGRATOR.run(&pool).await.expect("suite");
+    check_downgrade_protection(&pool, v)
+        .await
+        .expect("installation terminée");
+}
+
+/// #921 — `_sqlx_migrations` présente mais vide (interruption avant la première migration) :
+/// base neuve.
+#[sqlx::test(migrations = false)]
+async fn registre_de_migrations_vide_est_une_base_neuve(pool: MySqlPool) {
+    apply_migrations_up_to(&pool, 1).await.expect("première");
+    sqlx::query("DELETE FROM _sqlx_migrations")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        check_downgrade_protection(&pool, env!("CARGO_PKG_VERSION"))
+            .await
+            .unwrap(),
+        DowngradeCheckOutcome::FreshInstall
+    );
+}
+
 /// Couvre explicitement le bras `VersionError::RowMissing` de
 /// `check_downgrade_protection` — table `_kesh_version` présente mais
 /// row id=1 absente (TRUNCATE accidentel ou restore partiel). Ce variant

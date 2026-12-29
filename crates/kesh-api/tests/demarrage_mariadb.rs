@@ -82,3 +82,45 @@ fn mauvais_mot_de_passe_donne_l_indice() {
         "la sortie ne doit pas citer le mot de passe : {texte}"
     );
 }
+
+/// #921 — le binaire réel refuse une base migrée dont la table de version manque : il s'arrête en
+/// erreur, dit pourquoi, et n'a rien écrit.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn base_migree_sans_table_de_version_refuse_de_demarrer(pool: sqlx::MySqlPool) {
+    sqlx::query("DROP TABLE _kesh_version")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let base: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut url = url::Url::parse(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        .expect("DATABASE_URL des tests lisible");
+    url.set_path(&base);
+    let sortie = tokio::task::spawn_blocking(move || {
+        binaire::lancer_binaire(&[
+            ("DATABASE_URL", url.as_str()),
+            ("KESH_JWT_SECRET", SECRET),
+            // Adresse qui ne se lie pas : sans le refus, le binaire s'arrêterait là au
+            // lieu de servir sans fin, et le motif manquerait.
+            ("KESH_HOST", "192.0.2.1"),
+        ])
+    })
+    .await
+    .unwrap();
+    let texte = binaire::texte(&sortie);
+    assert!(!sortie.status.success(), "refus attendu : {texte}");
+    assert!(
+        texte.contains("La table _kesh_version manque"),
+        "motif attendu : {texte}"
+    );
+    let recreee: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.TABLES \
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '_kesh_version'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recreee, 0, "rien n'a été écrit");
+}

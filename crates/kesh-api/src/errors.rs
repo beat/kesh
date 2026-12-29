@@ -992,7 +992,8 @@ pub enum AppError {
 
     /// Story 31-1c (#503, AC27, AC32) — « Sauvegarder maintenant » alors
     /// qu'une autre sauvegarde (automatique, export manuel) ou un import tient
-    /// le verrou des sauvegardes (`AppState::backup_lock`) : rien n'a été
+    /// le verrou des sauvegardes (`AppState::backup_lock`), ou export et import
+    /// complets qui l'ont attendu trop longtemps (#725) : rien n'a été
     /// écrit. HTTP 409, code `BACKUP_IN_PROGRESS`, clé
     /// `error-backup-in-progress`.
     #[error("Une sauvegarde est déjà en cours")]
@@ -1250,6 +1251,18 @@ pub enum AppError {
     /// `EMAIL_SENT_INVOICE_GONE`, i18n key `error-email-sent-invoice-gone`.
     #[error("E-mail envoyé mais facture disparue avant le marquage")]
     EmailSentInvoiceGone,
+
+    /// #2332 — l'e-mail de la facture est PARTI, mais Kesh n'a pas pu la marquer « envoyée »
+    /// (panne de la base, transaction refusée). Pendant, pour la facture, de
+    /// [`AppError::ReminderSentButNotRecorded`]. HTTP 409 `EMAIL_SENT_NOT_RECORDED`, i18n key
+    /// `error-email-sent-not-recorded`. L'envoi est tracé à l'audit au mieux ; le message ne
+    /// l'affirme donc pas.
+    ///
+    /// Une connexion perdue pendant le `COMMIT` peut rendre cette erreur alors que la facture est
+    /// marquée : l'audit porte alors deux entrées, dont une `recordFailed`. « Ne renvoyez pas »
+    /// reste juste, et l'écran relit la facture.
+    #[error("E-mail envoyé mais facture non marquée")]
+    EmailSentNotRecorded,
 
     /// Story 17-4c — lien de réinitialisation de mot de passe invalide ou expiré.
     /// HTTP 400 `INVALID_OR_EXPIRED_TOKEN`, i18n key `error-invalid-or-expired-token`.
@@ -5835,6 +5848,14 @@ impl IntoResponse for AppError {
                     "L'e-mail a bien été envoyé au contact, mais la facture a été supprimée entre-temps — elle n'a pas pu être marquée « envoyée ». Ne renvoyez pas l'e-mail.",
                 ),
             ),
+            AppError::EmailSentNotRecorded => build_response(
+                StatusCode::CONFLICT,
+                "EMAIL_SENT_NOT_RECORDED",
+                &t(
+                    "error-email-sent-not-recorded",
+                    "L'e-mail a bien été envoyé au contact, mais Kesh n'a pas pu l'enregistrer : la facture n'est pas marquée « envoyée ». Ne renvoyez pas l'e-mail.",
+                ),
+            ),
 
             // Story 5.3 — erreurs PDF QR Bill.
             AppError::InvoiceNotValidated => build_response(
@@ -6238,7 +6259,7 @@ impl IntoResponse for AppError {
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre ou si la connexion s'est coupée, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }

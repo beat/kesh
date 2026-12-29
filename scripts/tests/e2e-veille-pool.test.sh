@@ -109,6 +109,39 @@ esac
 FAUX
   chmod +x "$WORK/bin/$CMD"
 done
+echo "cas 9 bis : chaque session est rattachée au processus qui tient son port source (#2211)"
+cat > "$WORK/client-ports" <<'FACTICE'
+#!/usr/bin/env bash
+case "$*" in
+  *"'processlist'"*) printf 'processlist\t21\tkesh\tkesh_e2e\t172.20.0.1:40001\tSleep\t5\t\t\nprocesslist\t22\tkesh\tkesh_e2e\t172.20.0.1:40002\tSleep\t9\t\t\nprocesslist\t23\tkesh\t\tlocalhost\tQuery\t0\t\tSELECT 1\nprocesslist\t24\tkesh\tkesh_e2e\t172.20.0.1:40005\tSleep\t1\t\t\n' ;;
+  *) printf 'threads_connected\t7\n' ;;
+esac
+FACTICE
+cat > "$WORK/ss" <<'FACTICE'
+#!/usr/bin/env bash
+cat <<'LIGNES'
+ESTAB 0 0 172.20.0.1:40001 172.20.0.2:3306 users:(("kesh-api",pid=111,fd=9))
+ESTAB 0 0 172.20.0.1:40002 172.20.0.2:3306
+ESTAB 0 0 [::ffff:172.20.0.1]:40005 [::ffff:172.20.0.2]:3306 users:(("java",pid=555,fd=9))
+ESTAB 0 0 127.0.0.1:40002 127.0.0.1:3309 users:(("tiers",pid=666,fd=9))
+ESTAB 0 0 127.0.0.1:40003 127.0.0.1:3309 users:(("node",pid=222,fd=20),("node",pid=223,fd=20))
+ESTAB 0 0 127.0.0.1:40004 127.0.0.1:443 users:(("autre",pid=333,fd=1))
+LISTEN 0 0 127.0.0.1:3306 0.0.0.0:* users:(("serveur",pid=444,fd=1))
+LIGNES
+FACTICE
+chmod +x "$WORK/client-ports" "$WORK/ss"
+sleep 1 & P9=$!
+KESH_VEILLE_CLIENT="$WORK/client-ports" KESH_VEILLE_SS="$WORK/ss" MYSQL_PWD="$SECRET" timeout 20 bash "$VEILLE" --sortie "$WORK/j.tsv" --pid "$P9" --hote h --port 3309 --utilisateur u >/dev/null 2>&1 || fail "code non nul"
+grep -qP '\tprocesslist\t21\t.*\tkesh-api/111$' "$WORK/j.tsv" && ok "session rattachée au processus de son port" || fail "session 21 non rattachée"
+[ "$(grep -cP '\tprocesslist\t2[23]\t.*\t\?$' "$WORK/j.tsv")" -ge 2 ] && ok "client inconnu dit « ? »" || fail "client inconnu mal dit"
+grep -qP '\tprocesslist\t24\t.*\tjava/555$' "$WORK/j.tsv" && ok "adresse notée en IPv6 (::ffff:) rapprochée" || fail "session 24 non rattachée"
+grep -qP '\tprocesslist\t.*\ttiers/666$' "$WORK/j.tsv" && fail "même port, autre adresse : un tiers est nommé" || ok "même port vers une autre adresse : aucun tiers nommé"
+grep -qP '\tclient\t127.0.0.1:40003\t127.0.0.1:3309\tnode/222$' "$WORK/j.tsv" && ok "connexion par le port publié relevée" || fail "ligne client absente"
+grep -qE '40004|serveur' "$WORK/j.tsv" && fail "connexion étrangère à la base relevée" || ok "connexions étrangères à la base ignorées"
+sleep 1 & P9=$!
+KESH_VEILLE_CLIENT="$WORK/client-ports" KESH_VEILLE_SS="$WORK/absent" MYSQL_PWD="$SECRET" timeout 20 bash "$VEILLE" --sortie "$WORK/k.tsv" --pid "$P9" --hote h --utilisateur u >/dev/null 2>&1 || fail "code non nul sans ss"
+grep -qP '\tprocesslist\t21\t.*\t\?$' "$WORK/k.tsv" && ok "sans ss, la veille continue" || fail "sans ss, relevé perdu"
+
 export -n KESH_VEILLE_CLIENT; unset KESH_VEILLE_CLIENT
 
 echo "cas 10 : --conteneur passe par docker exec, sans mot de passe en argument"
