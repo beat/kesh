@@ -18,11 +18,11 @@ Status: review
 
 ## Gestes et tests
 
-**#1217.** Le bouton *Enregistrer* était inactif tant que le choix ne changeait pas : il est toujours actif. Le serveur réalignait déjà une ligne divergente et n'écrivait rien si tout concordait. Quand rien ne change, l'écran le dit (`projects-reassign-nothing`, quatre langues). Tests : `ProjectReassignDialog.test.ts`. Le nouveau message de la page n'a pas de test. Manuel adapté.
+**#1217.** Le bouton *Enregistrer* était inactif tant que le choix ne changeait pas : il est toujours actif. Le serveur réalignait déjà une ligne divergente et n'écrivait rien si tout concordait. Quand rien ne change, l'écran le dit (`projects-reassign-nothing`, quatre langues) ; il compare la version rendue à la version envoyée, parce que la facture peut changer sans qu'aucune écriture change. Tests : `ProjectReassignDialog.test.ts` et `invoice-settlements-page.test.ts` (trois cas). Manuel adapté.
 
-**#794.** Point 1 : un `prompts/get` sans `name` entre au journal des accès (`prompts_get_journalise`). Point 5 : une version n'est « servable » que si le nom du prompt est conforme (`un_nom_non_conforme_n_est_pas_servable`). Points 3, 4 et 6 : commentaires ; un refus inatteignable dit maintenant « (arguments) ». Points 2 et 8 : trois tests neufs sur un comportement déjà juste (`detail_d_un_texte_a_retours_chariot`, `refus_d_etat_sans_proposition_ni_standard`, `prompt_d_une_autre_societe_indiscernable_d_un_absent`).
+**#794.** Point 1 : un `prompts/get` sans `name`, ou dont les `params` ne sont pas un objet, entre au journal des accès (`prompts_get_journalise`). Si le journal ne peut pas s'écrire, une telle demande rend l'erreur interne (`-32603`) au lieu de `-32602`, comme toute autre demande de prompt : c'est la règle voulue. Le manuel d'administration dit maintenant « chaque demande de prompt, servie ou refusée ». Point 5 : une version n'est « servable » que si le nom du prompt est conforme (`un_nom_non_conforme_n_est_pas_servable`). Points 3, 4 et 6 : commentaires ; un refus inatteignable dit maintenant « (arguments) ». Points 2 et 8 : trois tests neufs sur un comportement déjà juste (`detail_d_un_texte_a_retours_chariot`, `refus_d_etat_sans_proposition_ni_standard`, `prompt_d_une_autre_societe_indiscernable_d_un_absent`).
 
-**#2323.** L'écran ne nomme plus aucun programme tiers, sauf Docker, avec lequel Kesh s'installe. La garde G23 le vérifie sur toutes les clés de l'écran. Les noms des clés ne changent pas (`mcp-server-guarantee-tailscale`). Le manuel d'administration nomme encore des programmes tiers dans `le-serveur-mcp.tex` : non touché.
+**#2323.** L'écran ne nomme plus aucun programme tiers, sauf Docker, avec lequel Kesh s'installe. La garde G23 le vérifie sur toutes les clés de l'écran, par une liste des seuls noms admis : elle n'écrit le nom d'aucun programme. Elle ne lit pas l'allemand, où tout nom commun prend la majuscule. Les noms des clés ne changent pas (`mcp-server-guarantee-tailscale`). Le manuel d'administration nomme encore des programmes tiers dans `le-serveur-mcp.tex` : non touché.
 
 **#2222.** Une seconde liste d'empreintes, pour six noms de banques de trois lettres (non écrits ici), se cherche dans les quatre catalogues : `g26_aucun_nom_court_dans_les_catalogues`.
 
@@ -48,15 +48,16 @@ Joués dans l'arbre de travail, avant les commits.
 - **Rust, sans les correctifs** : 11 tests, 5 rouges, les cinq attendus : journal du prompt sans nom, nom non conforme, G23, noms courts (un nom planté dans le catalogue), guillemets. Les 6 verts comptent les trois tests d'un comportement déjà juste.
 - **Rust, avec les correctifs** : 351 sur 351. Joués en entier : `kesh-i18n`, `textes_coherents`, les deux binaires des prompts MCP, `i18n_e2e`, `spa_resilience`, `i18n_cles_au_catalogue`, `rejeu_interblocage_e2e`. Pour les vingt autres fichiers branchés sur le harnais, un seul test chacun. Trois imports inutiles retirés ensuite ; les trois fichiers rejoués : 3 sur 3, sans avertissement.
 - **Front** : 2 rouges sur 15 sans le correctif de #1217 ; puis 1289 sur 1289 (comptes analytiques, serveur MCP, gardes partagées ; `sitesTotal` à 6829). `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : vert.
+- **Après la relecture P1** (3 MEDIUM et 6 LOW : tous corrigés, sauf L4, règle voulue dite plus haut), sans les correctifs : 2 rouges sur 4 en Rust (`params` non objet ; G23, un nom inventé planté au catalogue) et 1 sur 65 à l'écran (la facture seule change). Avec : `textes_coherents` et `mcp_prompts_e2e` en entier, 109 sur 109 ; écran 288 sur 288 ; `npm run check` : 0 erreur. L'expression régulière de `fiscal-years.spec.ts` a été essayée hors de Playwright : l'ancienne ne reconnaît pas l'espace insécable, la nouvelle oui.
 - **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF. L'effet des espaces insécables n'a pas été vu à l'écran.
 
-Spec E2E adaptée, à jouer à l'intégration : `frontend/tests/e2e/project-reassignment.spec.ts`.
+Specs E2E adaptées, à jouer à l'intégration : `project-reassignment.spec.ts` et `fiscal-years.spec.ts` (une expression régulière sur un `title` à guillemets, que l'espace insécable de #1086 aurait fait rougir). Recherche faite sur toutes les specs : aucune autre ne compare par expression régulière un texte du dictionnaire à guillemets. #1086 ne change aucune espace devant « : », « ? » ou « ! ».
 
 À capturer : fiche d'une facture, *Changer le compte analytique* à l'ouverture (*Enregistrer* actif), puis l'avis « Rien à changer » ; écran du serveur MCP, introduction et « Ce que le filtre ne garantit pas » ; notice d'une clé MCP neuve.
 
 ## Notes de version
 
 - Compte analytique d'une facture : *Enregistrer* est toujours actif. Garder le compte actuel remet à ce compte les lignes d'écriture qui en portent un autre ; si aucune ne diffère, Kesh le dit et n'écrit rien.
-- Serveur MCP : une demande de prompt sans nom est maintenant inscrite au journal des accès. L'écran du serveur MCP ne nomme plus de programmes tiers.
+- Serveur MCP : une demande de prompt mal formée est maintenant inscrite au journal des accès. L'écran du serveur MCP ne nomme plus de programmes tiers.
 - En français, un guillemet ne se retrouve plus seul en fin ou en début de ligne dans les textes de l'écran.
 - Manuel de l'utilisateur : les limites de l'avertissement avant la fermeture de la session, et le code TVA d'une ligne sans compte quand le compte de produit par défaut change.
