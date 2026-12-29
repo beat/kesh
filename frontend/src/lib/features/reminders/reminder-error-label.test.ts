@@ -139,6 +139,7 @@ describe('reminderFailureText — envoi en échec, facture non tentée (#2275)',
 		const texte = reminderFailureText({ errorCode, details: { timeout: true } });
 		expect(texte).toContain('le message a pu partir');
 		expect(texte).toContain('avant de renvoyer');
+		expect(texte).not.toContain('Échec');
 	});
 
 	it('échec sans délai dépassé : le libellé seul, sans « a pu partir »', () => {
