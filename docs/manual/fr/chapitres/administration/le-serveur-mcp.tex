@@ -19,7 +19,7 @@ Depuis la 0.16.0, Kesh porte un \textbf{serveur MCP} (\emph{Model Context Protoc
     \item \textbf{La méthode JSON-RPC} : \texttt{initialize}, \texttt{ping}, \texttt{tools/list}, \texttt{tools/call}, \texttt{prompts/list} et \texttt{prompts/get} ; toute autre reçoit l'erreur \texttt{-32601}.
     \item \textbf{L'outil}, pour \texttt{tools/call} : un outil hors des portées de la clé est répondu comme un outil inconnu (\S\ref{sec:mcp-outils}) ; un outil de lecture s'exécute sur une connexion \textbf{en lecture seule}, en 30~secondes au plus.
     \item \textbf{La validation avant envoi} : sous une clé à validation \textbf{requise}, le résultat est \textbf{déposé} comme envoi, et Kesh ne rend à l'agent qu'un accusé (\S\ref{sec:mcp-envois}) ; sous une clé \textbf{dispensée}, il part.
-    \item \textbf{Le journal d'audit} : l'appel d'outil, ou le prompt servi, s'y inscrit (\S\ref{sec:mcp-journal}) ; si l'entrée ne s'écrit pas, rien ne part.
+    \item \textbf{Le journal d'audit} : l'appel d'outil, ou la demande de prompt, s'y inscrit (\S\ref{sec:mcp-journal}) ; si l'entrée ne s'écrit pas, rien ne part.
     \item \textbf{La réponse} part.
 \end{enumerate}
 
@@ -258,14 +258,14 @@ Au journal d'audit (\S\ref{sec:conformite-audit}), le serveur MCP écrit :
 \begin{itemize}
     \item les gestes de l'écran \emph{Serveur MCP} : création d'une clé (\texttt{mcp\_key.created}, sans secret ni condensat), révocation (\texttt{mcp\_key.revoked}), changement de politique (\texttt{mcp\_key.send\_validation\_changed}), modification des réglages (\texttt{mcp\_server\_settings.updated}) ;
     \item \textbf{chaque appel d'outil} (\texttt{mcp.tool\_called}) : la clé, l'outil --- ou « (inconnu) » ---, l'issue, la durée, la politique de la clé et, le cas échéant, l'envoi déposé ; \textbf{jamais} les arguments ni les données. Une panne d'un outil s'y inscrit avec l'issue \emph{erreur}, son détail au seul journal du serveur. Une proposition de prompt par un agent s'y inscrit comme un appel de l'outil \texttt{proposer\_prompt} ;
-    \item chaque prompt servi (\texttt{prompts/get}, \texttt{mcp.prompt\_served}) ;
+    \item chaque demande de prompt, servie ou refusée (\texttt{prompts/get}, \texttt{mcp.prompt\_served}) ;
     \item les décisions sur les envois (\texttt{mcp\_send.approved}, \texttt{mcp\_send.refused}, \S\ref{sec:mcp-envois}) et les gestes de l'écran des prompts (\texttt{mcp\_prompt.\ldots}, \S\ref{sec:mcp-prompts}) ;
     \item la consultation d'un rapport par un outil (\texttt{report.generated}, la même action que depuis l'écran, dont le détail porte en plus \texttt{channel} et \texttt{mcp\_key\_id}, à partir de la 0.17.5).
 \end{itemize}
 
-L'écran du journal et son export CSV donnent à un appel d'outil, à un prompt servi et à la consultation d'un rapport par un agent le type d'auteur \emph{Clé du serveur MCP}. Une consultation de rapport d'avant la 0.17.5 reste celle d'un \emph{Utilisateur}. Dans la base, la colonne \texttt{actor\_type} de ces entrées reste \texttt{user}~; l'export de souveraineté garde cette valeur.
+L'écran du journal et son export CSV donnent à un appel d'outil, à une demande de prompt et à la consultation d'un rapport par un agent le type d'auteur \emph{Clé du serveur MCP}. Une consultation de rapport d'avant la 0.17.5 reste celle d'un \emph{Utilisateur}. Dans la base, la colonne \texttt{actor\_type} de ces entrées reste \texttt{user}~; l'export de souveraineté garde cette valeur.
 
-Si l'entrée d'un appel d'outil ou d'un prompt servi ne s'écrit pas, \textbf{rien ne part} : l'appel rend une erreur. La trace de la consultation d'un rapport, elle, est écrite au mieux : sa perte n'empêche pas la réponse. Ne s'écrivent pas au journal d'audit --- seulement, le cas échéant, au journal du serveur --- \texttt{initialize}, \texttt{ping}, \texttt{tools/list}, \texttt{prompts/list}, les notifications et les refus du transport (route absente, \texttt{401}, \texttt{403}, \texttt{415}\ldots). Un appel MCP \textbf{écrit} donc en base même quand il ne fait que lire : la dernière utilisation de la clé, et son entrée au journal.
+Si l'entrée d'un appel d'outil ou d'une demande de prompt ne s'écrit pas, \textbf{rien ne part} : l'appel rend une erreur. La trace de la consultation d'un rapport, elle, est écrite au mieux : sa perte n'empêche pas la réponse. Ne s'écrivent pas au journal d'audit --- seulement, le cas échéant, au journal du serveur --- \texttt{initialize}, \texttt{ping}, \texttt{tools/list}, \texttt{prompts/list}, les notifications et les refus du transport (route absente, \texttt{401}, \texttt{403}, \texttt{415}\ldots). Un appel MCP \textbf{écrit} donc en base même quand il ne fait que lire : la dernière utilisation de la clé, et son entrée au journal.
 
 \subsection{Ce que voit un client mal configuré}\label{sec:mcp-erreurs}
 

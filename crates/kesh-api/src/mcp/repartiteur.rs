@@ -172,8 +172,11 @@ pub(crate) async fn repartir(
         None => serde_json::json!({}),
         Some(p) if p.is_object() => p,
         // Un `tools/call` mal formé est journalisé (AC-a19, AC-b1) : il va à
-        // `appeler`, qui le refuse de la même réponse.
-        Some(_) if methode == Methode::ToolsCall => serde_json::Value::Null,
+        // `appeler`, qui le refuse de la même réponse. De même un `prompts/get`
+        // (#794).
+        Some(_) if matches!(methode, Methode::ToolsCall | Methode::PromptsGet) => {
+            serde_json::Value::Null
+        }
         Some(_) => return params_invalides(id),
     };
     match methode {
@@ -246,9 +249,10 @@ pub(crate) async fn repartir(
             // conforme, clé sans `books:read` : la même réponse.
             //
             // Story 32-10a-iii (AC-iii5) : chaque `prompts/get`, mal formé
-            // compris (#794, comme un `tools/call`), est journalisé **avant** que la réponse parte — **fail closed** : si l'entrée ne
-            // s'écrit pas, aucun texte n'est servi. Le nom écrit est celui du
-            // catalogue (le prompt servi), jamais le nom reçu du client.
+            // compris (#794, comme un `tools/call`), est journalisé **avant**
+            // que la réponse parte — **fail closed** : si l'entrée ne s'écrit
+            // pas, aucun texte n'est servi. Le nom écrit est celui du catalogue
+            // (le prompt servi), jamais le nom reçu du client.
             let id_journal = id.clone();
             let lu = match nom {
                 Some(nom) => Some(prompts::obtenir(etat, cle, nom).await),
