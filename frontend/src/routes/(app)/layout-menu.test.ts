@@ -4,10 +4,13 @@
 //
 // Le nom du fichier n'est pas `+layout.test.ts` : SvelteKit réserve le préfixe `+`.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 
 const nav = vi.hoisted(() => ({ pathname: '/' }));
+const mode = vi.hoisted(() => ({ value: 'guided' }));
+const parcours = vi.hoisted(() => ({ loaded: false, stepCompleted: 0, isDemo: false, isStub: false }));
+const gotoMock = vi.hoisted(() => vi.fn());
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
@@ -16,12 +19,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('$lib/shared/utils/app-version.svelte', () => ({ appVersion: { value: '9.9.9' } }));
 vi.mock('$lib/app/stores/mode.svelte', () => ({
-	modeState: { value: 'guided' },
+	modeState: mode,
 	toggleMode: vi.fn(),
 	syncModeFromServer: vi.fn(),
 }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
-	onboardingState: { loaded: false, stepCompleted: 0, isDemo: false, isStub: false },
+	onboardingState: parcours,
 }));
 vi.mock('$lib/features/onboarding/onboarding-screens', () => ({ showIncompleteBanner: () => false }));
 vi.mock('$lib/app/stores/company-identity.svelte', () => ({
@@ -53,7 +56,7 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: gotoMock, beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 const listBankAccountsMock = vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([]));
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 	listBankAccounts: (...a: unknown[]) => (listBankAccountsMock as (...x: unknown[]) => Promise<unknown[]>)(...a),
@@ -226,5 +229,36 @@ describe('menu — les pages de prestataires (#1888)', () => {
 		expect(listBankAccountsMock).toHaveBeenCalledTimes(2);
 		rendre([compte('paypal')]);
 		await waitFor(() => expect(prestataires(container)).toEqual(['paypal']));
+	});
+});
+
+// #2340 — le pied de page et le raccourci du cadre suivent le rôle, comme la page des écritures.
+describe('cadre — Ctrl+N en mode Expert, selon le rôle (#2340)', () => {
+	beforeEach(() => {
+		mode.value = 'expert';
+		Object.assign(parcours, { loaded: true, stepCompleted: 3 });
+		gotoMock.mockReset();
+	});
+	afterEach(() => {
+		mode.value = 'guided';
+		Object.assign(parcours, { loaded: false, stepCompleted: 0 });
+		cleanup();
+	});
+
+	it.each([
+		['Admin', true],
+		['Comptable', true],
+		['Consultation', false],
+	] as const)('%s : annoncé et actif = %s', async (role, offert) => {
+		connecter(role);
+		const { container } = ouvrir('/');
+		expect(container.querySelector('footer')!.textContent!.includes('Ctrl+N : Nouvelle écriture')).toBe(offert);
+		// `fireEvent` rend `false` quand le geste est retenu par Kesh.
+		expect(await fireEvent.keyDown(window, { key: 'n', ctrlKey: true })).toBe(!offert);
+		if (offert) await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/journal-entries'));
+		else {
+			await new Promise((r) => setTimeout(r, 0));
+			expect(gotoMock).not.toHaveBeenCalled();
+		}
 	});
 });

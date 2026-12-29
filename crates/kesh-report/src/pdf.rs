@@ -2273,6 +2273,8 @@ pub fn render_project_expenses_pdf(
         } else {
             format!("  > {} {}", section.project.code, section.project.name)
         };
+        // Le titre reste avec la ligne qui le suit (#2329).
+        builder.ensure_space_for_rows(2.0);
         builder.write_line(&section_title, FONT_SIZE_PT, true, 0.0);
         for row in &section.rows {
             draw_expense_row(&mut builder, row);
@@ -2644,8 +2646,13 @@ pub fn render_general_ledger_pdf(
         // Un compte commence en tête de page s'il ne tient pas au moins son
         // bandeau (deux lignes), sa ligne d'ouverture, la rupture d'exercice qui
         // précède son premier mouvement s'il y en a une, et ce mouvement entier
-        // (#2075). Sans mouvement, la ligne qui le dit suffit.
+        // (#2075). Sans mouvement, le compte entier tient sur une page (#2335) :
+        // il n'a rien à reporter.
         let en_devise = section.currency.is_some();
+        // Le bloc de fin : les ruptures qui suivent la dernière ligne (#778), le
+        // total des mouvements (deux lignes en devise) et le solde de clôture.
+        let lignes_de_fin =
+            section.trailing_breaks().count() as f32 + if en_devise { 3.0 } else { 2.0 };
         match section.lines.first() {
             Some(premiere) => {
                 let lignes = if section.break_before(0).is_some() {
@@ -2659,7 +2666,7 @@ pub fn render_general_ledger_pdf(
                 );
                 builder.ensure_space_mm(lignes * LINE_HEIGHT_MM + mouvement);
             }
-            None => builder.ensure_space_for_rows(if en_devise { 5.0 } else { 4.0 }),
+            None => builder.ensure_space_for_rows(4.0 + lignes_de_fin),
         }
         draw_ledger_account_header(&mut builder, ctx, section, false, multi);
         draw_ledger_marker(
@@ -2680,15 +2687,13 @@ pub fn render_general_ledger_pdf(
         }
 
         // Le solde à reporter si la page se termine ici : celui de la dernière
-        // ligne écrite, l'ouverture tant qu'aucune ne l'a été, zéro juste après
-        // une rupture d'exercice.
+        // ligne écrite, l'ouverture tant qu'aucune ne l'a été.
         let mut carry = section.opening;
-        // Le même report en devise (Story 37-4, AC-5), remis à zéro avec lui.
+        // Le même report en devise (Story 37-4, AC-5).
         let mut carry_fx = section.opening_currency;
 
         // Rupture d'exercice — le solde d'un compte de résultat y repart de zéro.
         let draw_break = |builder: &mut PdfBuilder, brk: &FiscalYearBreak| {
-            builder.ensure_space_for_row();
             draw_ledger_marker(
                 builder,
                 &format!(
@@ -2702,39 +2707,33 @@ pub fn render_general_ledger_pdf(
             );
         };
 
+        // Saut de page dans un compte : « À reporter » au pied, bandeau et
+        // « Report » en tête — avant un mouvement comme avant le bloc de fin (#2335).
+        let reporter = |builder: &mut PdfBuilder, solde: Decimal, solde_fx: Option<Decimal>| {
+            let l = &ctx.section_labels;
+            draw_ledger_marker(builder, &l.ledger_carry_forward, solde, fx(solde_fx), true);
+            builder.new_page();
+            draw_ledger_account_header(builder, ctx, section, true, multi);
+            draw_ledger_marker(builder, &l.ledger_carried_over, solde, fx(solde_fx), false);
+        };
+
         for (idx, line) in section.lines.iter().enumerate() {
             // La règle est celle de `LedgerSection::break_before` : au changement
             // d'exercice, et en tête de section (#777).
-            if let Some(brk) = section.break_before(idx) {
-                draw_break(&mut builder, brk);
-                carry = Decimal::ZERO;
-                carry_fx = carry_fx.map(|_| Decimal::ZERO);
-            }
+            let brk = section.break_before(idx);
 
-            // Saut de page : « À reporter » au pied, bandeau + « Report » en tête.
-            // Le mouvement garde toutes ses rangées, et sa seconde ligne en
-            // devise, sur la même page. Le premier a sa place par la réserve
-            // d'ouverture : la mesurer deux fois ferait dépendre d'un arrondi
-            // un « À reporter » avant tout mouvement.
+            // Le mouvement garde toutes ses rangées, sa seconde ligne en devise et
+            // la rupture qui le précède sur la même page. Le premier a sa place par
+            // la réserve d'ouverture : la mesurer deux fois ferait dépendre d'un
+            // arrondi un « À reporter » avant tout mouvement.
             let rangees = rangees_du_mouvement(&line.description);
-            let hauteur = hauteur_du_mouvement(rangees.len(), en_devise);
+            let hauteur = hauteur_du_mouvement(rangees.len(), en_devise)
+                + if brk.is_some() { LINE_HEIGHT_MM } else { 0.0 };
             if idx > 0 && builder.cursor_y - hauteur < MARGIN_BOTTOM_MM {
-                draw_ledger_marker(
-                    &mut builder,
-                    &ctx.section_labels.ledger_carry_forward,
-                    carry,
-                    fx(carry_fx),
-                    true,
-                );
-                builder.new_page();
-                draw_ledger_account_header(&mut builder, ctx, section, true, multi);
-                draw_ledger_marker(
-                    &mut builder,
-                    &ctx.section_labels.ledger_carried_over,
-                    carry,
-                    fx(carry_fx),
-                    false,
-                );
+                reporter(&mut builder, carry, carry_fx);
+            }
+            if let Some(brk) = brk {
+                draw_break(&mut builder, brk);
             }
 
             builder.write_inline(
@@ -2821,13 +2820,20 @@ pub fn render_general_ledger_pdf(
             }
         }
 
+        // Le bloc de fin tient entier, avec son report si la page change ; sans
+        // mouvement, sa place est déjà réservée.
+        if !section.lines.is_empty()
+            && builder.cursor_y - lignes_de_fin * LINE_HEIGHT_MM < MARGIN_BOTTOM_MM
+        {
+            reporter(&mut builder, carry, carry_fx);
+        }
+
         // Fin d'exercice franchie après la dernière ligne (#778).
         for brk in section.trailing_breaks() {
             draw_break(&mut builder, brk);
         }
 
         // Totaux de mouvements, puis solde de clôture.
-        builder.ensure_space_for_rows(if section.currency.is_some() { 3.0 } else { 2.0 });
         builder.write_inline(
             &ctx.section_labels.ledger_movements_total,
             LEDGER_FONT_PT,
@@ -6799,5 +6805,176 @@ mod tests {
                 }
             }
         }
+    }
+    /// #2335 — le bloc de fin d'un compte (rupture qui suit la dernière ligne, total des
+    /// mouvements, solde de clôture) tient sur une page qui dit de quel compte il est ; quand il
+    /// part seul, « À reporter » et « Report » portent le dernier solde.
+    #[test]
+    fn les_totaux_d_un_compte_ne_partent_jamais_sans_leur_bandeau() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        for devise in [false, true] {
+            for rupture in [false, true] {
+                let mut reportes = 0;
+                for n in 1..70 {
+                    let mut gl = if devise {
+                        ledger_usd(n)
+                    } else {
+                        ledger_with(n)
+                    };
+                    let s = &mut gl.sections[0];
+                    for l in s.lines.iter_mut() {
+                        l.description = "Court".into();
+                    }
+                    if rupture {
+                        s.fiscal_year_breaks = vec![FiscalYearBreak {
+                            date: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+                            closing_fiscal_year_id: 1,
+                            closing_balance: dec!(1.00),
+                            closing_balance_currency: devise.then_some(dec!(1)),
+                        }];
+                        assert_eq!(s.trailing_breaks().count(), 1);
+                    }
+                    let t = pdf_text_y(&render_general_ledger_pdf(&gl, &ctx).unwrap());
+                    let cas = format!("n = {n}, devise {devise}, rupture {rupture}");
+                    assert_a_reporter_dans_la_page(&t, &cas);
+                    let bandeau = t.iter().rposition(|(_, s)| s.starts_with("1020 ")).unwrap();
+                    let cloture = t
+                        .iter()
+                        .rposition(|(_, s)| s == "Solde de clôture")
+                        .unwrap();
+                    assert!(cloture > bandeau, "{cas}");
+                    assert!(
+                        sur_une_page(&t[bandeau..=cloture]),
+                        "{cas} : {:?}",
+                        &t[bandeau..=cloture]
+                    );
+                    let court = t.iter().rposition(|(_, s)| s == "Court").unwrap();
+                    if court < bandeau {
+                        reportes += 1;
+                        let solde = format_swiss_amount(Decimal::from(n) * dec!(120.00));
+                        for libelle in ["À reporter", "Report"] {
+                            let p = t[court..].iter().position(|(_, s)| s == libelle);
+                            let p =
+                                court + p.unwrap_or_else(|| panic!("{cas} : « {libelle} » absent"));
+                            assert_eq!(
+                                t[p + if devise { 2 } else { 1 }].1,
+                                solde,
+                                "{cas}, {libelle}"
+                            );
+                        }
+                    }
+                }
+                assert!(reportes > 0, "aucun bloc de fin reporté");
+            }
+        }
+    }
+
+    /// #2335 — un compte sans mouvement ne se coupe pas : son bandeau, son ouverture, la phrase
+    /// et ses totaux sont sur une page, sans « À reporter » ni « Report ».
+    #[test]
+    fn un_compte_sans_mouvement_tient_sur_une_page() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let mut change_de_page = 0;
+        for n in 1..70 {
+            let mut gl = ledger_with(n);
+            for l in gl.sections[0].lines.iter_mut() {
+                l.description = "Court".into();
+            }
+            let mut vide = ledger_with(0).sections.remove(0);
+            vide.account_number = "1030".into();
+            gl.sections.push(vide);
+            let t = pdf_text_y(&render_general_ledger_pdf(&gl, &ctx).unwrap());
+            let i = t.iter().position(|(_, s)| s.starts_with("1030 ")).unwrap();
+            let j = t
+                .iter()
+                .rposition(|(_, s)| s == "Solde de clôture")
+                .unwrap();
+            assert!(sur_une_page(&t[i..=j]), "n = {n} : {:?}", &t[i..=j]);
+            assert!(
+                !t[i..=j]
+                    .iter()
+                    .any(|(_, s)| s == "À reporter" || s == "Report"),
+                "n = {n}"
+            );
+            change_de_page += usize::from(t[i].0 > t[i - 1].0);
+        }
+        assert!(change_de_page > 0, "aucun saut de page éprouvé");
+    }
+
+    /// #2335 — une rupture d'exercice au milieu d'un compte reste avec le mouvement qui la suit,
+    /// sous le bandeau du compte.
+    #[test]
+    fn une_rupture_d_exercice_reste_avec_le_mouvement_qui_la_suit() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let mut change_de_page = 0;
+        for n in 2..70 {
+            let mut gl = ledger_with(n);
+            let s = &mut gl.sections[0];
+            for l in s.lines.iter_mut() {
+                l.description = "Court".into();
+            }
+            let derniere = s.lines.last_mut().unwrap();
+            derniere.description = "WWW".into();
+            derniere.fiscal_year_id = 2;
+            s.fiscal_year_breaks = vec![FiscalYearBreak {
+                date: derniere.entry_date,
+                closing_fiscal_year_id: 1,
+                closing_balance: dec!(1.00),
+                closing_balance_currency: None,
+            }];
+            let t = pdf_text_y(&render_general_ledger_pdf(&gl, &ctx).unwrap());
+            let mouvement = t.iter().position(|(_, s)| s == "WWW").unwrap();
+            let bandeau = t[..mouvement]
+                .iter()
+                .rposition(|(_, s)| s.starts_with("1020 "))
+                .unwrap();
+            let rupture = t
+                .iter()
+                .position(|(_, s)| s.ends_with("le solde repart de zéro"))
+                .unwrap();
+            assert!(rupture < mouvement && bandeau < rupture, "n = {n}");
+            assert!(sur_une_page(&t[bandeau..=mouvement]), "n = {n}");
+            change_de_page += usize::from(!t[bandeau..mouvement].iter().any(|(_, s)| s == "Court"));
+        }
+        assert!(change_de_page > 0, "aucun saut de page éprouvé");
+    }
+
+    /// #2329 — le titre d'un sous-compte analytique ne reste pas seul au bas de la page.
+    #[test]
+    fn le_titre_d_une_section_de_depenses_reste_avec_sa_premiere_ligne() {
+        use crate::project_report::{ExpenseAccountRow, ProjectExpenseSection};
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let ligne = ExpenseAccountRow {
+            account_id: 1,
+            account_number: "4000".into(),
+            account_name: "Matériel".into(),
+            amount: dec!(1.00),
+            entries: vec![],
+        };
+        let mut change_de_page = 0;
+        for n in 1..70 {
+            let (mut rapport, _) = rapports_projet_nom_long();
+            let section = |nom: &str, n: usize| {
+                let mut project = rapport.project.clone();
+                project.name = nom.into();
+                ProjectExpenseSection {
+                    project,
+                    is_root: true,
+                    rows: vec![ligne.clone(); n],
+                    subtotal: dec!(1.00),
+                }
+            };
+            rapport.sections = vec![section("Premier", n), section("Second", 1)];
+            let labels = ProjectExpensesPdfLabels::default();
+            let t = pdf_text_y(&render_project_expenses_pdf(&rapport, &ctx, &labels).unwrap());
+            let i = t
+                .iter()
+                .position(|(_, s)| s == "PROJ-ALPHA Second")
+                .unwrap();
+            assert_eq!(t[i + 1].1, "4000", "n = {n}");
+            assert!(sur_une_page(&t[i..=i + 1]), "n = {n}");
+            change_de_page += usize::from(t[i].0 > t[i - 1].0);
+        }
+        assert!(change_de_page > 0, "aucun saut de page éprouvé");
     }
 }

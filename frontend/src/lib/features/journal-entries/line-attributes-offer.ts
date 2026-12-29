@@ -24,11 +24,15 @@ import type { JournalEntryDetailResponse, ModificationBlocker } from './journal-
 /** Ce que le prédicat lit de l'écriture (le détail du `GET /journal-entries/{id}`). */
 export type LineAttributesEntry = Pick<
 	JournalEntryDetailResponse,
-	'modifiable' | 'modificationBlockedBy' | 'reversalBlockedBy' | 'editPermission' | 'lines' | 'vatSettlementCancelledOf'
+	'modifiable' | 'modificationBlockedBy' | 'reversalBlockedBy' | 'editPermission' | 'lines' | 'vatSettlementCancelledOf' | 'vatTransitionDate'
 >;
 
 export interface LineAttributesOfferInput {
 	entry: LineAttributesEntry;
+	/** L'écriture liée par la contre-passation, si elle est lue : elle dit si l'origine est une transition. */
+	linkedEntry?: Pick<LineAttributesEntry, 'vatTransitionDate'> | null;
+	/** Vrai tant que se lit l'écriture que celle-ci contre-passe : pas de bouton avant la réponse. */
+	originPending?: boolean;
 	/** Le rôle de l'utilisateur (`authState.currentUser?.role`). */
 	role: string | null | undefined;
 	/** Les codes de la société (liste de la fiche) : seul `active` est lu. */
@@ -87,13 +91,20 @@ export function isVatSettlementEntry(
 }
 
 /**
- * Story 87-3b (revue P1, L-1) — vrai pour une écriture de transition TVA ou sa contre-passation
- * (`VAT_TRANSITION_ENTRY`, 87-3a D-18) : ses codes TVA ne se changent pas (le serveur le refuse,
- * `line_attributes.rs`, rang 5 bis) ; libellé et projets restent permis. ⚠️ `modificationBlockedBy`
- * ne porte que le premier motif : un exercice clos le masque (le serveur refuse alors de même).
+ * #2345 — vrai pour une écriture de transition TVA ou sa contre-passation : jamais de bouton. Le serveur
+ * y refuse tout attribut, libellé et comptes analytiques compris (`409 VAT_TRANSITION_ENTRY`,
+ * `line_attributes.rs`, rangs 5 et 5 bis) ; elle se défait par contre-passation. `vatTransitionDate` la
+ * nomme même quand un exercice clos masque le motif ; sa contre-passation se reconnaît à l'écriture liée.
  */
-export function isVatTransitionEntry(entry: Pick<LineAttributesEntry, 'modificationBlockedBy'>): boolean {
-	return entry.modificationBlockedBy === 'VAT_TRANSITION_ENTRY';
+export function isVatTransitionEntry(
+	entry: Pick<LineAttributesEntry, 'modificationBlockedBy' | 'vatTransitionDate'>,
+	linkedEntry?: Pick<LineAttributesEntry, 'vatTransitionDate'> | null
+): boolean {
+	return (
+		entry.modificationBlockedBy === 'VAT_TRANSITION_ENTRY' ||
+		!!entry.vatTransitionDate ||
+		!!linkedEntry?.vatTransitionDate
+	);
 }
 
 /** Vrai pour une réévaluation reconnue (motif `ENTRY_IS_FX_REVALUATION`) : jamais de bouton. */
@@ -116,10 +127,11 @@ function preliminary(i: Omit<LineAttributesOfferInput, 'registration'>): { vatOp
 	const { entry } = i;
 	const permission = entry.editPermission;
 	if (!canWrite(i.role) || !permission || isRevaluation(entry) || isVatSettlementEntry(entry)) return null;
+	if (i.originPending || isVatTransitionEntry(entry, i.linkedEntry)) return null;
 	// Le `PUT` couvre le besoin : le formulaire existant est le seul chemin.
 	if (entry.modifiable && permission.amounts.verdict === 'allowed') return null;
 	return {
-		vatOpen: permission.vatAttributes.verdict !== 'refused' && !isVatTransitionEntry(entry),
+		vatOpen: permission.vatAttributes.verdict !== 'refused',
 		otherEditable: permission.otherAttributes.verdict !== 'refused' && !hasOwnershipGuard(entry)
 	};
 }

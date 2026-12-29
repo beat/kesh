@@ -3,7 +3,7 @@
 
 \subsection{Saisie d'une écriture en partie double}\label{sec:champ-compte-indisponible}
 
-\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}. Renseigner :
+\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}, pour les rôles Administrateur et Comptable~; au rôle Consultation, le bouton n'apparaît pas. Renseigner :
 
 \keshscreenshot{ecriture-saisie.png}{Formulaire de saisie d'une écriture en partie double avec ses lignes débit/crédit.}  % TODO capture: form nouvelle ecriture
 
@@ -605,8 +605,9 @@ sortirait du chiffre d'affaires déclaré.
 \paragraph{Quand le bouton apparaît.} Quand l'écriture ne se modifie plus par le formulaire, ou
 que ses montants sont gelés --- sous gel des montants, il s'offre \textbf{à côté de}
 \emph{Modifier} ---, et qu'au moins un champ du dialogue resterait modifiable. Il n'apparaît pas
-sous gel complet d'un compte, ni pour une réévaluation des comptes en devise, ni au rôle
-Consultation. Le code TVA ne compte que si le dialogue en montrerait les cellules~: sur une
+sous gel complet d'un compte, ni pour une réévaluation des comptes en devise, ni pour une écriture
+de transition TVA ou sa contre-passation (\S\ref{sec:recu-transition}), que Kesh ne laisse pas
+modifier, ni au rôle Consultation. Le code TVA ne compte que si le dialogue en montrerait les cellules~: sur une
 écriture de pièce d'une société \textbf{non inscrite à la TVA} à la date de l'écriture, dont
 aucune ligne ne porte de code, il n'y aurait rien à corriger, et le bouton n'apparaît pas.
 La table des gels dit ce que chacun laisse corrigeable (\S\ref{sec:ecriture-lecture-seule}).
@@ -628,7 +629,8 @@ concernés désactivés, et ne peut pas enregistrer.
 
 \paragraph{Les cas que l'écran ne reconnaît pas d'avance.} Une réévaluation des comptes en devise
 ou un paiement détaché d'une facture fournisseur annulée, d'un exercice clôturé ou d'une période
-verrouillée~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
+verrouillée, ou la contre-passation d'une écriture de transition TVA dont l'écriture d'origine n'a
+pas pu être lue~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
 dialogue. Si l'écriture a été modifiée entre-temps, le dialogue se ferme, la fiche se recharge et
 un message le dit~: reprenez sur l'état présent.
 
@@ -898,7 +900,7 @@ ouvert (pour une transitoire de fin d'exercice, le bouton voisin la date du prem
 l'exercice suivant, \S\ref{sec:transitoires}~; une écriture de transition TVA se contre-passe à
 sa propre date, le 1\textsuperscript{er} janvier, \S\ref{sec:recu-transition}). \textbf{L'écriture d'origine n'est pas modifiée} --- ni ses montants, ni ses comptes,
 ni sa date, ni son libellé~: les deux restent visibles au grand livre, et chacune renvoie à
-l'autre depuis sa fiche. Seule marque posée sur l'origine~: ses lignes sur un compte
+l'autre depuis sa fiche, par son numéro, suivi de l'exercice s'il n'est pas le même. Seule marque posée sur l'origine~: ses lignes sur un compte
 lettrable encore ouvertes sont \textbf{lettrées} avec leur miroir dans l'écriture inverse
 (groupe «~contre-passation~») --- la ligne et sa correction se soldent l'une l'autre~; une
 ligne déjà lettrée garde son groupe, et son miroir reste ouvert. C'est ce que l'art.~958f CO et l'Olico
@@ -1062,12 +1064,15 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Compte (un seul).
     \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
     \item Libellé (recherche par mots).
-    \item Journal (Achats, Ventes, Banque, Caisse, OD, ou \emph{Tous}). % R1731
+    \item Journal (Achats, Ventes, Banque, Caisse, Opérations diverses, ou \emph{Tous}). % R1731
 \end{itemize}
+
+Si les filtres ne laissent aucune écriture, la liste le dit~; \emph{Réinitialiser} les efface.
 
 \textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
 fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
-qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+qui peut écrire. La numérotation repart à chaque exercice~: dès que la société en a plusieurs, le nom de
+l'exercice est écrit sous le numéro. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
 le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
 posées toutes deux et dans l'ordre. Sinon --- une seule date posée, aucune, ou \textbf{deux dates
 inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, celui qui contient la date

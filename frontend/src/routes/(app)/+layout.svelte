@@ -55,10 +55,10 @@
 			e.preventDefault();
 			window.dispatchEvent(new CustomEvent('kesh:save'));
 		}
-		// Ctrl+N : la page des écritures (Expert mode uniquement, onboarding complété). Sur cette page,
-		// c'est elle qui ouvre la saisie, dans les deux modes.
+		// Ctrl+N : la page des écritures (Expert mode uniquement, onboarding complété, rôle qui saisit,
+		// #2340). Sur cette page, c'est elle qui ouvre la saisie, dans les deux modes.
 		if (page.url.pathname === '/journal-entries') return;
-		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && modeState.value === 'expert' && onboardingState.loaded && onboardingState.stepCompleted >= 3) {
+		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && isComptablePlus && modeState.value === 'expert' && onboardingState.loaded && onboardingState.stepCompleted >= 3) {
 			e.preventDefault();
 			import('$app/navigation').then(({ goto }) => goto('/journal-entries'));
 		}
@@ -507,7 +507,7 @@
 			'Kesh v{ $version } — Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.',
 			{ version: appVersion.value }
 		)}
-		{#if modeState.value === 'expert'}
+		{#if modeState.value === 'expert' && isComptablePlus}
 			<span class="ml-4">{i18nMsg('shortcut-new-entry', 'Ctrl+N : Nouvelle écriture')}</span>
 		{/if}
 	</footer>

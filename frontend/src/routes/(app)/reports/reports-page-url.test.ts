@@ -726,10 +726,10 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 	});
 
 	it.each([
-		['cumulative', null, true],
-		['cumulative', '2026-03-01', false],
-		['fiscal_year', null, false],
-	] as const)('Story 124-5 (#1211) — export %s, début %s : nom de l’écran gardé = %s (mutation : période d’un jour)', async (mode, debut, garde) => {
+		['cumulative', null],
+		['cumulative', '2026-03-01'],
+		['fiscal_year', null],
+	] as const)('#1211 — export %s, début %s : le nom du serveur, celui de l’écran en repli', async (mode, debut) => {
 		const r = await rapportAnalytique(mode, debut);
 		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: mode } });
 		await fireEvent.click(r.getByTestId('project-report-generate'));
@@ -737,8 +737,8 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		await fireEvent.click(r.getByTestId('project-report-export-csv'));
 		await waitFor(() => expect(m.downloadProjectReport).toHaveBeenCalledTimes(1));
 		const appel = m.downloadProjectReport.mock.calls[0] as unknown[];
+		expect(appel).toHaveLength(4);
 		expect(appel[3]).toBe('kesh-depenses-par-compte-analytique-Test-SA.csv');
-		expect(appel[4]).toBe(garde);
 	});
 
 	// Story 74-5 (#1733) — ce test ne tue PAS « `fiscalYearChanged` périme toujours » (`applyUrl` pose la période

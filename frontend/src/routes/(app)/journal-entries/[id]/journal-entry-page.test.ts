@@ -55,7 +55,7 @@ vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast: toastMock }));
 
-const getJournalEntryMock = vi.fn<() => Promise<JournalEntryDetailResponse>>();
+const getJournalEntryMock = vi.fn<(id: number) => Promise<JournalEntryDetailResponse>>();
 const reverseNextYearMock = vi.fn<(id: number) => Promise<{ id: number }>>();
 const reverseTodayMock = vi.fn<(id: number, ack?: boolean) => Promise<{ id: number }>>();
 // Story 82-2b (AC-1) — le geste « attributs de ligne » et le statut TVA de la date.
@@ -65,7 +65,7 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
 	getVatStatus: (...a: unknown[]) => getVatStatusMock(...a)
 }));
 vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
-	getJournalEntry: () => getJournalEntryMock(),
+	getJournalEntry: (id: number) => getJournalEntryMock(id),
 	deleteJournalEntry: vi.fn(),
 	patchLineAttributes: (...a: unknown[]) => patchLineAttributesMock(...a),
 	// Le second argument (87-7a, la confirmation) n'est transmis que s'il est vrai.
@@ -2156,5 +2156,96 @@ describe('fiche d’écriture — réglages de la société non lus (#2134)', ()
 		await renderEntry(reevaluation());
 		await screen.findByTestId('delete-entry');
 		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+});
+
+// #2339 — le lien d'une contre-passation nommait l'écriture par son identifiant interne.
+describe('fiche d’écriture — le numéro de l’écriture liée par la contre-passation (#2339)', () => {
+	const PRECEDENT = fy(9, 'Exercice 2025', '2025-01-01', '2025-12-31');
+	const liee = (over: Partial<JournalEntryDetailResponse> = {}) => entry({ id: 5, entryNumber: 31, ...over });
+	async function rendre(e: JournalEntryDetailResponse, linked: Promise<JournalEntryDetailResponse>) {
+		getJournalEntryMock.mockImplementation((id) => (id === e.id ? Promise.resolve(e) : linked));
+		render(Page);
+		await waitFor(() => expect(screen.getByText(`Écriture n° ${e.entryNumber}`)).toBeTruthy());
+	}
+	const texte = (id: string) => screen.getByTestId(id).textContent?.trim();
+
+	it.each([
+		['reverses-link', { reversesEntryId: 5 }, "Contre-passe l'écriture n° 31"],
+		['reversed-by-link', { reversedByEntryId: 5 }, "Contre-passée par l'écriture n° 31"]
+	] as const)('%s : le numéro au journal, non l’identifiant ; le lien garde l’identifiant', async (id, over, attendu) => {
+		await rendre(entry(over), Promise.resolve(liee()));
+		await waitFor(() => expect(texte(id)).toBe(attendu));
+		expect(screen.getByTestId(id).querySelector('a')?.getAttribute('href')).toBe('/journal-entries/5');
+	});
+
+	it('autre exercice : son nom suit le numéro, sa date s’il n’est pas dans la liste', async () => {
+		listFiscalYearsMock.mockResolvedValue([PRECEDENT]);
+		await rendre(entry({ reversesEntryId: 5 }), Promise.resolve(liee({ fiscalYearId: 9, entryDate: '2025-12-31' })));
+		await waitFor(() => expect(texte('reverses-link')).toBe("Contre-passe l'écriture n° 31 (Exercice 2025)"));
+		cleanup();
+		listFiscalYearsMock.mockResolvedValue([]);
+		await rendre(entry({ reversesEntryId: 5 }), Promise.resolve(liee({ fiscalYearId: 9, entryDate: '2025-12-31' })));
+		await waitFor(() => expect(texte('reverses-link')).toBe("Contre-passe l'écriture n° 31 (31.12.2025)"));
+	});
+
+	it('écriture liée illisible : le lien reste, sans numéro', async () => {
+		await rendre(entry({ reversedByEntryId: 5 }), Promise.reject(new Error('réseau')));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(texte('reversed-by-link')).toBe('Contre-passée par une autre écriture');
+		expect(screen.getByTestId('reversed-by-link').querySelector('a')?.getAttribute('href')).toBe('/journal-entries/5');
+	});
+
+	it('sans contre-passation : aucune lecture de plus', async () => {
+		await rendre(entry(), Promise.resolve(liee()));
+		expect(getJournalEntryMock.mock.calls).toEqual([[7]]);
+	});
+});
+
+// #2345 — le serveur refuse tout attribut d'une écriture de transition TVA : ni bouton ni renvoi vers lui.
+describe('fiche d’écriture — transition TVA, sans « Modifier les attributs » (#2345)', () => {
+	const ACTIF = { id: 1, code: 'X', label: 'x', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [] };
+	const CONTRE = { modifiable: false, modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL', reversable: false, reversesEntryId: 5 } as const;
+	beforeEach(() => {
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
+	});
+
+	it.each([
+		['la transition', { modificationBlockedBy: 'VAT_TRANSITION_ENTRY', vatTransitionDate: '2026-01-01' }, null],
+		['sa contre-passation', { modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL', reversable: false, reversesEntryId: 5 }, '2026-01-01']
+	] as const)('%s', async (_n, over, origine) => {
+		const e = entry({ modifiable: false, ...over });
+		getJournalEntryMock.mockImplementation((id) =>
+			Promise.resolve(id === 5 ? entry({ id: 5, vatTransitionDate: origine }) : e)
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+		expect(document.body.textContent).not.toContain('Modifier les attributs');
+	});
+
+	it('contre-passation : pas de bouton tant que l’origine n’est pas lue, puis selon elle ; en échec, offert', async () => {
+		for (const [reponse, offert] of [
+			[() => Promise.resolve(entry({ id: 5, vatTransitionDate: null })), true],
+			[() => Promise.resolve(entry({ id: 5, vatTransitionDate: '2026-01-01' })), false],
+			[() => Promise.reject(new Error('réseau')), true]
+		] as const) {
+			let repondre!: () => void;
+			const attente = new Promise<void>((r) => (repondre = r));
+			getJournalEntryMock.mockImplementation((id) =>
+				id === 5 ? attente.then(reponse) : Promise.resolve(entry(CONTRE))
+			);
+			render(Page);
+			await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
+			await new Promise((r) => setTimeout(r, 0));
+			expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+			repondre();
+			await new Promise((r) => setTimeout(r, 0));
+			if (offert) await screen.findByTestId('line-attributes-open');
+			else expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+			cleanup();
+		}
 	});
 });

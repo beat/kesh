@@ -1115,8 +1115,7 @@
 			errorMsg = null;
 			try {
 				// Nom de repli : le fichier prend celui du serveur (`Content-Disposition`), avec la
-				// période (Story 124-5, #1211). Sauf en cumulé sans date de début, où cette période
-				// serait fausse : le nom d'ici, sans période, est gardé.
+				// période, ou la seule date de fin en cumulé sans date de début (#1211).
 				const slugKey =
 					activeTab === 'project-expenses'
 						? 'reports-filename-project-expenses'
@@ -1128,9 +1127,7 @@
 				const typeSlug = i18nMsg(slugKey, slugFallback);
 				const companySlug = data.companyName.replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 20);
 				const filename = `kesh-${typeSlug}-${companySlug}.${format}`;
-				const debut = projects.find((p) => p.id === q.projectId)?.startDate ?? null;
-				const sansDebut = q.mode === 'cumulative' && debut === null;
-				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename, sansDebut);
+				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename);
 			} catch (e) {
 				exportFailed(tab, e);
 			} finally {

@@ -2135,7 +2135,11 @@ const ATTENDU = {
 	// Story 125-13 : + 2 (aide de la date du déverrouillage, part du solde d'une sous-ligne Wise) = **6826**, relevé par la garde.
 	// Captures de l’Epic 125 : + 2 (« archivé » au bilan, facture déjà payée) = **6828**, relevé par la garde.
 	// Story 127-3 : + 1 (« Rien à changer », réimputation sans effet, #1217) = **6829**, relevé par la garde.
-	sitesTotal: 6829,
+	// Lot 6G de l’Epic 127 : + 4 (#2341, liste vidée par un filtre ; #2339, contre-passation sans numéro), − 2 (#2345,
+	// phrases de la transition TVA) = **6830**, relevé par la garde.
+	// Relecture du lot 6G : + 2 (#2339, numéros au panneau de réévaluation), − 1 (« Effacer les filtres ») = **6831**, relevé par la garde.
+	// Réunion des lots de l’Epic 127 : les deux côtés gardés, 6828 + 1 + 3 = **6832**.
+	sitesTotal: 6832,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

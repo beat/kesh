@@ -487,8 +487,12 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 });
 
 describe('journal — Ctrl+N pendant une saisie (relecture de la Story 121-5, M1)', () => {
-	afterEach(() => {
+	beforeEach(() => {
+		authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 });
+	});
+	afterEach(async () => {
 		adresse.url = new URL('http://localhost/journal-entries');
+		await authState.logout();
 	});
 
 	it('en création, Ctrl+N passe par une navigation, que la garde peut retenir', async () => {
@@ -603,5 +607,140 @@ describe('liste du journal — réglages de la société non lus (#2134)', () =>
 		await new Promise((r) => setTimeout(r, 0));
 		expect(queryByTestId(AVIS)).toBeNull();
 		expect(queryByTestId('books-locked-banner')).toBeNull();
+	});
+});
+
+// #2340 — le serveur réserve la création à l'Administrateur et au Comptable : l'écran ne l'offre qu'à eux.
+describe('liste du journal — « Nouvelle écriture » selon le rôle (#2340)', () => {
+	afterEach(async () => {
+		adresse.url = new URL('http://localhost/journal-entries');
+		await authState.logout();
+	});
+
+	// Mutations : la condition du bouton, celle du raccourci, celle d'`openCreate` retirée → rouge.
+	it.each([
+		['Admin', true],
+		['Comptable', true],
+		['Consultation', false],
+	] as const)('%s : bouton et Ctrl+N offerts = %s', async (role, offert) => {
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 });
+		const { container, queryByText } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(queryByText('Nouvelle écriture') !== null).toBe(offert);
+		// `false` : l'action par défaut empêchée, la touche est prise par l'écran.
+		expect(await fireEvent.keyDown(window, { key: 'n', ctrlKey: true })).toBe(!offert);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(container.querySelector('#entry-description') !== null).toBe(offert);
+	});
+
+	it('Consultation, `?new=1` : la liste reste, l’adresse se vide', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 3600 });
+		adresse.url = new URL('http://localhost/journal-entries?new=1');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(container.querySelector('#entry-description')).toBeNull();
+		expect(gotoMock.mock.calls.every(([u]) => !String(u).includes('new'))).toBe(true);
+	});
+});
+
+// #2341 — un filtre qui ne laisse rien ne dit pas « aucune écriture saisie ».
+describe('liste du journal — liste vidée par un filtre (#2341)', () => {
+	const SAISIE = "Aucune écriture saisie pour l'instant";
+	const vide = { items: [], total: 0, offset: 0, limit: 50 };
+	afterEach(() => {
+		adresse.url = new URL('http://localhost/journal-entries');
+	});
+
+	it.each(['description=loyer', 'amountMin=10', 'dateTo=2026-01-31', 'journal=OD', 'accountId=10'])(
+		'%s : le message du filtre ; un seul geste, « Réinitialiser », rend la liste',
+		async (filtre) => {
+			adresse.url = new URL(`http://localhost/journal-entries?${filtre}`);
+			fetchEntriesMock.mockResolvedValueOnce(vide);
+			const { container, findByTestId, getAllByText } = render(Page);
+			await findByTestId('journal-entries-empty-filtered');
+			expect(container.textContent).not.toContain('Effacer les filtres');
+			const [effacer, ...autres] = getAllByText('Réinitialiser');
+			expect(autres).toEqual([]);
+			expect(container.textContent).toContain('Aucune écriture ne correspond à ces filtres.');
+			expect(container.textContent).not.toContain(SAISIE);
+			await fireEvent.click(effacer);
+			await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+			const [cle] = filtre.split('=');
+			expect((fetchEntriesMock.mock.calls.at(-1)![0] as Record<string, unknown>)[cle]).toBeUndefined();
+		},
+	);
+
+	it('sans filtre, ou avec une borne refusée qui n’est pas appliquée : « aucune écriture saisie »', async () => {
+		for (const recherche of ['', '?amountMin=1.250']) {
+			adresse.url = new URL(`http://localhost/journal-entries${recherche}`);
+			fetchEntriesMock.mockResolvedValueOnce(vide);
+			const { container } = render(Page);
+			await waitFor(() => expect(container.textContent).toContain(SAISIE));
+			expect(container.textContent).not.toContain('ne correspond à ces filtres');
+			cleanup();
+		}
+	});
+
+	it('filtre effacé à la main : le message reste jusqu’à la réponse, jamais « aucune écriture saisie »', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?description=loyer');
+		fetchEntriesMock.mockResolvedValueOnce(vide);
+		const { container, findByTestId } = render(Page);
+		await findByTestId('journal-entries-empty-filtered');
+		const champ = container.querySelector<HTMLInputElement>('#filter-description')!;
+		await fireEvent.input(champ, { target: { value: '' } });
+		expect(container.textContent).not.toContain(SAISIE);
+		expect(container.textContent).toContain('ne correspond à ces filtres');
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+	});
+
+	it('une page au-delà de la fin : la dernière page se lit, non un message de liste vide', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?offset=100&limit=50');
+		fetchEntriesMock.mockReset();
+		fetchEntriesMock.mockResolvedValueOnce({ items: [], total: 52, offset: 100, limit: 50 });
+		fetchEntriesMock.mockResolvedValueOnce({ items: [entry(51, '2026-01-29'), entry(52, '2026-03-02')], total: 52, offset: 50, limit: 50 });
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 52'));
+		expect(fetchEntriesMock.mock.calls.map(([q]) => (q as { offset: number }).offset)).toEqual([100, 50]);
+		expect(container.textContent).not.toContain(SAISIE);
+	});
+});
+
+// #1889 — la numérotation repart à chaque exercice : le numéro seul est ambigu.
+describe('liste du journal — l’exercice sous le numéro (#1889)', () => {
+	const N = { id: 1, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31' };
+	const AVANT = { id: 9, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31' };
+	beforeEach(async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 3600 });
+		fetchEntriesMock.mockResolvedValue({
+			items: [entry(1, '2026-01-29'), { ...entry(2, '2025-03-02'), entryNumber: 1, fiscalYearId: 9 }],
+			total: 2,
+			offset: 0,
+			limit: 50,
+		});
+	});
+	afterEach(async () => {
+		fiscalYearsMock.mockReset();
+		await authState.logout();
+	});
+
+	it('deux écritures n° 1 : chacune dit son exercice', async () => {
+		fiscalYearsMock.mockResolvedValue([N, AVANT]);
+		const { findByTestId, getByTestId } = render(Page);
+		expect((await findByTestId('journal-entries-row-year-1')).textContent).toBe('Exercice 2026');
+		expect(getByTestId('journal-entries-row-year-2').textContent).toBe('Exercice 2025');
+		expect(getByTestId('journal-entries-number-link-2').textContent).toBe('1');
+	});
+
+	it('un seul exercice, ou liste illisible : le numéro seul', async () => {
+		for (const lecture of [() => Promise.resolve([N]), () => Promise.reject(new Error('réseau'))]) {
+			(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+			fiscalYearsMock.mockImplementation(lecture);
+			const { container, queryByTestId } = render(Page);
+			await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+			await new Promise((r) => setTimeout(r, 0));
+			expect(queryByTestId('journal-entries-row-year-1')).toBeNull();
+			cleanup();
+		}
 	});
 });

@@ -392,6 +392,7 @@ error-fiscal-year-closed = The fiscal year for date { $date } is closed — no e
 journal-entries-title = Journal entries
 journal-entries-new = New entry
 journal-entries-empty-list = No entries yet
+journal-entries-empty-filtered = No entry matches these filters.
 journal-entries-load-error = The journal entries could not be loaded.
 journal-entries-retry = Retry
 journal-entries-company-load-error = Kesh could not read the company settings: it cannot tell whether the books are locked.
@@ -581,7 +582,9 @@ journal-entries-reverse-confirm = Reverse
 journal-entries-reverse-cancel = Cancel
 journal-entries-reverse-success = Entry reversed
 journal-entries-reverses-link = Reverses entry no. { $number }
+journal-entries-reverses-link-unnumbered = Reverses another entry
 journal-entries-reversed-by-link = Reversed by entry no. { $number }
+journal-entries-reversed-by-link-unnumbered = Reversed by another entry
 # Story 30-2c (#685, AC21) — the entry of a supplier invoice shows its document.
 journal-entries-supplier-invoice-link = Supplier invoice { $number }
 journal-entries-column-lettering = Matching
@@ -1421,6 +1424,8 @@ fiscal-years-revaluation-origin-company = company setting
 fiscal-years-revaluation-totals = Gains: { $gains } — Losses: { $losses }
 fiscal-years-revaluation-append-only = Each posting adds its entries without changing the earlier ones; a revaluation is corrected by deleting its entry or by a new posting.
 fiscal-years-revaluation-posted = { $count } entry/entries posted:
+fiscal-years-revaluation-entry-link = Entry No. { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Entry
 fiscal-years-revaluation-submit = Post entries
 fiscal-years-revaluation-submit-notice = Revalue
 fiscal-years-checks-k8-more = … and { $n } more, in the supplier invoice list.
@@ -7811,7 +7816,6 @@ vat-mode-transition-piece-unnumbered = no number
 vat-form-concordance-deferred-entry-number = no. { $number }
 vat-form-concordance-deferred-entry-number-year = no. { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Ask an administrator.
-journal-entries-line-attributes-vat-transition = The VAT code of a VAT transition entry (art. 106 VAT Ordinance) does not change: a transition is undone by reversing its entries.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7825,8 +7829,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Th
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Deferred input tax without a deferred base remains on this supplier invoice (code { $code }): Kesh cannot post the input tax of this payment. If the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = A deferred base without deferred input tax remains on this supplier invoice (code { $code }): Kesh cannot post the input tax of this payment. If the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = This supplier invoice's deferred input tax (code { $code }) is carried by several accounts with the role “Input tax on open payables”: Kesh does not know which one to clear. In the Chart of accounts (the account's Role field), keep this role on the account that carries the deferred input tax of your other supplier invoices and remove it from the others; then, if the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines on that account. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = The accounts, the amounts, the date and the VAT code of a VAT transition entry do not change: only the description and the analytical accounts are corrected here.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = This initial return is replaced by a correction: the difference of the correction is paid separately.
 

@@ -71,6 +71,7 @@
 use chrono::NaiveDate;
 use kesh_db::entities::AccountType;
 use kesh_db::repositories::account_balances::{Cote, somme_en_devise};
+use kesh_db::snapshot::ReadSnapshot;
 use rust_decimal::Decimal;
 use serde::Serialize;
 use sqlx::MySqlPool;
@@ -323,6 +324,30 @@ pub(crate) struct RawLine {
 }
 
 impl RawLine {
+    /// Ce que la ligne apporte au solde.
+    fn mouvement(&self) -> Mouvement {
+        Mouvement {
+            entry_date: self.entry_date,
+            fiscal_year_id: self.fiscal_year_id,
+            debit: self.debit,
+            credit: self.credit,
+            amount_currency: self.amount_currency,
+        }
+    }
+}
+
+/// Ce que [`Cumul`] lit d'une ligne, rendue ([`RawLine::mouvement`]) ou sautée
+/// ([`fetch_skipped`]) : rien d'autre n'entre dans le solde progressif.
+#[derive(Debug, sqlx::FromRow)]
+struct Mouvement {
+    entry_date: NaiveDate,
+    fiscal_year_id: i64,
+    debit: Decimal,
+    credit: Decimal,
+    amount_currency: Option<Decimal>,
+}
+
+impl Mouvement {
     /// La paire brute `(débit, crédit)` en devise de la ligne : côté lu sur son
     /// montant en devise principale (AC-1), `(0, 0)` pour une ligne sans montant
     /// en devise.
@@ -365,7 +390,7 @@ pub(crate) struct Exercice {
 /// aucun exercice ne couvre la date — l'ouverture d'un compte de résultat est
 /// alors nulle.
 async fn fiscal_year_containing(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     date: NaiveDate,
 ) -> Result<Option<Exercice>, ReportError> {
@@ -377,7 +402,7 @@ async fn fiscal_year_containing(
     .bind(company_id)
     .bind(date)
     .bind(date)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
     .map_err(kesh_db::errors::map_db_error)?;
 
@@ -393,7 +418,7 @@ async fn fiscal_year_containing(
 /// ce choix ne change rien aux lignes ; il évite seulement de prendre pour
 /// « aucun exercice » une période qui déborde du dernier.
 pub(crate) async fn fiscal_year_current_at(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     date: NaiveDate,
 ) -> Result<Option<Exercice>, ReportError> {
@@ -404,7 +429,7 @@ pub(crate) async fn fiscal_year_current_at(
     )
     .bind(company_id)
     .bind(date)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
     .map_err(kesh_db::errors::map_db_error)?;
 
@@ -424,7 +449,7 @@ pub(crate) async fn fiscal_year_current_at(
 /// vaut 0 pour un compte sans ligne en devise, et l'appelant ne la lit que pour
 /// une section en devise.
 pub(crate) async fn opening_balance(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_id: i64,
     account_type: AccountType,
@@ -464,7 +489,7 @@ pub(crate) async fn opening_balance(
         .bind(account_id)
         .bind(company_id)
         .bind(from)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .map_err(kesh_db::errors::map_db_error)?;
     let (bd, bc, sd, sc, bd_fx, bc_fx, sd_fx, sc_fx) = row;
@@ -478,7 +503,7 @@ pub(crate) async fn opening_balance(
 /// Comptes à rendre : ceux qui ont un mouvement sur la période **ou** un solde
 /// d'ouverture non nul. Un compte explicitement demandé est toujours rendu.
 pub(crate) async fn select_accounts(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_ids: Option<&[i64]>,
 ) -> Result<Vec<RawAccount>, ReportError> {
@@ -496,13 +521,13 @@ pub(crate) async fn select_accounts(
             for id in ids {
                 q = q.bind(id);
             }
-            q.fetch_all(pool).await
+            q.fetch_all(executor).await
         }
         _ => {
             let sql = format!("{base} ORDER BY a.number ASC");
             sqlx::query_as::<_, RawAccount>(&sql)
                 .bind(company_id)
-                .fetch_all(pool)
+                .fetch_all(executor)
                 .await
         }
     }
@@ -560,7 +585,7 @@ pub const FOCUS_LINES_BEFORE: i64 = 250;
 /// ligne de l'écriture `entry_id` sur le compte et la période ; `None` si
 /// l'écriture n'y a aucune ligne. Une seule requête (`ROW_NUMBER()`).
 async fn focus_rank(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_id: i64,
     period: &LedgerPeriod,
@@ -578,7 +603,7 @@ async fn focus_rank(
         .bind(period.from)
         .bind(period.to)
         .bind(entry_id)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
 }
@@ -589,7 +614,7 @@ async fn focus_rank(
 /// à chaque exercice. `jel.id` en dernier ressort rend l'ordre **totalement
 /// déterministe** — deux appels rendent la même chose, et c'est testé.
 pub(crate) async fn fetch_lines(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_id: i64,
     period: &LedgerPeriod,
@@ -612,7 +637,34 @@ pub(crate) async fn fetch_lines(
         // MariaDB n'a pas de « LIMIT ALL » : la borne absente se dit i64::MAX.
         .bind(limit.unwrap_or(i64::MAX))
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(executor)
+        .await
+        .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
+}
+
+/// Les `n` premières lignes d'un compte sur la période, réduites à ce que lit le
+/// solde ([`Mouvement`]) : celles que saute une page de [`fetch_lines`] (#779).
+async fn fetch_skipped(
+    executor: impl sqlx::MySqlExecutor<'_>,
+    company_id: i64,
+    account_id: i64,
+    period: &LedgerPeriod,
+    n: i64,
+) -> Result<Vec<Mouvement>, ReportError> {
+    let sql = format!(
+        "SELECT je.entry_date, je.fiscal_year_id, jel.debit, jel.credit, jel.amount_currency
+        {LIGNES_DU_COMPTE}
+        ORDER BY {ORDRE_DES_LIGNES}
+        LIMIT ?"
+    );
+
+    sqlx::query_as::<_, Mouvement>(&sql)
+        .bind(account_id)
+        .bind(company_id)
+        .bind(period.from)
+        .bind(period.to)
+        .bind(n)
+        .fetch_all(executor)
         .await
         .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
 }
@@ -679,7 +731,7 @@ pub(crate) struct Totaux {
 /// laquelle [`Cumul`] remet le solde à zéro : la clôture d'un compte de résultat
 /// et le dernier solde progressif ne peuvent donc pas diverger sur la borne.
 pub(crate) async fn fetch_totals(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_id: i64,
     period: &LedgerPeriod,
@@ -724,7 +776,7 @@ pub(crate) async fn fetch_totals(
         .bind(company_id)
         .bind(period.from)
         .bind(period.to)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))?;
     let (
@@ -756,7 +808,7 @@ pub(crate) async fn fetch_totals(
 ///
 /// ⚠️ Surtout pas une sous-requête corrélée par ligne.
 async fn fetch_counterparts(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     account_id: i64,
     entry_ids: &[i64],
@@ -786,7 +838,7 @@ async fn fetch_counterparts(
         q = q.bind(id);
     }
     let rows = q
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(kesh_db::errors::map_db_error)?;
 
@@ -880,7 +932,7 @@ impl Cumul {
 
     /// Ajoute une ligne au solde. Rend la rupture d'exercice franchie **avant**
     /// elle, s'il y en a une — la remise à zéro est alors déjà faite.
-    fn avance(&mut self, r: &RawLine) -> Option<FiscalYearBreak> {
+    fn avance(&mut self, r: &Mouvement) -> Option<FiscalYearBreak> {
         let mut rupture = None;
         if self.resets
             && let Some(fy) = self.current_fy
@@ -937,11 +989,15 @@ pub async fn generate(
     period: &LedgerPeriod,
     options: &LedgerOptions,
 ) -> Result<GeneralLedger, ReportError> {
+    // #779 — comptes, exercices, totaux et lignes se lisent dans le même
+    // instantané, sans quoi une écriture passée entre deux requêtes ferait diverger une page et ses totaux.
+    let mut snap = ReadSnapshot::begin(pool).await?;
+
     let explicit = options
         .account_ids
         .as_ref()
         .is_some_and(|ids| !ids.is_empty());
-    let accounts = select_accounts(pool, company_id, options.account_ids.as_deref()).await?;
+    let accounts = select_accounts(snap.conn(), company_id, options.account_ids.as_deref()).await?;
 
     let limit = options.limit.map(|l| l.clamp(1, MAX_LEDGER_LIMIT));
     let offset_demande = options.offset.max(0);
@@ -952,14 +1008,15 @@ pub async fn generate(
     };
 
     // Les deux exercices qui encadrent la période — communs à tous les comptes.
-    let exercice_initial = fiscal_year_containing(pool, company_id, period.from).await?;
-    let exercice_final = fiscal_year_current_at(pool, company_id, period.to).await?;
+    let exercice_initial = fiscal_year_containing(snap.conn(), company_id, period.from).await?;
+    let exercice_final = fiscal_year_current_at(snap.conn(), company_id, period.to).await?;
 
     // Story 55-3a — les écritures à justificatif de la PÉRIODE (C-55-3a-4 :
     // quelle que soit la page), lues UNE fois, avant la boucle des comptes
     // (AC-5). Non demandés (#1741) : ensemble vide, aucune requête.
     let avec_justificatifs = if options.with_documents {
-        crate::documents::entries_with_documents(pool, company_id, period.from, period.to).await?
+        crate::documents::entries_with_documents(snap.conn(), company_id, period.from, period.to)
+            .await?
     } else {
         Default::default()
     };
@@ -972,7 +1029,7 @@ pub async fn generate(
         // apparaît pas.
         let en_devise = acc.currency.is_some();
         let (opening, opening_fx) = opening_balance(
-            pool,
+            snap.conn(),
             company_id,
             acc.account_id,
             acc.account_type,
@@ -981,7 +1038,7 @@ pub async fn generate(
         )
         .await?;
         let totaux = fetch_totals(
-            pool,
+            snap.conn(),
             company_id,
             acc.account_id,
             period,
@@ -1004,14 +1061,23 @@ pub async fn generate(
         // ou le décalage demandé (AC-S2). Les chiffres qui suivent ne dépendent
         // que de lui (AC-S4).
         let offset = match focus {
-            Some(e) => focus_rank(pool, company_id, acc.account_id, period, e)
+            Some(e) => focus_rank(snap.conn(), company_id, acc.account_id, period, e)
                 .await?
                 .map_or(offset_demande, |p| (p - FOCUS_LINES_BEFORE).max(0)),
             None => offset_demande,
         };
-        let raw = fetch_lines(pool, company_id, acc.account_id, period, offset, limit).await?;
+        let raw = fetch_lines(
+            snap.conn(),
+            company_id,
+            acc.account_id,
+            period,
+            offset,
+            limit,
+        )
+        .await?;
         let entry_ids: Vec<i64> = raw.iter().map(|r| r.entry_id).collect();
-        let counterparts = fetch_counterparts(pool, company_id, acc.account_id, &entry_ids).await?;
+        let counterparts =
+            fetch_counterparts(snap.conn(), company_id, acc.account_id, &entry_ids).await?;
 
         // Solde progressif + ruptures d'exercice.
         //
@@ -1027,18 +1093,18 @@ pub async fn generate(
 
         // ⚠️ #775 — au-delà de la première page, le solde de départ n'est PAS
         // l'ouverture : c'est l'ouverture plus les lignes sautées par `offset`.
-        // Elles sont lues par `fetch_lines` lui-même — même requête, même
-        // `ORDER BY` — puis passées dans le même `Cumul` : les remises à zéro des
-        // exercices franchis s'y appliquent, et l'exercice courant s'initialise
+        // Elles sont lues par `fetch_skipped` — même `WHERE`, même `ORDER BY` que
+        // `fetch_lines`, les seules colonnes du cumul — puis passées dans le même
+        // `Cumul` : les remises à zéro des exercices franchis s'y appliquent, et l'exercice courant s'initialise
         // sur la dernière ligne sautée, si bien qu'une rupture qui tombe pile à
         // la frontière de deux pages est posée sur la page suivante. Les
         // ruptures franchies DANS les lignes sautées appartiennent aux pages
         // précédentes : elles ne sont pas rendues ici.
-        let sautees = offset.min(line_count);
-        if sautees > 0 {
-            for r in fetch_lines(pool, company_id, acc.account_id, period, 0, Some(sautees)).await?
-            {
-                cumul.avance(&r);
+        if offset > 0 {
+            let sautees =
+                fetch_skipped(snap.conn(), company_id, acc.account_id, period, offset).await?;
+            for m in &sautees {
+                cumul.avance(m);
             }
         }
 
@@ -1046,9 +1112,9 @@ pub async fn generate(
         let mut lines = Vec::with_capacity(raw.len());
 
         for r in raw {
-            breaks.extend(cumul.avance(&r));
+            breaks.extend(cumul.avance(&r.mouvement()));
             let running = cumul.running;
-            let (debit_fx, credit_fx) = r.paire_devise();
+            let (debit_fx, credit_fx) = r.mouvement().paire_devise();
             let devise = |v: Decimal| en_devise.then_some(v);
 
             lines.push(LedgerLine {
@@ -1154,6 +1220,8 @@ pub async fn generate(
         });
     }
 
+    snap.finish().await?;
+
     Ok(GeneralLedger {
         period: *period,
         sections,
@@ -1196,6 +1264,23 @@ mod tests {
                 .map(|(c, _)| (c.clone(), "DESC".to_string()))
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// #779 — `generate` ouvre un instantané et y lit tout : une requête passée au pool en sortirait.
+    /// Mutation : `snap.conn()` remplacé par `pool` à un appel → rouge.
+    #[test]
+    fn generate_lit_dans_un_seul_instantane() {
+        let source = include_str!("general_ledger.rs");
+        let debut = source.find("pub async fn generate(").expect("generate");
+        let fin = debut + source[debut..].find("\n}\n").expect("fin de generate");
+        let corps: String = source[debut..fin]
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect();
+        assert_eq!(corps.matches("ReadSnapshot::begin(pool)").count(), 1);
+        assert_eq!(corps.matches("snap.finish()").count(), 1);
+        // La signature et l'ouverture, rien d'autre.
+        assert_eq!(corps.matches("pool").count(), 2, "{corps}");
     }
 
     #[test]

@@ -392,6 +392,7 @@ error-fiscal-year-closed = L'exercice pour la date { $date } est clôturé — a
 journal-entries-title = Écritures comptables
 journal-entries-new = Nouvelle écriture
 journal-entries-empty-list = Aucune écriture saisie pour l'instant
+journal-entries-empty-filtered = Aucune écriture ne correspond à ces filtres.
 journal-entries-load-error = Les écritures n'ont pas pu être chargées.
 journal-entries-retry = Réessayer
 journal-entries-company-load-error = Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés.
@@ -434,7 +435,7 @@ journal-achats = Achats
 journal-ventes = Ventes
 journal-banque = Banque
 journal-caisse = Caisse
-journal-od = OD
+journal-od = Opérations diverses
 journal-entry-saved = Écriture enregistrée
 journal-entry-edit = Modifier
 journal-entry-delete = Supprimer
@@ -575,7 +576,9 @@ journal-entries-reverse-confirm = Contre-passer
 journal-entries-reverse-cancel = Annuler
 journal-entries-reverse-success = Écriture contre-passée
 journal-entries-reverses-link = Contre-passe l'écriture n° { $number }
+journal-entries-reverses-link-unnumbered = Contre-passe une autre écriture
 journal-entries-reversed-by-link = Contre-passée par l'écriture n° { $number }
+journal-entries-reversed-by-link-unnumbered = Contre-passée par une autre écriture
 # Story 30-2c (#685, AC21) — l'écriture d'une facture fournisseur montre son document.
 journal-entries-supplier-invoice-link = Facture fournisseur { $number }
 journal-entries-column-lettering = Lettrage
@@ -667,7 +670,7 @@ tooltip-debit-technical = Débit — colonne de gauche
 tooltip-credit-natural = L'argent sort de ce compte
 tooltip-credit-technical = Crédit — colonne de droite
 tooltip-journal-natural = Registre où sont groupées les écritures similaires
-tooltip-journal-technical = Journal comptable (Achats, Ventes, Banque, Caisse, OD)
+tooltip-journal-technical = Journal comptable (Achats, Ventes, Banque, Caisse, Opérations diverses)
 tooltip-balanced-natural = Le total des entrées égale le total des sorties
 tooltip-balanced-technical = Équilibre partie double (débit = crédit)
 
@@ -1504,6 +1507,8 @@ fiscal-years-revaluation-origin-company = réglage de la société
 fiscal-years-revaluation-totals = Gains : { $gains } — Pertes : { $losses }
 fiscal-years-revaluation-append-only = Chaque passation ajoute ses écritures, sans modifier les précédentes ; une réévaluation se corrige par suppression de son écriture ou par un nouveau passage.
 fiscal-years-revaluation-posted = { $count } écriture(s) passée(s) :
+fiscal-years-revaluation-entry-link = Écriture n° { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Écriture
 fiscal-years-revaluation-submit = Passer les écritures
 fiscal-years-revaluation-submit-notice = Réévaluer
 fiscal-years-checks-k8-more = … et { $n } autre(s), dans la liste des factures fournisseurs.
@@ -7910,7 +7915,6 @@ vat-mode-transition-piece-unnumbered = sans numéro
 vat-form-concordance-deferred-entry-number = n° { $number }
 vat-form-concordance-deferred-entry-number-year = n° { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Demandez-le à un administrateur.
-journal-entries-line-attributes-vat-transition = Le code TVA d’une écriture de transition TVA (art. 106 OTVA) ne se change pas : une transition se défait par la contre-passation de ses écritures.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7924,8 +7928,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Le
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Il reste de l'impôt préalable différé sans base différée sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Il reste une base différée sans impôt préalable différé sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = L'impôt préalable différé de cette facture fournisseur (code { $code }) est porté par plusieurs comptes qui ont le rôle « Impôt préalable sur dettes ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte l'impôt préalable différé de vos autres factures fournisseur et retirez-le aux autres comptes ; puis, si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = Les comptes, les montants, la date et le code TVA d’une écriture de transition TVA ne changent pas : seuls le libellé et les comptes analytiques se corrigent ici.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Ce décompte initial est remplacé par un rectificatif : la différence du rectificatif se paie à part.
 

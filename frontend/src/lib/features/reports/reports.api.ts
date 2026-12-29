@@ -174,24 +174,15 @@ async function enregistrerSousLeNomServi(response: Response, repli: string): Pro
 	triggerDownload(await response.blob(), servi ?? repli);
 }
 
-/**
- * Télécharge un export de rapport projet (même mécanique que downloadReport).
- *
- * `garderLeNom` : enregistrer sous `filename`, sans lire l'en-tête. Pour un rapport cumulé dont le
- * compte n'a pas de date de début, le nom du serveur porte deux fois la date de fin : une période
- * d'un jour, fausse (Story 124-5, relecture P1, M2).
- */
+/** Télécharge un export de rapport projet (même mécanique que downloadReport). */
 export async function downloadProjectReport(
 	type: ProjectReportType,
 	query: ProjectReportQuery,
 	format: 'pdf' | 'csv',
 	filename: string,
-	garderLeNom = false,
 ): Promise<void> {
 	const url = getProjectReportExportUrl(type, query, format);
-	const response = await apiClient.getBlob(url);
-	if (garderLeNom) triggerDownload(await response.blob(), filename);
-	else await enregistrerSousLeNomServi(response, filename);
+	await enregistrerSousLeNomServi(await apiClient.getBlob(url), filename);
 }
 
 /**

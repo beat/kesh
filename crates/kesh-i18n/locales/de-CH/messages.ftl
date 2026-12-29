@@ -392,6 +392,7 @@ error-fiscal-year-closed = Das Geschäftsjahr für das Datum { $date } ist abges
 journal-entries-title = Buchungen
 journal-entries-new = Neue Buchung
 journal-entries-empty-list = Noch keine Buchungen erfasst
+journal-entries-empty-filtered = Keine Buchung entspricht diesen Filtern.
 journal-entries-load-error = Die Buchungen konnten nicht geladen werden.
 journal-entries-retry = Erneut versuchen
 journal-entries-company-load-error = Kesh konnte die Einstellungen der Firma nicht lesen: Es kann nicht angeben, ob die Bücher gesperrt sind.
@@ -581,7 +582,9 @@ journal-entries-reverse-confirm = Stornieren
 journal-entries-reverse-cancel = Abbrechen
 journal-entries-reverse-success = Buchung storniert
 journal-entries-reverses-link = Storniert Buchung Nr. { $number }
+journal-entries-reverses-link-unnumbered = Storniert eine andere Buchung
 journal-entries-reversed-by-link = Storniert durch Buchung Nr. { $number }
+journal-entries-reversed-by-link-unnumbered = Storniert durch eine andere Buchung
 # Story 30-2c (#685, AC21) — die Buchung einer Lieferantenrechnung zeigt ihr Dokument.
 journal-entries-supplier-invoice-link = Lieferantenrechnung { $number }
 journal-entries-column-lettering = Ausgleich
@@ -1421,6 +1424,8 @@ fiscal-years-revaluation-origin-company = Einstellung der Firma
 fiscal-years-revaluation-totals = Gewinne: { $gains } — Verluste: { $losses }
 fiscal-years-revaluation-append-only = Jede Buchung fügt ihre Buchungssätze hinzu, ohne die früheren zu ändern; eine Bewertung wird durch Löschen ihres Buchungssatzes oder durch eine neue Buchung korrigiert.
 fiscal-years-revaluation-posted = { $count } Buchung(en) gebucht:
+fiscal-years-revaluation-entry-link = Buchung Nr. { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Buchung
 fiscal-years-revaluation-submit = Buchen
 fiscal-years-revaluation-submit-notice = Bewerten
 fiscal-years-checks-k8-more = … und { $n } weitere, in der Liste der Lieferantenrechnungen.
@@ -7805,7 +7810,6 @@ vat-mode-transition-piece-unnumbered = ohne Nummer
 vat-form-concordance-deferred-entry-number = Nr. { $number }
 vat-form-concordance-deferred-entry-number-year = Nr. { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Wenden Sie sich an einen Administrator.
-journal-entries-line-attributes-vat-transition = Der MWST-Code einer MWST-Übergangsbuchung (Art. 106 MWSTV) ändert sich nicht: Ein Übergang wird durch das Stornieren seiner Buchungen aufgehoben.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7819,8 +7823,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Di
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Auf dieser Lieferantenrechnung bleibt aufgeschobene Vorsteuer ohne aufgeschobene Bemessungsgrundlage (Code { $code }): Kesh kann die Vorsteuer dieser Zahlung nicht buchen. Ist die Rechnung weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen neu. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Auf dieser Lieferantenrechnung bleibt eine aufgeschobene Bemessungsgrundlage ohne aufgeschobene Vorsteuer (Code { $code }): Kesh kann die Vorsteuer dieser Zahlung nicht buchen. Ist die Rechnung weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen neu. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = Die aufgeschobene Vorsteuer dieser Lieferantenrechnung (Code { $code }) liegt auf mehreren Konten mit der Rolle «Vorsteuer auf offenen Verbindlichkeiten»: Kesh weiss nicht, welches auszugleichen ist. Lassen Sie diese Rolle im Kontenrahmen (Feld Rolle des Kontos) dem Konto, das die aufgeschobene Vorsteuer Ihrer anderen Lieferantenrechnungen trägt, und entziehen Sie sie den anderen Konten; ist die Rechnung dann weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen auf dieses Konto. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = Konten, Beträge, Datum und MWST-Code einer MWST-Übergangsbuchung ändern sich nicht: Hier werden nur Text und analytische Konten korrigiert.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Diese ursprüngliche Abrechnung ist durch eine Korrekturabrechnung ersetzt: Die Differenz der Korrekturabrechnung wird separat bezahlt.
 

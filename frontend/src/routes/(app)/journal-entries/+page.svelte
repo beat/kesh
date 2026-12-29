@@ -47,6 +47,7 @@
 	// Story 56-5 (AC-2 BE4, AC-10 E1) — le numéro ouvre l'écriture ; l'icône « Grand livre » du filtre « Compte ».
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
+	import { fiscalYearsOnce } from '$lib/features/reports/link-period';
 	import {
 		parseQueryFromUrl,
 		serializeQuery
@@ -95,6 +96,11 @@
 	let loading = $state(true);
 	let loadError = $state('');
 	let loadSeq = 0;
+	/**
+	 * #1889 — le nom de chaque exercice, montré sous le numéro dès que la société en a plusieurs : la
+	 * numérotation repart à chaque exercice. Vide si la liste ne se lit pas : la colonne reste sans exercice.
+	 */
+	let fiscalYearNames = $state<Map<number, string>>(new Map());
 	// Story 82-3c (AC-1) — au moins une année de TVA réglée : le bouton « Recoder la TVA ».
 	// Lu seulement pour qui saisit des écritures ; un échec masque le bouton sans bloquer la liste.
 	let hasVatYear = $state(false);
@@ -191,6 +197,16 @@
 		}
 	}
 
+	/**
+	 * #2341 — la liste affichée vient d'une demande filtrée. Posé avec la réponse, non lu sur la saisie en
+	 * cours ; une borne de montant refusée, non envoyée, n'est pas un filtre.
+	 */
+	let filtered = $state(false);
+
+	function isFiltered(q: JournalEntryListQuery): boolean {
+		return !!(q.description || q.amountMin || q.amountMax || q.dateFrom || q.dateTo || q.journal || q.accountId);
+	}
+
 	async function loadFiltered() {
 		loadError = '';
 		const seq = ++loadSeq;
@@ -207,8 +223,15 @@
 			if (seq !== loadSeq) return;
 
 			if (entriesResult.status === 'fulfilled') {
-				entries = entriesResult.value.items;
-				total = entriesResult.value.total;
+				const { items, total: count } = entriesResult.value;
+				if (items.length === 0 && count > 0 && offset >= count) {
+					// La page demandée est au-delà de la fin (adresse gardée, écritures supprimées) : la dernière.
+					offset = Math.floor((count - 1) / limit) * limit;
+					return await loadFiltered();
+				}
+				entries = items;
+				total = count;
+				filtered = isFiltered(query);
 				// P5 : ne PAS écraser offset/limit depuis la réponse serveur.
 				// Le client reste source de vérité — si le serveur a clampé
 				// silencieusement, on conserve la valeur saisie côté UI pour
@@ -273,6 +296,10 @@
 		void getInvoiceSettings()
 			.then((s) => (recoverableAccountId = s.defaultVatRecoverableAccountId ?? null))
 			.catch(() => (recoverableAccountId = null));
+		void fiscalYearsOnce().then((years) => {
+			if (Array.isArray(years) && years.length > 1)
+				fiscalYearNames = new Map(years.map((y) => [y.id, y.name]));
+		});
 		if (canEnterEntries) {
 			void getVatSettings()
 				.then((s) => (hasVatYear = s.years.length > 0))
@@ -402,8 +429,9 @@
 
 	// --- Saisie (story 3.3) — l'édition et la suppression vivent sur la fiche
 	// (Stories 15-8a, 15-8b) ---
+	/** #2340 — le serveur réserve la création à l'Administrateur et au Comptable : l'écran aussi. */
 	function openCreate() {
-		mode = 'create';
+		if (canEnterEntries) mode = 'create';
 	}
 
 	function handleSuccess() {
@@ -416,7 +444,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+		if (canEnterEntries && (e.ctrlKey || e.metaKey) && e.key === 'n') {
 			e.preventDefault();
 			// En création, le raccourci passe par une navigation : la garde de la saisie demande d'abord.
 			if (mode === 'list') openCreate();
@@ -490,10 +518,12 @@
 						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
 					</Button>
 				{/if}
-				<Button onclick={openCreate}>
-					<Plus class="w-4 h-4 mr-1" />
-					{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
-				</Button>
+				{#if canEnterEntries}
+					<Button onclick={openCreate}>
+						<Plus class="w-4 h-4 mr-1" />
+						{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -727,6 +757,11 @@
 					</Button>
 				{/snippet}
 			</Notice>
+		{:else if entries.length === 0 && filtered}
+			<!-- #2341 — des écritures existent peut-être : c'est le filtre qui n'en laisse aucune. -->
+			<p class="text-sm text-muted-foreground" data-testid="journal-entries-empty-filtered">
+				{i18nMsg('journal-entries-empty-filtered', 'Aucune écriture ne correspond à ces filtres.')}
+			</p>
 		{:else if entries.length === 0}
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-empty-list', "Aucune écriture saisie pour l'instant")}
@@ -735,7 +770,7 @@
 			<table class="w-full border-collapse">
 				<thead>
 					<tr class="border-b border-border">
-						<th class="text-left py-2 text-sm font-medium w-16">
+						<th class="text-left py-2 text-sm font-medium w-28">
 							<button
 								type="button"
 								class="hover:underline font-medium"
@@ -789,7 +824,11 @@
 									entryId={entry.id}
 									label={String(entry.entryNumber)}
 									testId="journal-entries-number-link-{entry.id}"
-								/></td
+								/>{#if fiscalYearNames.has(entry.fiscalYearId)}<span
+										class="block pr-2 text-xs text-muted-foreground"
+										data-testid="journal-entries-row-year-{entry.id}"
+										>{fiscalYearNames.get(entry.fiscalYearId)}</span
+									>{/if}</td
 							>
 							<td class="py-2">{formatSwissDate(entry.entryDate)}</td>
 							<td class="py-2">{journalLabel(entry.journal)}</td>

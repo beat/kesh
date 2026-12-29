@@ -44,7 +44,7 @@
 	import type { JournalEntryDetailResponse, JournalEntryResponse } from './journal-entries.types';
 	import { patchLineAttributes } from './journal-entries.api';
 	import { lineAttributesRequest, linesOfEntry, refusedLineIndex } from './line-attributes';
-	import { entryCarriesCode, hasOwnershipGuard, isVatTransitionEntry } from './line-attributes-offer';
+	import { entryCarriesCode, hasOwnershipGuard } from './line-attributes-offer';
 	// Story 87-6a2 (AC-5) — une seule définition des libellés de rôle (Dev Notes : non retapés).
 	import { lineRoleLabel } from '$lib/features/vat-mode-transition/vat-mode-transition-labels';
 	// Sur un compte de TVA (rôle `tax`, différé compris), le sélecteur n'a pas de type de compte
@@ -146,15 +146,6 @@
 
 	/** La raison qui désactive les cellules de TVA, `null` si elles sont ouvertes par le verdict. */
 	const vatVerdictReason = $derived.by(() => {
-		// Story 87-3b (revue P1, L-1) — une écriture de transition TVA : son code ne se change pas
-		// (le serveur le refuse, `line_attributes.rs`, rang 5 bis) ; le libellé et les projets, si.
-		// Revue P2 (L-2) : une phrase propre à la cellule — le libellé et les projets se changent.
-		if (isVatTransitionEntry(entry)) {
-			return i18nMsg(
-				'journal-entries-line-attributes-vat-transition',
-				'Le code TVA d’une écriture de transition TVA (art. 106 OTVA) ne se change pas : une transition se défait par la contre-passation de ses écritures.'
-			);
-		}
 		const v = permission?.vatAttributes;
 		if (!v) return null;
 		if (v.verdict === 'refused') return v.cause ? freezeCauseLabel(v.cause) : adminOnly;
@@ -402,19 +393,10 @@
 		</Dialog.Header>
 
 		<p class="text-sm" data-testid="line-attributes-intro">
-			{#if isVatTransitionEntry(entry)}
-				<!-- Story 87-6a2 (AC-4) — une écriture de transition TVA : le code ne se change pas
-				     (`vatVerdictReason`), l'en-tête dit ce qui reste modifiable. -->
-				{i18nMsg(
-					'journal-entries-line-attributes-intro-vat-transition',
-					'Les comptes, les montants, la date et le code TVA d’une écriture de transition TVA ne changent pas : seuls le libellé et les comptes analytiques se corrigent ici.'
-				)}
-			{:else}
-				{i18nMsg(
-					'journal-entries-line-attributes-intro',
-					'Les comptes, les montants et la date ne changent pas : seuls le code TVA, la base déclarée, l’activité d’une exportation, les comptes analytiques et le libellé se corrigent ici.'
-				)}
-			{/if}
+			{i18nMsg(
+				'journal-entries-line-attributes-intro',
+				'Les comptes, les montants et la date ne changent pas : seuls le code TVA, la base déclarée, l’activité d’une exportation, les comptes analytiques et le libellé se corrigent ici.'
+			)}
 		</p>
 
 		{#if (permission?.vatAttributes.verdict === 'needsAcknowledgement' || permission?.otherAttributes.verdict === 'needsAcknowledgement') && !isAdmin}
