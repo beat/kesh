@@ -12,8 +12,8 @@
 //!   **sans aucune écriture** (nombre de factures et de lignes, version
 //!   inchangés), jusqu'à la Story 49-3 ;
 //! - un champ de montant manquant sur une ligne chiffrée rend `400` nommant la
-//!   ligne (changement de contrat, non plus le `422` de l'extracteur) ;
-//! - un `lineType` inconnu reste un rejet de l'extracteur, `422` ;
+//!   ligne (changement de contrat, non plus le refus de l'extracteur) ;
+//! - un `lineType` inconnu reste un rejet de l'extracteur, `400` (#2156) ;
 //! - les réponses de lecture d'une facture et d'un avoir portent `lineType`.
 //!
 //! Story 49-2 (#1756) — T4, T5 : l'ordre des lignes est celui du tableau `lines` du `PUT`
@@ -427,7 +427,7 @@ async fn heading_is_refused_without_writing(pool: MySqlPool) {
 }
 
 /// D8 — un montant manquant (ou `null`) sur une ligne chiffrée : `400`
-/// nommant la ligne et le champ ; un `lineType` inconnu : `422`.
+/// nommant la ligne et le champ ; un `lineType` inconnu : `400` aussi.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn missing_amount_is_400_and_unknown_type_is_422(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -461,14 +461,16 @@ async fn missing_amount_is_400_and_unknown_type_is_422(pool: MySqlPool) {
     }
     let mut inconnu = ligne_0_19_0();
     inconnu["lineType"] = json!("subtotal");
-    let (status, _) = m
+    let (status, err) = m
         .envoyer(
             reqwest::Method::POST,
             "/api/v1/invoices",
             &m.corps(json!([inconnu])),
         )
         .await;
-    assert_eq!(status, 422, "type inconnu : rejet de l'extracteur");
+    assert_eq!(status, 400, "type inconnu : rejet de l'extracteur");
+    assert_eq!(err["error"]["code"], "VALIDATION_ERROR", "{err}");
+    assert!(message(&err).contains("lines[0]"), "{err}");
     assert_eq!(comptes(&pool).await, avant, "aucune écriture");
 }
 

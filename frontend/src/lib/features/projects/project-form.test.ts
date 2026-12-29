@@ -162,7 +162,7 @@ describe('classerRefusServeur (AC6)', () => {
 		});
 	});
 
-	it('le 422 en texte (UNKNOWN_ERROR, #950) va au formulaire, MÊME avec un parent choisi', () => {
+	it('une réponse sans description (UNKNOWN_ERROR, #950) va au formulaire, MÊME avec un parent choisi', () => {
 		expect(classerRefusServeur(api(422, 'UNKNOWN_ERROR'), { parentChoisi: true })).toEqual({
 			formulaire: true,
 		});

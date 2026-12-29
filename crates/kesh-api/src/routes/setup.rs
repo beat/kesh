@@ -32,7 +32,6 @@
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 
-use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum_extra::extract::CookieJar;
 use kesh_db::entities::audit_log::NewAuditLogEntry;
@@ -44,6 +43,7 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::auth::{jwt, password};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::routes::auth::{
     LoginResponse, build_auth_cookies, idle_expires_in, new_session_deadline,
 };

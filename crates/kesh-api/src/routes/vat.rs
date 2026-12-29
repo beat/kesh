@@ -14,10 +14,10 @@
 //! **Multi-tenant** : toutes les lectures exigent `company_id` ; aucune fuite
 //! cross-tenant possible.
 
+use axum::Extension;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
 use rust_decimal::Decimal;
@@ -32,7 +32,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, onboarding, vat_rates};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
-use crate::extractors::SansRequete;
+use crate::extractors::{Json, SansRequete};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::services::parametres::parametre_inconnu;

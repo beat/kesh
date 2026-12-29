@@ -366,6 +366,14 @@ async fn pdf_missing_contact_address_returns_400(pool: MySqlPool) {
     assert_eq!(resp.status(), 400);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY");
+    assert_eq!(
+        body["error"]["details"],
+        serde_json::json!({
+            "reason": "client_address_required",
+            "field": "contact.addressStructured",
+        }),
+        "{body}"
+    );
 }
 
 /// fix-1374 (#1374, AC-2) — trente-six lignes, refusées avant la story, se rendent sur deux
@@ -1047,8 +1055,8 @@ async fn montage_refus(pool: &MySqlPool) -> (i64, i64, i64) {
     (company_id, contact_id, invoice_id)
 }
 
-/// Télécharge le PDF, exige le 400 `INVOICE_NOT_PDF_READY` sans `details`, et
-/// rend le message ; il ne porte ni variable Fluent, ni marque d'isolation, ni
+/// Télécharge le PDF, exige le 400 `INVOICE_NOT_PDF_READY`, dont `details` porte la
+/// raison et le champ et rien d'autre (#1045), sans nom technique, et rend le message ; il ne porte ni variable Fluent, ni marque d'isolation, ni
 /// nom technique de `kesh-qrbill`.
 async fn message_du_refus(pool: &MySqlPool, invoice_id: i64) -> String {
     let app = spawn_app(pool.clone()).await;
@@ -1063,7 +1071,20 @@ async fn message_du_refus(pool: &MySqlPool, invoice_id: i64) -> String {
     assert_eq!(resp.status(), 400);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY", "{body}");
-    assert!(body["error"]["details"].is_null(), "aucun details : {body}");
+    let details = &body["error"]["details"];
+    assert_eq!(
+        details
+            .as_object()
+            .unwrap_or_else(|| panic!("details absent : {body}"))
+            .keys()
+            .collect::<Vec<_>>(),
+        ["field", "reason"],
+        "{body}"
+    );
+    assert!(details["reason"].is_string(), "{body}");
+    for interdit in ["creditor", "debtor", "unstructured", "line1", "town"] {
+        assert!(!details.to_string().contains(interdit), "{body}");
+    }
     let message = body["error"]["message"].as_str().unwrap().to_string();
     message_propre(&message);
     message

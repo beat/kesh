@@ -869,6 +869,148 @@ pub(crate) enum CauseRefusPdf {
     CompteAbsent,
 }
 
+/// Story 126-1 (#1045) — la raison d'un refus `INVOICE_NOT_PDF_READY`, lisible par un
+/// programme : `details.reason`. **Ensemble clos et public** : `refus_pdf_contrat.rs`
+/// l'égale au tableau de `docs/api-external.md`. Une raison ne change pas de nom ; on
+/// en ajoute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaisonRefusPdf {
+    CharacterNotAllowed,
+    FieldEmpty,
+    FieldTooLong,
+    CountryInvalid,
+    ClientAddressRequired,
+    ContactMissing,
+    PrimaryBankAccountMissing,
+    IbanInvalid,
+    IbanForeign,
+    IbanIsQrIban,
+    QrIbanInvalid,
+    AmountOutOfRange,
+    CurrencyNotSupported,
+    /// Lot de rappels seul : la route unitaire a un code propre
+    /// (`INVOICE_TOO_MANY_LINES_FOR_PDF`).
+    LineTooTall,
+    /// Lot de rappels seul : la route unitaire a un code propre
+    /// (`INVOICE_PDF_HEADER_OVERFLOW`).
+    HeaderTooTall,
+    Internal,
+}
+
+impl RaisonRefusPdf {
+    /// Toutes les raisons, dans l'ordre du guide.
+    pub const ALL: [Self; 16] = [
+        Self::CharacterNotAllowed,
+        Self::FieldEmpty,
+        Self::FieldTooLong,
+        Self::CountryInvalid,
+        Self::ClientAddressRequired,
+        Self::ContactMissing,
+        Self::PrimaryBankAccountMissing,
+        Self::IbanInvalid,
+        Self::IbanForeign,
+        Self::IbanIsQrIban,
+        Self::QrIbanInvalid,
+        Self::AmountOutOfRange,
+        Self::CurrencyNotSupported,
+        Self::LineTooTall,
+        Self::HeaderTooTall,
+        Self::Internal,
+    ];
+
+    /// La valeur de `details.reason`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::CharacterNotAllowed => "character_not_allowed",
+            Self::FieldEmpty => "field_empty",
+            Self::FieldTooLong => "field_too_long",
+            Self::CountryInvalid => "country_invalid",
+            Self::ClientAddressRequired => "client_address_required",
+            Self::ContactMissing => "contact_missing",
+            Self::PrimaryBankAccountMissing => "primary_bank_account_missing",
+            Self::IbanInvalid => "iban_invalid",
+            Self::IbanForeign => "iban_foreign",
+            Self::IbanIsQrIban => "iban_is_qr_iban",
+            Self::QrIbanInvalid => "qr_iban_invalid",
+            Self::AmountOutOfRange => "amount_out_of_range",
+            Self::CurrencyNotSupported => "currency_not_supported",
+            Self::LineTooTall => "line_too_tall",
+            Self::HeaderTooTall => "header_too_tall",
+            Self::Internal => "internal",
+        }
+    }
+}
+
+/// Les champs qu'un refus du PDF peut nommer (`details.field`), sous leur nom dans
+/// l'API : la ressource, puis le chemin du champ. À gauche, le nom de `kesh-qrbill`,
+/// qui ne sort jamais ; vide pour un champ que Kesh nomme lui-même.
+pub const CHAMPS_DU_REFUS_PDF: [(&str, &str); 16] = [
+    ("debtor.name", "contact.name"),
+    ("", CHAMP_ADRESSE_CLIENT),
+    ("debtor.line1", "contact.addressStructured.street"),
+    ("debtor.line2", "contact.addressStructured.building"),
+    ("debtor.postal_code", "contact.addressStructured.postalCode"),
+    ("debtor.town", "contact.addressStructured.city"),
+    ("", CHAMP_PAYS_CLIENT),
+    ("creditor.name", "company.name"),
+    ("creditor.line1", "company.addressStructured.street"),
+    ("creditor.line2", "company.addressStructured.building"),
+    (
+        "creditor.postal_code",
+        "company.addressStructured.postalCode",
+    ),
+    ("creditor.town", "company.addressStructured.city"),
+    ("", CHAMP_PAYS_ENTREPRISE),
+    ("", CHAMP_IBAN),
+    ("", CHAMP_QR_IBAN),
+    ("unstructured_message", "invoice.invoiceNumber"),
+];
+const CHAMP_ADRESSE_CLIENT: &str = "contact.addressStructured";
+const CHAMP_PAYS_CLIENT: &str = "contact.addressStructured.country";
+const CHAMP_PAYS_ENTREPRISE: &str = "company.addressStructured.country";
+const CHAMP_IBAN: &str = "bankAccount.iban";
+const CHAMP_QR_IBAN: &str = "bankAccount.qrIban";
+
+/// Le nom, dans l'API, d'un champ de `kesh-qrbill` ; `None` pour un champ inconnu, que
+/// le message ne nomme pas non plus.
+fn champ_de_l_api(champ: &str) -> Option<&'static str> {
+    CHAMPS_DU_REFUS_PDF
+        .iter()
+        .find(|(interne, _)| !interne.is_empty() && *interne == champ)
+        .map(|(_, api)| *api)
+}
+
+/// La raison et le champ d'une cause (#1045), lus par un programme là où
+/// [`refus_pdf`] parle à une personne.
+fn contrat_du_refus(cause: &CauseRefusPdf) -> (RaisonRefusPdf, Option<&'static str>) {
+    use CauseRefusPdf as C;
+    use RaisonRefusPdf as R;
+    match cause {
+        C::CaractereRefuse { champ, .. } => (R::CharacterNotAllowed, champ_de_l_api(champ)),
+        C::ChampVide { champ } => (R::FieldEmpty, champ_de_l_api(champ)),
+        C::ChampTropLong { champ, .. } => (R::FieldTooLong, champ_de_l_api(champ)),
+        C::IbanInvalide => (R::IbanInvalid, Some(CHAMP_IBAN)),
+        C::QrIbanInvalide => (R::QrIbanInvalid, Some(CHAMP_QR_IBAN)),
+        C::IbanEtranger { .. } => (R::IbanForeign, Some(CHAMP_IBAN)),
+        C::IbanEstUnQrIban => (R::IbanIsQrIban, Some(CHAMP_IBAN)),
+        C::PanneInterne => (R::Internal, None),
+        C::MontantInvalide => (R::AmountOutOfRange, None),
+        C::DeviseInvalide => (R::CurrencyNotSupported, None),
+        C::PaysInvalide { .. } => (R::CountryInvalid, None),
+        C::PaysDeLaPartie {
+            partie: Partie::Client,
+            ..
+        } => (R::CountryInvalid, Some(CHAMP_PAYS_CLIENT)),
+        C::PaysDeLaPartie {
+            partie: Partie::Entreprise,
+            ..
+        } => (R::CountryInvalid, Some(CHAMP_PAYS_ENTREPRISE)),
+        C::ContactAbsent | C::ContactAbsentAvoir => (R::ContactMissing, None),
+        C::AdresseClientRequise => (R::ClientAddressRequired, Some(CHAMP_ADRESSE_CLIENT)),
+        C::CompteAbsent => (R::PrimaryBankAccountMissing, None),
+    }
+}
+
 /// Ce que [`refus_pdf`] rend : la clé du catalogue, ses arguments (déjà formatés
 /// en chaînes : Fluent formaterait un nombre selon la locale) et le repli
 /// fr-CH, égal au catalogue (garde G9 de `textes_coherents.rs`).
@@ -1178,7 +1320,12 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
         }
         crate::errors::t_args(cle, &repli, &fluent)
     };
-    AppError::InvoiceNotPdfReady(message)
+    let (raison, champ) = contrat_du_refus(&cause);
+    AppError::InvoiceNotPdfReady {
+        message,
+        raison,
+        champ,
+    }
 }
 
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
@@ -2441,11 +2588,11 @@ mod tests {
     fn adresse_complete_nomme_le_champ_de_la_partie() {
         use CauseRefusPdf as C;
         let message = |r: Result<(), AppError>| match r {
-            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            Err(AppError::InvoiceNotPdfReady { message: m, .. }) => m,
             autre => panic!("refus attendu : {autre:?}"),
         };
         let attendu = |champ: &'static str| match refus(C::ChampVide { champ }) {
-            AppError::InvoiceNotPdfReady(m) => m,
+            AppError::InvoiceNotPdfReady { message: m, .. } => m,
             autre => panic!("{autre:?}"),
         };
         for (partie, npa, ville) in [
@@ -2464,13 +2611,103 @@ mod tests {
         }
     }
 
+    /// #1045 — la raison et le champ de chaque cause : un nom de l'API, jamais celui de
+    /// `kesh-qrbill` ; un champ inconnu garde sa raison et n'est pas nommé.
+    #[test]
+    fn la_raison_et_le_champ_de_chaque_cause() {
+        use CauseRefusPdf as C;
+        use RaisonRefusPdf as R;
+        let codepoint = 0x2192;
+        let (max, got) = (70, 71);
+        for (interne, api) in CHAMPS_DU_REFUS_PDF.iter().filter(|(i, _)| !i.is_empty()) {
+            for (cause, raison) in [
+                (C::ChampVide { champ: interne }, R::FieldEmpty),
+                (
+                    C::CaractereRefuse {
+                        champ: interne,
+                        codepoint,
+                    },
+                    R::CharacterNotAllowed,
+                ),
+                (
+                    C::ChampTropLong {
+                        champ: interne,
+                        max,
+                        got,
+                    },
+                    R::FieldTooLong,
+                ),
+            ] {
+                assert_eq!(contrat_du_refus(&cause), (raison, Some(*api)));
+            }
+        }
+        let pays = |partie| C::PaysDeLaPartie {
+            partie,
+            code: "SU".into(),
+        };
+        for (cause, raison, champ) in [
+            (
+                C::ChampVide {
+                    champ: "address.town",
+                },
+                R::FieldEmpty,
+                None,
+            ),
+            (C::ChampVide { champ: "" }, R::FieldEmpty, None),
+            (C::IbanInvalide, R::IbanInvalid, Some("bankAccount.iban")),
+            (
+                C::IbanEtranger { pays: "FR".into() },
+                R::IbanForeign,
+                Some("bankAccount.iban"),
+            ),
+            (
+                C::IbanEstUnQrIban,
+                R::IbanIsQrIban,
+                Some("bankAccount.iban"),
+            ),
+            (
+                C::QrIbanInvalide,
+                R::QrIbanInvalid,
+                Some("bankAccount.qrIban"),
+            ),
+            (C::PanneInterne, R::Internal, None),
+            (C::MontantInvalide, R::AmountOutOfRange, None),
+            (C::DeviseInvalide, R::CurrencyNotSupported, None),
+            (
+                C::PaysInvalide { code: "SU".into() },
+                R::CountryInvalid,
+                None,
+            ),
+            (
+                pays(Partie::Client),
+                R::CountryInvalid,
+                Some("contact.addressStructured.country"),
+            ),
+            (
+                pays(Partie::Entreprise),
+                R::CountryInvalid,
+                Some("company.addressStructured.country"),
+            ),
+            (C::ContactAbsent, R::ContactMissing, None),
+            (C::ContactAbsentAvoir, R::ContactMissing, None),
+            (
+                C::AdresseClientRequise,
+                R::ClientAddressRequired,
+                Some("contact.addressStructured"),
+            ),
+            (C::CompteAbsent, R::PrimaryBankAccountMissing, None),
+        ] {
+            assert_eq!(contrat_du_refus(&cause), (raison, champ), "{cause:?}");
+        }
+    }
+
     /// D5 — chaque variante de `QrBillError` qui refuse en 400 passe par la cause
     /// attendue ; les trois autres gardent leur variante propre.
     #[test]
     fn map_qrbill_error_rend_la_cause_de_chaque_variante() {
         use CauseRefusPdf as C;
         let message = |e: QrBillError| match map_qrbill_error(e) {
-            AppError::InvoiceNotPdfReady(m) => m,
+            AppError::InvoiceNotPdfReady { message: m, .. } => m,
             autre => panic!("{autre:?}"),
         };
         // Sans catalogue chargé, `refus` rend le repli : la cause se lit à son repli.
@@ -2646,7 +2883,7 @@ mod tests {
     #[test]
     fn le_code_pays_refuse_est_echappe() {
         let message = |code: &str| match pays_iso(Partie::Client, code) {
-            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            Err(AppError::InvoiceNotPdfReady { message: m, .. }) => m,
             autre => panic!("{autre:?}"),
         };
         let m = message("C\u{200B}");
@@ -2654,7 +2891,7 @@ mod tests {
         assert!(!m.contains('\u{200B}'), "{m}");
         assert!(message("SU").contains("« SU »"));
         // Le bras défensif de `map_qrbill_error` (code taillé d'une glose).
-        let AppError::InvoiceNotPdfReady(m) =
+        let AppError::InvoiceNotPdfReady { message: m, .. } =
             map_qrbill_error(QrBillError::InvalidCountry("C\u{200B} (non ISO)".into()))
         else {
             panic!("refus attendu")
@@ -2750,7 +2987,7 @@ mod tests {
         }
         muteurs.push(("message", Box::new(|d, v| d.unstructured_message = Some(v))));
         let message = |e: QrBillError| match map_qrbill_error(e) {
-            AppError::InvoiceNotPdfReady(m) => m,
+            AppError::InvoiceNotPdfReady { message: m, .. } => m,
             autre => panic!("{autre:?}"),
         };
         let mut champs = std::collections::BTreeSet::new();

@@ -2252,7 +2252,7 @@ async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_completion(pool: M
 }
 
 /// Un `vatRate` en **nombre** JSON n'atteint pas le contrôle : l'extracteur le
-/// refuse en `422` (`serde-str`), rien n'est écrit. Fige le comportement actuel.
+/// refuse en `400 VALIDATION_ERROR` (`serde-str`, #2156), rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
     let c = setup(&pool).await;
@@ -2268,7 +2268,9 @@ async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 422);
+    assert_eq!(resp.status().as_u16(), 400);
+    let e: Value = resp.json().await.unwrap();
+    assert_eq!(e["error"]["code"], "VALIDATION_ERROR", "{e}");
     assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
 }
 

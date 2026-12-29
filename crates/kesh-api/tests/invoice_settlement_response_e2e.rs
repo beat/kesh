@@ -717,8 +717,8 @@ async fn assert_one_settlement_of_100(app: &TestApp, pool: &MySqlPool, id: i64) 
     assert_eq!(decimal(&read["amountDue"]), dec!(200.00));
 }
 
-/// AC-1 : un corps sans `version` est refusé par l'extracteur, `422`, et rien
-/// n'est écrit.
+/// AC-1 : un corps sans `version` est refusé par l'extracteur, `400
+/// VALIDATION_ERROR` qui nomme le champ (#2156), et rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_settlement_without_version_is_refused_by_the_extractor(pool: MySqlPool) {
     let (app, id) = setup(&pool, dec!(300.00)).await;
@@ -726,7 +726,12 @@ async fn a_settlement_without_version_is_refused_by_the_extractor(pool: MySqlPoo
 
     let (status, body) = app.settle_with(id, "100.00", None).await;
 
-    assert_eq!(status, 422, "corps sans version : {body}");
+    assert_eq!(status, 400, "corps sans version : {body}");
+    assert_eq!(body["error"]["code"], "VALIDATION_ERROR", "{body}");
+    assert_eq!(
+        body["error"]["message"], "Champ « version » manquant.",
+        "{body}"
+    );
     assert_eq!(settlement_traces(&pool, id).await, (0, 0, 0));
     let after = app.get(&format!("/api/v1/invoices/{id}")).await;
     assert_eq!(after["version"], before["version"], "version inchangée");

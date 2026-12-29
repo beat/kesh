@@ -69,8 +69,8 @@ export function validateProjectForm(v: ValeursCompte): { errors: Partial<Record<
 /**
  * Où afficher un refus du serveur. Ne dépend que du CODE d'erreur (jamais du seul statut, ni du texte) :
  * un `409 RESOURCE_CONFLICT` est un doublon de code ; un `400 VALIDATION_ERROR` avec un parent choisi
- * est un refus de hiérarchie (les contrôles de longueur, de vide et de dates sont faits avant) ; tout le
- * reste — réseau, 500, 409 de version, 422 en texte (`UNKNOWN_ERROR`, #950) — est un message de
+ * est un refus de hiérarchie (les contrôles de longueur, de vide et de dates sont faits avant l'envoi) ; tout le
+ * reste — réseau, 500, 409 de version, réponse sans description (`UNKNOWN_ERROR`, #950) — est un message de
  * formulaire, en tête du panneau.
  */
 export function classerRefusServeur(

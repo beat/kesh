@@ -36,7 +36,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -50,6 +49,7 @@ use kesh_import::paypal_api::{PaypalApiTx, to_paypal_row};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::CorpsBrut;
 use crate::middleware::auth::CurrentUser;
 use crate::paypal_api::{self, HISTORY_YEARS, MAX_DAYS, PaypalClient};
 use crate::provider_download::{
@@ -77,14 +77,12 @@ struct DownloadRequest {
 pub async fn create(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    body: Bytes,
+    CorpsBrut(body): CorpsBrut,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
     if current_user.api_key_id.is_some() {
         return Err(AppError::ApiKeyOperationForbidden);
     }
-    let request: DownloadRequest = serde_json::from_slice(&body).map_err(|_| {
-        AppError::Validation("corps attendu : { account, from, to } (dates AAAA-MM-JJ)".into())
-    })?;
+    let request: DownloadRequest = crate::extractors::lire_corps(&body)?;
     let account = request.account.trim().to_string();
     if account.is_empty() {
         return Err(AppError::Validation("champ `account` manquant".into()));

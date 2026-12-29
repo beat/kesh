@@ -1764,7 +1764,7 @@ async fn the_put_replays_a_deadlock_it_lost(pool: MySqlPool) {
 }
 
 /// AC 10 · AC 7 — les refus de **forme** précèdent toute lecture de la base :
-/// un corps illisible rend 400/422, et un corps déséquilibré sur un `id`
+/// un corps illisible rend 400, et un corps déséquilibré sur un `id`
 /// inexistant rend `ENTRY_UNBALANCED`, pas 404 — il ne révèle rien.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn bad_forms_are_refused_before_the_base_is_read(pool: MySqlPool) {
@@ -1776,10 +1776,7 @@ async fn bad_forms_are_refused_before_the_base_is_read(pool: MySqlPool) {
 
     for corps in ["", "{}", "ceci n'est pas du JSON", "[1,2,3]"] {
         let (status, _) = put_entry(&app, &token, id, corps).await;
-        assert!(
-            status == 400 || status == 422,
-            "corps {corps:?} : 400 ou 422 attendu, reçu {status}"
-        );
+        assert_eq!(status, 400, "corps {corps:?}");
     }
 
     let mut desequilibre = corps_identique(&app, &token, id).await;

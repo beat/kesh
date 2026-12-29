@@ -89,7 +89,7 @@ export async function manualMatchTransaction(
 	if (description !== undefined && description !== '') body.description = description;
 	// P-L2 Pass 1 code review : filtrer `valueDate === ''` aussi (le
 	// datepicker HTML retourne `''` quand vidé, et le backend ne sait
-	// pas désérialiser `""` en `Option<NaiveDate>` → 422 ValidationError).
+	// pas désérialiser `""` en `Option<NaiveDate>` → 400 VALIDATION_ERROR).
 	if (valueDate !== undefined && valueDate !== '') body.valueDate = valueDate;
 	// Story 19-5 — compte analytique document-level (recopié sur les 2 lignes).
 	if (projectId !== undefined && projectId !== null) body.projectId = projectId;

@@ -17,7 +17,6 @@
 //! → `AppError` typée 4xx, jamais 500 (AC5/AC9).
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{NaiveDate, NaiveDateTime};
@@ -30,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;

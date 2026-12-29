@@ -700,23 +700,17 @@ async fn feature_off_routes_are_not_mounted(pool: MySqlPool) {
     create_user(&pool, cid, "kim", Some("kim@example.ch"), true).await;
     let app = spawn_app(pool.clone(), feature_off_config(), MockMailer::new(), 1000).await;
 
-    // Routes non montées → le POST tombe sur le fallback statique SPA
-    // (`fallback_service`, GET-only) → 405 empiriquement (Pass 1 BH-F4 : la
-    // valeur exacte est un détail d'implémentation de tower_http::ServeDir —
-    // on asserte la PROPRIÉTÉ : 404/405, et AUCUNE sémantique recovery
-    // (ni 200 anti-énum, ni 400 token, ni 429 rate-limit).
-    let res = app.post_forgot("kim").await;
-    assert!(
-        [404u16, 405].contains(&res.status().as_u16()),
-        "forgot-password non monté (feature off), got {}",
-        res.status()
-    );
-    let res = app.post_reset("token-quelconque", NEW_PASSWORD).await;
-    assert!(
-        [404u16, 405].contains(&res.status().as_u16()),
-        "reset-password non monté (feature off), got {}",
-        res.status()
-    );
+    // Routes non montées → le 404 JSON de toute route absente de l'API (#2000),
+    // sans aucune sémantique de réinitialisation (ni 200 anti-énumération, ni 400
+    // de jeton, ni 429).
+    for res in [
+        app.post_forgot("kim").await,
+        app.post_reset("token-quelconque", NEW_PASSWORD).await,
+    ] {
+        assert_eq!(res.status(), 404);
+        let corps: serde_json::Value = res.json().await.unwrap();
+        assert_eq!(corps["error"]["code"], "NOT_FOUND", "{corps}");
+    }
 }
 
 // === Story 113-3 (#958) — réinitialisation par courriel, d'un bloc ===

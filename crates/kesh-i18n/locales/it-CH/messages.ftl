@@ -23,6 +23,16 @@ error-account-has-entries = Questo conto presenta { $count } registrazione/i: ca
 error-foreign-key = Riferimento non valido
 error-journal-entry-linked-to-invoice = Questa registrazione contabile è stata generata da una fattura convalidata e non può essere eliminata direttamente. Annulla prima la convalida della fattura, oppure correggila con una nota di credito.
 error-check-constraint = Valore non valido
+# Story 126-1 (#2156) — un corpo JSON rifiutato.
+error-json-content-type = Content-Type atteso: application/json
+error-json-too-large = Il corpo della richiesta è troppo grande.
+error-json-unreadable = Corpo della richiesta illeggibile: non è un JSON valido.
+error-json-invalid = Un valore del corpo della richiesta è rifiutato.
+error-json-field-missing = Campo «{ $field }» mancante.
+error-json-field-unknown = Campo «{ $field }» sconosciuto.
+error-json-field-invalid = Valore rifiutato nel campo «{ $field }».
+error-json-field-year = Campo «{ $field }»: anno al di fuori di 1000–9999.
+error-json-field-choices = Valore rifiutato nel campo «{ $field }». Valori ammessi: { $values }.
 # Story 30-2b (#685) — coordinate di pagamento di una fattura fornitore (AC11, AC12-bis).
 error-invalid-payment-details = Coordinate di pagamento non valide.
 error-qr-fields-from-document = Le coordinate di pagamento provengono dal codice QR del documento: non si inseriscono.
@@ -2379,6 +2389,7 @@ bank-accounts-opening-entry-description = Saldo di apertura — { $account }
 error-bank-account-opening-invalid-amount = Il saldo di apertura è un importo positivo con al massimo quattro decimali, al massimo 999’999’999’999’999.9999.
 error-bank-account-opening-side-required = Il segno del saldo di apertura è richiesto: «debit» (saldo attivo) o «credit» (debito).
 error-bank-account-opening-ledger-required = Il saldo di apertura richiede un conto del piano dei conti collegato (journalAccountId).
+error-bank-account-opening-foreign-currency = Questo conto è tenuto in { $currency }: il suo saldo di apertura si inserisce nella pagina «Saldi iniziali», che accetta le valute estere.
 error-bank-account-bank-name-too-long = Il nome della banca non può superare 255 caratteri.
 bank-accounts-opening-label-amount = Saldo di apertura (facoltativo)
 bank-accounts-opening-label-amount-row = Importo del saldo

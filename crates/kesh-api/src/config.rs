@@ -1905,11 +1905,17 @@ pub(crate) mod tests {
         /// Joue `f` sous un subscriber local et rend son résultat avec le texte
         /// journalisé.
         pub(crate) fn pendant<T>(f: impl FnOnce() -> T) -> (T, String) {
+            Self::au_niveau(tracing::Level::INFO, f)
+        }
+
+        /// [`Self::pendant`], jusqu'au niveau `niveau`.
+        pub(crate) fn au_niveau<T>(niveau: tracing::Level, f: impl FnOnce() -> T) -> (T, String) {
             let capture = Self::default();
             let writer = capture.clone();
             let subscriber = tracing_subscriber::fmt()
                 .with_writer(move || writer.clone())
                 .with_ansi(false)
+                .with_max_level(niveau)
                 .finish();
             let rendu = tracing::subscriber::with_default(subscriber, f);
             let logs = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();

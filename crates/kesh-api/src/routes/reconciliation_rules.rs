@@ -32,9 +32,9 @@
 //! de même critère sont refusées en `409 RECONCILIATION_RULE_DUPLICATE`
 //! **quels que soient leurs filtres** (limite KISS de la 38-11b, AC-1).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use crate::audit::AuditActor;
@@ -47,6 +47,7 @@ use kesh_db::repositories::{accounts, audit_log, reconciliation_rules};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 

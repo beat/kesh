@@ -16,7 +16,6 @@
 //! aucun autre lot sans libération. Cf. `kesh_db::repositories::payment_batches`.
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -30,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{Json, impl_validation_extractor};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -280,7 +279,7 @@ pub struct CancelPaymentBatchDeclaredRequest {
 }
 
 // Story 89-1 (M-4, LOW-1) — un corps mal formé, un champ manquant ou un motif
-// inconnu rend `400 VALIDATION_ERROR` (et non le `422` natif d'axum).
+// inconnu rend `400 VALIDATION_ERROR` (comme tout corps refusé).
 impl_validation_extractor!(
     ReleasePaymentBatchItemBody,
     ReleasePaymentBatchItemRequest,

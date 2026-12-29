@@ -26,9 +26,7 @@ pub(crate) mod specimen;
 use std::str::FromStr;
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::State;
-use axum::extract::rejection::JsonRejection;
 use chrono::Days;
 use kesh_db::entities::contact::{ContactType, Salutation};
 use kesh_db::entities::email_template::EmailTemplateType;
@@ -40,6 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::audit::AuditActor;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::mail::{
     EmailAttachment, OutgoingEmail, SecretsSmtp, SmtpFailure, SmtpFailureKind, assainir,
@@ -105,27 +104,6 @@ pub struct EmailTestResponse {
     pub attachment_filename: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<EmailTestFailureBody>,
-}
-
-/// Un rejet du corps (JSON illisible, champ inconnu, `language` hors des quatre, corps vide,
-/// `Content-Type` absent) devient `400 VALIDATION_ERROR` enveloppé, jamais le `422` texte
-/// d'axum (F1).
-fn rejet_du_corps(rejet: JsonRejection) -> AppError {
-    let message = match &rejet {
-        JsonRejection::MissingJsonContentType(_) => {
-            "Content-Type attendu : application/json".to_string()
-        }
-        // Un corps au-delà du plafond d'axum (2 Mio) : le message le dit, au lieu de
-        // laisser croire à un JSON mal formé.
-        _ if rejet.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE => {
-            "corps trop volumineux : l'e-mail d'essai n'attend qu'une adresse et une langue"
-                .to_string()
-        }
-        _ => "corps JSON invalide : `to` (une adresse) et `language` facultatif (FR, DE, IT \
-              ou EN) attendus, aucun autre champ"
-            .to_string(),
-    };
-    AppError::Validation(message)
 }
 
 /// Contrôle de l'adresse (F3), dans l'ordre : `trim` ; vide ; plus de [`MAX_EMAIL_LEN`]
@@ -250,9 +228,8 @@ async fn rendre_le_courriel(
 pub async fn send_test_email(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    corps: Result<Json<EmailTestRequest>, JsonRejection>,
+    Json(requete): Json<EmailTestRequest>,
 ) -> Result<Json<EmailTestResponse>, AppError> {
-    let Json(requete) = corps.map_err(rejet_du_corps)?;
     let to = valider_l_adresse(&requete.to)?;
     if !state.smtp_ready {
         return Err(AppError::SmtpNotConfigured);

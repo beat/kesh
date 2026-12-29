@@ -98,9 +98,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 
-use axum::Json;
-use axum::extract::{FromRequest, Request};
-use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use kesh_core::exchange_rates::{RateKind, first_of_month};
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -804,28 +801,6 @@ pub struct AcceptBody<P = Proposal> {
     pub account: String,
     /// Propositions choisies (formes de la revue).
     pub proposals: Vec<P>,
-}
-
-/// Extracteur du corps : un JSON mal formé rend `400 VALIDATION_ERROR`
-/// (*Pattern batch* : corps mal formé), non le `422` d'axum.
-pub struct AcceptBodyExtractor<P = Proposal>(pub AcceptBody<P>);
-
-impl<S, P> FromRequest<S> for AcceptBodyExtractor<P>
-where
-    S: Send + Sync,
-    P: serde::de::DeserializeOwned,
-{
-    type Rejection = Response;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        match Json::<AcceptBody<P>>::from_request(req, state).await {
-            Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => Err(crate::extractors::rejet_json(&rej, "provider_accept::AcceptBodyExtractor", || {
-                "corps JSON invalide : `account` et `proposals` attendus, chaque proposition avec son `type` et ses champs".to_string()
-            })
-            .into_response()),
-        }
-    }
 }
 
 /// Une proposition acceptée.

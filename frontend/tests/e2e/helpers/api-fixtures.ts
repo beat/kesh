@@ -14,7 +14,7 @@ import { ajouterJoursIso } from './dates';
 /**
  * Story 34-5 (#951) — la version que la facture porte au moment de l'appel, lue par
  * `GET` comme le ferait un client : `POST /invoices/{id}/settlements` l'exige, et un
- * corps sans elle est refusé en 422.
+ * corps sans elle est refusé en 400.
  */
 export async function invoiceVersionViaApi(
 	ctx: APIRequestContext,

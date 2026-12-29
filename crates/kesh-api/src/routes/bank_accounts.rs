@@ -324,7 +324,7 @@ pub struct BankAccountWithBalance {
 
 // La macro vit dans `crate::extractors` depuis la Story v016-2a (C-v016-2-19) :
 // elle convertit tout rejet du corps en `AppError::Validation` (400 standard
-// Kesh) au lieu du 422 Axum natif.
+// Kesh), comme `crate::extractors::Json`.
 use crate::extractors::impl_validation_extractor;
 
 impl_validation_extractor!(
@@ -1259,8 +1259,8 @@ fn opening_line(journal_account_id: i64, opening: OpeningAmount) -> ComplementLi
         account_id: journal_account_id,
         debit,
         credit,
-        // Story 37-3b (AC-1) : jamais de devise ici — un compte lié à un
-        // compte bancaire ne peut porter de devise (37-1).
+        // Cette saisie n'écrit qu'en CHF : un compte lié en devise (compte d'un
+        // prestataire de paiement) est refusé avant (`post_opening_entry_in_tx`).
         foreign: None,
     }
 }
@@ -1295,6 +1295,10 @@ struct OpeningRequest {
 /// l'appelant — portée [`ComplementScope::SingleBankLedger`], un seul compte
 /// (`owned` : le compte lié, déjà établi de la société).
 ///
+/// Un compte lié **en devise** (compte d'un prestataire de paiement) est refusé en
+/// `ACCOUNT_IN_FOREIGN_CURRENCY`, avant toute écriture (#1292) : cette saisie n'écrit
+/// qu'en CHF, l'écran des soldes de départ accepte les devises.
+///
 /// ⚠️ Contrat : la transaction n'a fait que des lectures **verrouillantes**
 /// avant cet appel (AC-10 ; voir `create_opening_complement_in_tx`).
 async fn post_opening_entry_in_tx(
@@ -1303,6 +1307,14 @@ async fn post_opening_entry_in_tx(
     journal_account_id: i64,
     request: &OpeningRequest,
 ) -> Result<JournalEntryWithLines, AppError> {
+    if let Some(Some(currency)) =
+        accounts::currency_in_share_mode(tx, current_user.company_id, journal_account_id).await?
+    {
+        return Err(AppError::OpeningBalanceInForeignCurrency {
+            account_id: journal_account_id,
+            currency,
+        });
+    }
     Ok(opening_complement::create_opening_complement_in_tx(
         tx,
         current_user.company_id,
@@ -1759,7 +1771,8 @@ async fn create_once(
 /// d'une autre société, archivé) → `409 BANK_ACCOUNT_CLOSED` → `412
 /// BANK_ACCOUNT_NOT_CONFIGURED` (aucun compte lié) → `400
 /// BANK_ACCOUNT_LEDGER_IS_CLAIM_ACCOUNT` (compte lié = compte de créance
-/// désigné, revue P1 E-2) → refus du complément (`OPENING_COMPLEMENT_*`, tels
+/// désigné, revue P1 E-2) → `400 ACCOUNT_IN_FOREIGN_CURRENCY` (compte lié tenu en
+/// devise, #1292) → refus du complément (`OPENING_COMPLEMENT_*`, tels
 /// quels — dont `ACCOUNT_INVALID` et `NOT_BALANCE_ACCOUNT` pour un compte lié
 /// devenu inactif, non imputable ou retypé, que le lien tolère ; et
 /// `LATER_FISCAL_YEAR_CLOSED` de `create_in_tx`). Trace
