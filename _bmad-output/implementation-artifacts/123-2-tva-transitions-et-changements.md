@@ -71,6 +71,32 @@ appel échouait, l'ancien taux restait clos et rien ne le remplaçait.
 *Non ajouté*, parce que recommandé en Q1 mais absent de l'accord : la réserve sur le mode de calcul de l'AFC dans l'avis « sous le
 seuil ».
 
+### Reprise de la relecture (2026-12-29)
+
+- **Arrondi aux 5 centimes (H-1).** Une facture toute ou presque toute à 0 %, au total arrondi vers le bas, ne se soldait pas (erreur
+  500). Défaut d'avant pour une facture codée dès le départ, étendu par T5 à la facture recodée. La base se borne au débit du
+  compte du solde, dans la formule commune ; les écritures qui passaient et la TVA due ne changent pas.
+- **Avis de T6 (M-1).** Il distingue la facture payée avant le passage (rien à corriger) de celle qui était encore ouverte.
+- **Avis de T5 (M-2, L-1, L-2).** Il dit de faire d'abord réactiver un code désactivé, et « au plus de ce montant ». Quand aucune ligne à
+  0 % ne porte de code, il n'y a rien à diminuer : aucun avis, et les textes le disent.
+- **Échéancier (L-3).** « Seuil atteint » et « ce chiffre n'est pas fiable » ne paraissent jamais ensemble : si le chiffre lu atteint
+  déjà le seuil, seul le premier reste, car l'écriture de fin d'exercice n'a pu que le diminuer.
+- **Guide de l'API (L-6).** Ligne `ACCOUNT_FROZEN` réparée.
+- **Question ouverte (L-4) : Q7.**
+
+**Q7 — Une année dont la seule ligne codée est une diminution doit-elle compter « d'après les ventes codées » ? (#2262)**
+
+*Problème.* Une seule base de vente codée, même au débit, fait passer l'année aux « ventes codées ».
+*Exemple.* 2026 sans vente codée, produits de 120 000 ; en 2026, perte de 50.00 sur une exportation de 2025 codée. Kesh affiche −50.00 au
+lieu de 120 000, et ne peut plus dire « ce chiffre n'est pas fiable ». Si les produits ont été soldés, l'avis « sous le seuil » peut
+paraître à tort. Existait déjà pour une facture codée ou un avoir ; T5 ajoute un cas.
+
+- (a) Ne passer aux « ventes codées » que si l'année porte une base de vente au crédit, hors contre-passation.
+- (b) Ne rien changer.
+
+*Recommandation : (a).* Non codé : cela change le choix entre « ventes codées » et « comptes de produits », que l'accord de T3 laisse
+tel quel.
+
 ## Questions
 
 *Relevé du 2026-12-28, laissé tel quel ; la réponse est à la section précédente.*
@@ -279,6 +305,11 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
 - **T3 à T6, vert, serveur.** 300 essais sur 300 : `vat_write_off_e2e`, `diminutions_codees_e2e`, `vat_calendar_e2e`,
   `textes_coherents` et `vat_rates_acces_garde` en entier, et les essais choisis des transitions, du solde et de l'échéancier.
 - **T1 à T6, vert, écran.** `vat-calendar`, `invoices` et `src/lib/shared` : 1762 essais sur 1762 ; `npm run check` : 0 erreur ; garde des textes réussie.
+- **Reprise de la relecture, rouge.** Arrondi actif : facture recodée, facture codée dès le départ et deux codes à 0 %, trois erreurs
+  500 ; les deux avis ensemble (`t5b_notice_du_chiffre_non_fiable`) ; deux textes à l'écran. Une part taxée et une part à 0 %,
+  arrondi actif : vert avant comme après, la borne n'y joue pas.
+- **Reprise de la relecture, vert.** Serveur : 310 sur 310, `invoice_write_off` en entier compris. Écran : 1762 sur 1762,
+  `npm run check` 0 erreur, garde des textes réussie.
 - **Non joués** : la suite complète, `clippy`, les essais de bout en bout. Aucune capture prise.
 
 ## Notes de version
@@ -296,6 +327,9 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
 - Escompte ou perte sur une facture dont l'écriture a été codée après coup : la part à 0 % diminue aussi le chiffre d'affaires
   déclaré, sous le code de la vente. Quand Kesh ne peut pas la coder, il le dit. La TVA due ne change pas ; les écritures déjà
   passées non plus.
-- Facture de l'ancienne année validée après le passage aux contre-prestations reçues : Kesh avertit, et dit comment la reprendre.
+- Une facture sans TVA dont le total est arrondi vers le bas aux 5 centimes se solde de nouveau en escompte ou en perte, au lieu
+  d'une erreur.
+- Facture de l'ancienne année validée après le passage aux contre-prestations reçues : Kesh avertit, et dit quoi faire selon
+  qu'elle était déjà payée ou encore ouverte ce jour-là.
 - API : avis `VAT_CALENDAR_TURNOVER_UNRELIABLE` ; raison `untaxed_part_undecided` de `VAT_DOCUMENT_NOT_CODED` ; raison
   `validated_after` de `VAT_TRANSITION_TO_RECONFIRM`.
