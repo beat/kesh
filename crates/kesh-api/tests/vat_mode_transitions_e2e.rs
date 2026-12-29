@@ -2754,6 +2754,111 @@ async fn piece_de_2027_validee_en_2029_modes_alternes(pool: MySqlPool) {
     );
 }
 
+/// Crée une facture client au brouillon ; rend son id.
+async fn brouillon_client(m: &M, date: &str, code: i64, taux: &str) -> i64 {
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/invoices",
+        json!({ "contactId": m.client, "date": date, "lines": [ligne(code, "1000", taux)] }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    b["id"].as_i64().unwrap()
+}
+
+async fn valider(m: &M, f: i64) -> Value {
+    let (s, r) = post(&m.c, &format!("/api/v1/invoices/{f}/validate"), json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    r
+}
+
+/// #2257 (cas 2) — passage aux contre-prestations reçues de 2027 confirmé, puis des
+/// pièces de 2026 validées : la vente, puis l'achat, déclarés en 2026 et hors de la
+/// transition, avertissent sans rien refuser ; ni la vente sans TVA, ni la TVA
+/// d'importation, jamais différée, ni une vente de 2027 n'avertissent. Le remède dit
+/// (contre-passer, confirmer de nouveau) les reprend.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn convenu_vers_recu_piece_validee_apres_la_confirmation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    facture_1081(&m, "2026-03-10").await;
+    let vente = brouillon_client(&m, "2026-11-10", m.normal, "8.1").await;
+    let export = brouillon_client(&m, "2026-11-11", m.export, "0").await;
+    let nouvelle = brouillon_client(&m, "2027-02-10", m.normal, "8.1").await;
+    let avant = brouillon_client(&m, "2026-11-12", m.normal, "8.1").await;
+    let achat = facture_fournisseur(&m, "2026-11-10").await;
+    let (s, r) = brouillon_fournisseur(&m, achat).await;
+    assert_eq!(s, 200, "{r}");
+    let importee = facture_fournisseur_lignes(
+        &m,
+        "2026-11-11",
+        vec![ligne_achat(&m, "40", "0", Some("500.00"))],
+    )
+    .await;
+    let (s, r) = brouillon_fournisseur(&m, importee).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        avertis(&valider(&m, avant).await),
+        [""; 0],
+        "pas encore passée"
+    );
+
+    let passee = transitionner(&m, 2027).await;
+    let attendu_de = |side: &str| {
+        json!([{ "code": A_CONFIRMER_DE_NOUVEAU, "details":
+            { "year": 2027, "tax": "81.00", "side": side, "reason": "validated_after" } }])
+    };
+    let r = valider(&m, vente).await;
+    assert_eq!(r["warnings"], attendu_de("sale"), "{r}");
+    let audit: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'invoice.validated' \
+         AND entity_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(vente)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit["vatWarnings"], attendu_de("sale"), "{audit}");
+    let r = revalider_fournisseur(&m, achat).await;
+    assert_eq!(r["warnings"], attendu_de("purchase"), "{r}");
+    assert_eq!(avertis(&valider(&m, export).await), [""; 0], "sans TVA");
+    assert_eq!(avertis(&valider(&m, nouvelle).await), [""; 0], "de 2027");
+    let r = revalider_fournisseur(&m, importee).await;
+    assert!(
+        !avertis(&r).contains(&A_CONFIRMER_DE_NOUVEAU),
+        "TVA d'importation : {r}"
+    );
+    // La vente est déclarée en 2026/4 et n'est pas retirée en 2027/1.
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 1), dec!(81)),
+            ((2026, 4), dec!(162)),
+            ((2027, 1), dec!(-162)),
+        ])
+    );
+    // L'échéancier de 2027 ne lit que sa vente de 1000 : ni la transition, ni sa
+    // contre-passation, ni la nouvelle confirmation n'y comptent (#2262).
+    let chiffre = || async {
+        let (s, b) = get(&m.c, "/api/v1/vat-calendar?year=2027").await;
+        assert_eq!(s, 200, "{b}");
+        b["turnover"]["amount"].clone()
+    };
+    assert_eq!(chiffre().await, "1000.00");
+    contre_passer_la_transition(&m, &passee).await;
+    assert_eq!(chiffre().await, "1000.00", "transition contre-passée");
+    transitionner(&m, 2027).await;
+    assert_eq!(chiffre().await, "1000.00", "confirmée de nouveau");
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 1), dec!(81)),
+            ((2026, 4), dec!(162)),
+            ((2027, 1), dec!(-243)),
+        ])
+    );
+    assert_eq!(solde(&m, m.dif_achat).await, dec!(81));
+}
+
 /// Revue P3 (L-1) — la lecture qui compose l'avertissement échoue **dans** les
 /// transactions de l'annulation et de la validation (la ligne `vat_years` de 2029
 /// rendue illisible par un horodatage nul ; ces gestes de 2027 ne la lisent pas
@@ -3154,8 +3259,8 @@ async fn fin_d_assujettissement_le_chemin_par_compte_interne(pool: MySqlPool) {
 
 /// Une pièce **en attente** (écrite en contre-prestations reçues, 2027) face à
 /// 2028 en TDFN : règlement, escompte, perte de la facture client, paiement de la
-/// facture fournisseur refusés, rien d'écrit, et une phrase propre qui dit la
-/// marche à suivre — que les codes soient valables en méthode effective seulement
+/// facture fournisseur refusés, rien d'écrit, et une phrase propre qui
+/// renvoie au manuel — que les codes soient valables en méthode effective seulement
 /// (`VAT_CODE_NOT_VALID_FOR_METHOD`, ceux du jeu suisse) ou pour les trois
 /// méthodes (`VAT_TAX_LINE_NOT_ALLOWED`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -3242,10 +3347,11 @@ async fn en_tdfn_passent_le_convenu_et_la_facture_sans_tva(pool: MySqlPool) {
     }
 }
 
-/// La marche à suivre du refus ci-dessus, au passage de la méthode effective au
-/// reçu (2027) à la TDFN (2028) : le chemin de la fin d'assujettissement, daté du
-/// 31 décembre 2027 — la TVA passe au dernier décompte effectif (81 de TVA due, 81
-/// d'impôt préalable), l'argent de 2028 n'écrit aucune ligne de TVA.
+/// La marche à suivre du refus ci-dessus quand la société passe aussi au convenu
+/// (art. 79 al. 4 let. b OTVA), de la méthode effective au reçu (2027) à la TDFN
+/// (2028) : le chemin de la fin d'assujettissement, daté du 31 décembre 2027 — la
+/// TVA passe au dernier décompte effectif (81 de TVA due, 81 d'impôt préalable),
+/// l'argent de 2028 n'écrit aucune ligne de TVA.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn passage_en_tdfn_le_chemin_par_compte_interne(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -3274,6 +3380,82 @@ async fn passage_en_tdfn_le_chemin_par_compte_interne(pool: MySqlPool) {
     let (s, k) = get(&m.c, "/api/v1/vat-periods/2027/4/concordance").await;
     assert_eq!(s, 200, "{k}");
     assert_eq!(k["deferredAccounts"]["status"], "balanced", "{k}");
+}
+
+/// Une facture fournisseur en attente, dans un lot que la banque a exécuté en 2028,
+/// année en TDFN et en contre-prestations reçues : le lot ne se confirme pas. Annulé
+/// avec le motif « Le débit de ce lot figure sur mon relevé », il garde la facture
+/// retenue — ni libération, ni autre lot : elle ne part pas deux fois à la banque —,
+/// et l'écriture banque contre un compte d'attente se rattache au débit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn en_tdfn_un_lot_execute_annule_garde_la_facture_retenue(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let fid = facture_fournisseur(&m, "2027-11-12").await;
+    codes_imposables_en_effective_seule(&pool, cid).await;
+    passer_en_tdfn(&pool, cid, 2028).await;
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2027-11-01' \
+         WHERE company_id = ? AND year = 2028",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (b, grand_livre) = banque(&m, "1020", IBAN).await;
+    let (lot_id, confirmer) = lot(&m, b, &[fid]).await;
+    let (s, r) = get(&m.c, &format!("/api/v1/payment-batches/{lot_id}/pain001")).await;
+    assert_eq!(s, 200, "{r}");
+    let avant = empreinte_des_livres(&m).await;
+    let (s, r) = post(&m.c, &confirmer, json!({ "paymentDate": "2028-02-12" })).await;
+    assert_eq!(s, 400, "{r}");
+    assert_eq!(r["error"]["details"]["reason"], "deferred_document", "{r}");
+    assert_eq!(empreinte_des_livres(&m).await, avant, "rien d'écrit");
+
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/payment-batches/{lot_id}/cancel-declared"),
+        json!({ "declaration": "debit_on_statement", "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["status"], "cancelled", "{r}");
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/payment-batches/{lot_id}/items/{fid}/release"),
+        json!({ "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 409, "{r}");
+    assert_eq!(r["error"]["details"]["reason"], "debit_on_statement", "{r}");
+    let (_, r) = post(
+        &m.c,
+        "/api/v1/payment-batches",
+        json!({ "bankAccountId": b, "requestedExecutionDate": AUJOURD_HUI,
+            "supplierInvoiceIds": [fid] }),
+    )
+    .await;
+    assert!(r["batch"].is_null(), "{r}");
+    let refus = &r["failed"][0];
+    assert_eq!(
+        refus["errorCode"], "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH",
+        "{r}"
+    );
+    assert_eq!(refus["details"]["paymentBatchId"], lot_id, "{r}");
+    assert_eq!(refus["details"]["releasable"], false, "{r}");
+
+    // Le débit du relevé, contre un compte d'attente ; la facture reste ouverte.
+    let attente = compte_libre(&m, "2099", "Attente fictive", "Liability").await;
+    let e = ecriture_simple(&m, "2028-02-12", attente, grand_livre, "1081.00").await;
+    let t = transaction_bancaire(&m, b, dec!(-1081.00), "2028-02-12").await;
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/reconciliation/transactions/{t}/link-entry"),
+        json!({ "journalEntryId": e }),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "rattachement : {r}");
+    assert_eq!(statuts(&m, &[fid]).await, ["open"]);
 }
 
 /// AC-9 — les conditions du chemin : le règlement par compte interne au dernier

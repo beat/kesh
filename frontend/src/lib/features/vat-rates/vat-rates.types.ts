@@ -39,6 +39,22 @@ export type NewVatRatePayload = {
 	validTo?: string | null;
 };
 
+/** Corps de `POST /api/v1/vat-rates/{id}/change` (#1763). */
+export type ChangeVatRatePayload = {
+	/** Le nouveau taux, en string décimale. */
+	rate: string;
+	/** Date de bascule : fin (exclue) de l'ancien taux, début du nouveau. */
+	validFrom: string;
+	/** Verrou optimiste de l'ancien taux. */
+	version: number;
+};
+
+/** Réponse du changement : l'ancien taux clos, et le nouveau. */
+export type ChangeVatRateResponse = {
+	closed: VatRateResponse;
+	created: VatRateResponse;
+};
+
 /** Corps de `PUT /api/v1/vat-rates/{id}`. `rate`/`category` non modifiables. */
 export type UpdateVatRatePayload = {
 	label?: string;

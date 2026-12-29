@@ -50,6 +50,35 @@ test.describe('Taux TVA — formulaire de création (64-1)', () => {
 		await expect(row.first()).toBeVisible();
 	});
 
+	test('changer un taux : l’ancien est clos et le nouveau créé en un seul appel (#1763)', async ({ page }) => {
+		await login(page);
+		await page.goto('/settings/vat-rates');
+		// Une catégorie propre au test, pour ne pas toucher aux taux semés.
+		await page.getByTestId('vat-rates-new').click();
+		await page.getByTestId('vat-form-category').fill('e2e-1763');
+		await page.getByTestId('vat-form-rate').fill('5.1');
+		await page.getByTestId('vat-form-from').fill('2032-01-01');
+		await page.getByTestId('vat-form-submit').click();
+		await expect(page.getByTestId('vat-form-submit')).toHaveCount(0);
+
+		const mutations: string[] = [];
+		page.on('request', (q) => {
+			if (q.method() !== 'GET' && q.url().includes('/api/v1/vat-rates')) {
+				mutations.push(`${q.method()} ${new URL(q.url()).pathname.replace(/\d+/g, 'N')}`);
+			}
+		});
+		const ancien = page.getByTestId('vat-rate-row').filter({ hasText: '5.10 %' });
+		await ancien.getByTestId('vat-rate-change').click();
+		await page.getByTestId('vat-change-rate').fill('5.4');
+		await page.getByTestId('vat-change-from').fill('2033-01-01');
+		await page.getByTestId('vat-change-submit').click();
+		await expect(page.getByTestId('vat-change-submit')).toHaveCount(0);
+
+		await expect(ancien).toContainText('01.01.2033');
+		await expect(page.getByTestId('vat-rate-row').filter({ hasText: '5.40 %' })).toContainText('01.01.2033');
+		expect(mutations).toEqual(['POST /api/vN/vat-rates/N/change']);
+	});
+
 	test('un taux vide est refusé par le formulaire, sans envoi', async ({ page }) => {
 		await login(page);
 		await page.goto('/settings/vat-rates');

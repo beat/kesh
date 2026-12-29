@@ -4,7 +4,7 @@
 // jour servie (M-16, moitié « date du jour » ; la moitié « année » : `VatCalendarScreen.tz.test.ts`).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { arriverSur } from '$lib/features/vat-form/vat-form-page.test-helper.svelte';
 import { echeancier, periode } from './vat-calendar.test-helper';
 import type { VatCalendar } from './vat-calendar.types';
@@ -369,6 +369,32 @@ describe('VatCalendarScreen', () => {
 		expect(n.map((x) => x.textContent?.trim())).toEqual(['Seuil atteint (servi).', 'Soixante jours (servi).']);
 		expect(n[0].className).toContain('border-warning');
 		expect(screen.getByTestId('vat-calendar-turnover').textContent).toContain('d’après les ventes codées');
+	});
+
+	it('#2262 — produits soldés : « ce chiffre n’est pas fiable », sans « aucun chiffre lu »', async () => {
+		await monter(
+			echeancier({
+				turnover: null,
+				notices: [{ code: 'VAT_CALENDAR_TURNOVER_UNRELIABLE', params: {}, message: 'Soldés (servi).' }],
+			}),
+		);
+		expect(screen.getByTestId('vat-calendar-turnover-unreliable').textContent).toContain('n’est pas fiable');
+		expect(screen.queryByTestId('vat-calendar-turnover-none')).toBeNull();
+		expect(screen.getByTestId('vat-calendar-notice').className).toContain('border-warning');
+	});
+
+	it('#2262 — TDFN et forfait : le chiffre est dit TVA comprise ; hors TVA sinon', async () => {
+		const reglage = echeancier().setting!;
+		for (const [method, texte] of [
+			['net_tax_rate', 'TVA comprise'],
+			['flat_rate', 'TVA comprise'],
+			['effective', 'approché, hors TVA'],
+		] as const) {
+			await monter(echeancier({ setting: { ...reglage, method } }));
+			expect(screen.getByTestId('vat-calendar-threshold-disclaimer').textContent).toContain(texte);
+			expect(screen.queryByTestId('vat-calendar-turnover-unreliable')).toBeNull();
+			cleanup();
+		}
 	});
 
 	it('année sans réglage : l’avis, avec le lien pour l’administrateur seulement', async () => {

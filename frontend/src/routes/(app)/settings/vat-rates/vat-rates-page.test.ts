@@ -16,12 +16,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const listMock = vi.fn();
 const createMock = vi.fn();
-const updateMock = vi.fn();
+const changeMock = vi.fn();
 const deactivateMock = vi.fn();
 vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h: boolean) => listMock(h),
 	createVatRate: (p: unknown) => createMock(p),
-	updateVatRate: (id: number, p: unknown) => updateMock(id, p),
+	changeVatRate: (id: number, p: unknown) => changeMock(id, p),
 	deactivateVatRate: (id: number, v: number) => deactivateMock(id, v),
 }));
 // Story tva1-2b (#395, AC-1, C-2-11) — le cache des taux des formulaires est vidé après
@@ -163,18 +163,19 @@ describe('taux de TVA — création (64-1, AC1)', () => {
 });
 
 describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
-	it('updateVatRate clôture, puis createVatRate reçoit le taux en chaîne ; toast et rechargement', async () => {
-		updateMock.mockResolvedValue({});
-		createMock.mockResolvedValue({});
+	it('un seul appel : l’ancien taux, le nouveau en chaîne, la date et la version ; toast et rechargement', async () => {
+		changeMock.mockResolvedValue({});
 		const r = await openChangeForm();
 		await fill(r, 'vat-change-rate', '8.1');
 		await fill(r, 'vat-change-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
-		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
-		expect(updateMock).toHaveBeenCalledWith(2, expect.objectContaining({ validTo: '2027-01-01' }));
-		expect(createMock.mock.calls[0][0]).toMatchObject({ category: 'normal', rate: '8.1', validFrom: '2027-01-01' });
 		const { toast } = await import('svelte-sonner');
 		await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Taux mis à jour.'));
+		expect(changeMock.mock.calls).toEqual([
+			[2, { rate: '8.1', validFrom: '2027-01-01', version: 3 }],
+		]);
+		expect(createMock).not.toHaveBeenCalled();
+		expect(listMock).toHaveBeenCalledTimes(2);
 	});
 
 	it.each([
@@ -184,7 +185,7 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 		['-1', '-1', '2027-01-01', 'Le taux doit être compris entre 0 et 100.'],
 		['8.125', '8.125', '2027-01-01', 'Le taux ne peut avoir plus de deux décimales.'],
 		['date de bascule vide', '8.1', '', 'Saisissez la date de bascule.'],
-	])('%s : ni updateVatRate ni createVatRate', async (_n, rate, from, msg) => {
+	])('%s : rien n’est envoyé', async (_n, rate, from, msg) => {
 		const r = await openChangeForm();
 		if (rate === '__vide__') {
 			await fill(r, 'vat-change-rate', '8.1');
@@ -193,36 +194,38 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 		if (from) await fill(r, 'vat-change-from', from);
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
 		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe(msg));
-		expect(updateMock).not.toHaveBeenCalled();
-		expect(createMock).not.toHaveBeenCalled();
+		expect(changeMock).not.toHaveBeenCalled();
 	});
 
-	it('createVatRate refusé APRÈS la clôture (ApiError) : liste rechargée, « clôturé », motif du serveur, comment finir', async () => {
-		updateMock.mockResolvedValue({});
-		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement avec un autre taux.' });
+	it('refusé par le serveur : son motif seul, liste rechargée', async () => {
+		changeMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement avec un autre taux.' });
 		const r = await openChangeForm();
 		await fill(r, 'vat-change-rate', '8.1');
 		await fill(r, 'vat-change-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
-		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/clôturé/));
-		const t = r.getByTestId('vat-change-error').textContent ?? '';
-		expect(t).toContain('Chevauchement avec un autre taux.');
-		expect(t).toMatch(/même date/);
+		await waitFor(() =>
+			expect(r.getByTestId('vat-change-error').textContent).toBe('Chevauchement avec un autre taux.'),
+		);
 		expect(listMock).toHaveBeenCalledTimes(2);
 	});
 
 	it.each(['NETWORK_ERROR', 'TIMEOUT'])(
-		'createVatRate : %s après la clôture — « n’a peut-être pas été créé », jamais « n’a pas été créé » (R1-7)',
+		'%s : « peut-être changé », liste relue ; un second clic renvoie l’ancienne version, que le serveur refuse',
 		async (code) => {
-			updateMock.mockResolvedValue({});
-			createMock.mockRejectedValue({ code, status: 0, message: 'Coupure' });
+			changeMock.mockRejectedValueOnce({ code, status: 0, message: 'Coupure' });
+			changeMock.mockRejectedValueOnce({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Version périmée.' });
 			const r = await openChangeForm();
 			await fill(r, 'vat-change-rate', '8.1');
 			await fill(r, 'vat-change-from', '2027-01-01');
 			await fireEvent.click(r.getByTestId('vat-change-submit'));
-			await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/peut-être/));
+			await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/peut-être été changé/));
 			expect(r.getByTestId('vat-change-error').textContent).toMatch(/Vérifiez la liste/);
 			expect(listMock).toHaveBeenCalledTimes(2);
+
+			await fireEvent.click(r.getByTestId('vat-change-submit'));
+			await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Version périmée.'));
+			expect(changeMock.mock.calls.map((c) => (c[1] as { version: number }).version)).toEqual([3, 3]);
+			expect(createMock).not.toHaveBeenCalled();
 		},
 	);
 
@@ -233,40 +236,16 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 		await fill(r, 'vat-change-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
 		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Le taux doit être un nombre.'));
-		expect(updateMock).not.toHaveBeenCalled();
+		expect(changeMock).not.toHaveBeenCalled();
 	});
 
-	it('createVatRate refusé après la clôture (erreur non typée) : « clôturé » sans motif', async () => {
-		updateMock.mockResolvedValue({});
-		createMock.mockRejectedValue(new Error('réseau'));
-		const r = await openChangeForm();
-		await fill(r, 'vat-change-rate', '8.1');
-		await fill(r, 'vat-change-from', '2027-01-01');
-		await fireEvent.click(r.getByTestId('vat-change-submit'));
-		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/clôturé/));
-		expect(r.getByTestId('vat-change-error').textContent).toMatch(/même date/);
-		expect(listMock).toHaveBeenCalledTimes(2);
-	});
-
-	it('updateVatRate lui-même refusé : createVatRate non appelé, le message ne dit pas qu’un taux a été clôturé', async () => {
-		updateMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Date de bascule invalide.' });
-		const r = await openChangeForm();
-		await fill(r, 'vat-change-rate', '8.1');
-		await fill(r, 'vat-change-from', '2027-01-01');
-		await fireEvent.click(r.getByTestId('vat-change-submit'));
-		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Date de bascule invalide.'));
-		expect(createMock).not.toHaveBeenCalled();
-		expect(r.getByTestId('vat-change-error').textContent).not.toMatch(/clôtur/);
-	});
-
-	it('updateVatRate refusé par une erreur non typée : message générique, sans « clôturé »', async () => {
-		updateMock.mockRejectedValue(new Error('réseau'));
+	it('erreur non typée : message générique', async () => {
+		changeMock.mockRejectedValue(new Error('réseau'));
 		const r = await openChangeForm();
 		await fill(r, 'vat-change-rate', '8.1');
 		await fill(r, 'vat-change-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
 		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Le changement de taux a échoué.'));
-		expect(createMock).not.toHaveBeenCalled();
 	});
 });
 
@@ -299,15 +278,14 @@ describe('taux de TVA — cache des formulaires vidé après une mutation (tva1-
 		expect(resetCacheMock).toHaveBeenCalled();
 	});
 
-	it('bascule dont le POST échoue après le PUT : cache vidé (l’ancien taux est clos)', async () => {
-		updateMock.mockResolvedValue({});
-		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement.' });
+	it('changement refusé : cache vidé aussi', async () => {
+		changeMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement.' });
 		const r = await openChangeForm();
 		resetCacheMock.mockClear();
 		await fill(r, 'vat-change-rate', '8.1');
 		await fill(r, 'vat-change-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
-		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/clôturé/));
+		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Chevauchement.'));
 		expect(resetCacheMock).toHaveBeenCalled();
 	});
 

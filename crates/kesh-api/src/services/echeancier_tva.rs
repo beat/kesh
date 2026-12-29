@@ -16,8 +16,9 @@
 //!    la périodicité supposée marquée par
 //!    [`vat_calendar::delais_de_l_echeancier`] ;
 //! 4. le chiffre d'affaires approché : `vat_form::lignes_codees_des_roles`
-//!    (`Base`, `BaseDeferred`), `codes_des_lignes`,
-//!    `account_balances::revenue_movement`, puis
+//!    (bases et lignes de TVA de vente, différées comprises), `codes_des_lignes`,
+//!    `account_balances::revenue_movement` et
+//!    `produits_soldes_en_fin_d_exercice`, puis
 //!    [`vat_calendar::choisir_le_chiffre`] ;
 //! 5. le paiement de la version courante d'une période :
 //!    `paiement_tva::paiement_de_la_version` (celle du détail, C-0-12, C-4-22) ;
@@ -200,9 +201,10 @@ pub async fn echeancier(
         inscrit,
     );
 
-    // 4. Le chiffre d'affaires approché : toujours les deux lectures.
+    // 4. Le chiffre d'affaires approché : toujours les deux lectures. Les lignes
+    //    de TVA disent les ventes codées par elles seules (#2262).
     let (du, au) = bornes_de_l_annee(year)?;
-    let lignes = vat_form::lignes_codees_des_roles(
+    let mut lignes = vat_form::lignes_codees_des_roles(
         &mut *conn,
         company_id,
         du,
@@ -210,13 +212,31 @@ pub async fn echeancier(
         [VatLineRole::Base, VatLineRole::BaseDeferred],
     )
     .await?;
+    lignes.extend(
+        vat_form::lignes_codees_des_roles(
+            &mut *conn,
+            company_id,
+            du,
+            au,
+            [VatLineRole::Tax, VatLineRole::TaxDeferred],
+        )
+        .await?,
+    );
     let codes = vat_form::codes_des_lignes(&mut *conn, company_id, &lignes).await?;
     let mouvement = account_balances::revenue_movement(&mut conn, company_id, du, au).await?;
+    let ventes_codees = vat_calendar::a_des_ventes_codees(&lignes, &codes);
     let chiffre = vat_calendar::choisir_le_chiffre(
         vat_calendar::chiffre_d_affaires_par_codes(&lignes, &codes),
-        vat_calendar::a_des_ventes_codees(&lignes, &codes),
+        ventes_codees,
         mouvement,
     );
+    // #2262 : sans vente codée, le chiffre se lit sur les comptes de produits ;
+    // soldés en fin d'exercice, ils ne disent plus le chiffre d'affaires.
+    let produits_soldes_le = if ventes_codees {
+        None
+    } else {
+        account_balances::produits_soldes_en_fin_d_exercice(&mut conn, company_id, du, au).await?
+    };
 
     // 5. Les versions de l'année, pour le paiement de la version courante, et
     //    les acomptes saisis (Story 87-5a), lus une fois pour l'année, sans
@@ -248,6 +268,7 @@ pub async fn echeancier(
         reglage_present: reglage.is_some(),
         chiffre,
         mouvement_des_produits: mouvement,
+        produits_soldes_le,
         delais: &delais,
         periodicite_supposee: periodicite,
         // Revue de code P3 (LOW-1) : l'avis des 60 jours ne vaut que si une
@@ -478,6 +499,24 @@ fn notice_traduite(n: &NoticeEcheancier) -> Notice {
                 montant("threshold")
             ),
         ),
+        vat_calendar::NOTICE_TURNOVER_UNRELIABLE => {
+            let jour = n.params["closedOn"]
+                .as_str()
+                .and_then(|j| j.parse::<NaiveDate>().ok())
+                .map(|j| j.format("%d.%m.%Y").to_string())
+                .unwrap_or_default();
+            (
+                vec![
+                    ("year", year.clone()),
+                    ("date", jour.clone()),
+                    ("threshold", montant("threshold")),
+                ],
+                format!(
+                    "Chiffre d’affaires {year} : des comptes de produits ont été soldés le {jour}, ce chiffre n’est pas fiable. Il ne dit pas si le seuil de libération de {} CHF est atteint : calculez-le d’après vos ventes de l’année.",
+                    montant("threshold")
+                ),
+            )
+        }
         vat_calendar::NOTICE_YEAR_NOT_SET => (
             vec![("year", year.clone())],
             format!(

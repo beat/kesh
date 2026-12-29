@@ -40,7 +40,7 @@
 //! (revue de code P1, M4 ; P2, L-a) ; un mouvement des
 //! produits négatif ne fait pas de chiffre (revue de code P1, L7).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -511,11 +511,46 @@ fn est_une_base_de_vente(l: &LigneCodeeLue, codes: &HashMap<i64, CodeDuFormulair
             .is_some_and(|c| c.lu.kind == VatCodeKind::Sale)
 }
 
+/// Ce qu'une vente codée par sa **seule ligne de TVA** ajoute au chiffre approché
+/// (#2262) : la base qu'elle déclare ; `None` pour toute autre ligne.
+///
+/// `entrees_a_differe` : les écritures qui portent une ligne `TaxDeferred`. En
+/// reçu, le règlement d'une vente y écrit sa TVA due, base déclarée, à côté du
+/// différé qu'il reprend ; la vente a déjà compté à sa validation.
+/// `groupes_a_base` : les groupes dont la base est écrite, donc déjà comptée.
+///
+/// Un débit hors contre-passation (escompte, perte, avoir) ne diminue pas le
+/// chiffre, comme avant ; la contre-passation d'une telle vente la retire.
+fn base_de_la_seule_tva(
+    l: &LigneCodeeLue,
+    codes: &HashMap<i64, CodeDuFormulaire>,
+    entrees_a_differe: &HashSet<i64>,
+    groupes_a_base: &HashSet<(i64, i16)>,
+) -> Option<Decimal> {
+    let base = l.vat_base_amount?;
+    if l.vat_role != VatLineRole::Tax
+        || codes
+            .get(&l.vat_code_id)
+            .is_none_or(|c| c.lu.kind != VatCodeKind::Sale)
+        || entrees_a_differe.contains(&l.entry_id)
+        || groupes_a_base.contains(&(l.entry_id, l.vat_group))
+    {
+        return None;
+    }
+    match (l.credit > l.debit, l.est_contre_passation) {
+        (true, false) => Some(base),
+        (false, true) => Some(-base),
+        _ => None,
+    }
+}
+
 /// Le chiffre d'affaires **approché** par les ventes codées : somme, crédit −
 /// débit, des lignes de base (`Base` **et** `BaseDeferred`) de genre `Sale`
-/// dont le chiffre posé n'est pas [`CHIFFRE_EXCLUES`]. Les lignes `Tax` ne
-/// comptent pas (hors TVA), ni les genres `Outside` ; une base au débit
-/// diminue. Les deux rôles de base comptent ensemble : en reçu, la base est
+/// dont le chiffre posé n'est pas [`CHIFFRE_EXCLUES`], et la base déclarée des
+/// ventes codées par leur seule ligne de TVA ([`base_de_la_seule_tva`], #2262).
+/// La TVA elle-même ne compte pas (hors TVA), ni les genres `Outside` ; une base
+/// au débit diminue. En TDFN, les bases sont écrites TVA comprise et comptent
+/// telles quelles : l'écran le dit. Les deux rôles de base comptent ensemble : en reçu, la base est
 /// écrite en `BaseDeferred` à la validation et, pour un code sans impôt,
 /// déplacée vers `Base` au règlement — la somme la compte une fois, au moment
 /// convenu (art. 10 al. 2bis).
@@ -523,11 +558,30 @@ pub fn chiffre_d_affaires_par_codes(
     lignes: &[LigneCodeeLue],
     codes: &HashMap<i64, CodeDuFormulaire>,
 ) -> Decimal {
+    let entrees_a_differe: HashSet<i64> = lignes
+        .iter()
+        .filter(|l| l.vat_role == VatLineRole::TaxDeferred)
+        .map(|l| l.entry_id)
+        .collect();
+    let groupes_a_base: HashSet<(i64, i16)> = lignes
+        .iter()
+        .filter(|l| matches!(l.vat_role, VatLineRole::Base | VatLineRole::BaseDeferred))
+        .map(|l| (l.entry_id, l.vat_group))
+        .collect();
     lignes
         .iter()
-        .filter(|l| est_une_base_de_vente(l, codes))
-        .filter(|l| codes[&l.vat_code_id].lu.form_box != Some(CHIFFRE_EXCLUES))
-        .map(|l| l.credit - l.debit)
+        .filter(|l| {
+            codes
+                .get(&l.vat_code_id)
+                .is_some_and(|c| c.lu.form_box != Some(CHIFFRE_EXCLUES))
+        })
+        .filter_map(|l| {
+            if est_une_base_de_vente(l, codes) {
+                Some(l.credit - l.debit)
+            } else {
+                base_de_la_seule_tva(l, codes, &entrees_a_differe, &groupes_a_base)
+            }
+        })
         .sum()
 }
 
@@ -608,6 +662,9 @@ pub const NOTICE_THRESHOLD_REACHED: &str = "VAT_CALENDAR_THRESHOLD_REACHED";
 /// Une société inscrite reste sous le seuil pour une année terminée (art. 14
 /// al. 5 : une baisse s'annonce).
 pub const NOTICE_BELOW_THRESHOLD: &str = "VAT_CALENDAR_BELOW_THRESHOLD";
+/// Des comptes de produits ont été soldés en fin d'exercice, dans une année sans
+/// vente codée : le chiffre lu sur ces comptes n'est pas fiable (#2262).
+pub const NOTICE_TURNOVER_UNRELIABLE: &str = "VAT_CALENDAR_TURNOVER_UNRELIABLE";
 /// L'année d'une société inscrite n'est pas réglée.
 pub const NOTICE_YEAR_NOT_SET: &str = "VAT_CALENDAR_YEAR_NOT_SET";
 /// La périodicité de la période de dépôt d'une correction est supposée.
@@ -617,9 +674,10 @@ pub const NOTICE_DUE_DATE_UNCONFIRMED: &str = "VAT_CALENDAR_DUE_DATE_UNCONFIRMED
 
 /// Les codes des notices de l'échéancier, dans l'ordre où elles sont rendues :
 /// **liste close**.
-pub const NOTICE_CODES: [&str; 5] = [
+pub const NOTICE_CODES: [&str; 6] = [
     NOTICE_THRESHOLD_REACHED,
     NOTICE_BELOW_THRESHOLD,
+    NOTICE_TURNOVER_UNRELIABLE,
     NOTICE_YEAR_NOT_SET,
     NOTICE_PERIODICITY_ASSUMED,
     NOTICE_DUE_DATE_UNCONFIRMED,
@@ -643,6 +701,9 @@ pub struct FaitsDeLEcheancier<'a> {
     pub reglage_present: bool,
     pub chiffre: Option<Chiffre>,
     pub mouvement_des_produits: Decimal,
+    /// Le jour où des comptes de produits ont été soldés en fin d'exercice, dans
+    /// une année **sans vente codée** ; `None` sinon.
+    pub produits_soldes_le: Option<NaiveDate>,
     pub delais: &'a [DelaiDeCorrection],
     /// La périodicité supposée d'une période de dépôt non réglée : celle de
     /// l'année, trimestrielle pour une année sans réglage (celle que
@@ -665,7 +726,8 @@ fn params_du_seuil(year: i32, c: &Chiffre) -> serde_json::Value {
 /// jamais refuser. Le seuil se compare à `>=` (« atteint », art. 14 al. 3) ;
 /// « sous le seuil » seulement pour une année terminée, et si le mouvement des
 /// produits est lui aussi sous le seuil (des ventes non codées ne font pas
-/// annoncer une baisse).
+/// annoncer une baisse), et jamais quand ces comptes ont été soldés dans une
+/// année sans vente codée : le chiffre n'est alors pas fiable, et l'avis le dit.
 pub fn notices(f: &FaitsDeLEcheancier<'_>) -> Vec<NoticeEcheancier> {
     let mut out = Vec::new();
     if let Some(c) = &f.chiffre {
@@ -678,6 +740,7 @@ pub fn notices(f: &FaitsDeLEcheancier<'_>) -> Vec<NoticeEcheancier> {
         let terminee = NaiveDate::from_ymd_opt(f.year, 12, 31).is_some_and(|d| d < f.aujourd_hui);
         if f.inscrit
             && terminee
+            && f.produits_soldes_le.is_none()
             && c.amount < SEUIL_LIBERATION
             && f.mouvement_des_produits < SEUIL_LIBERATION
         {
@@ -686,6 +749,21 @@ pub fn notices(f: &FaitsDeLEcheancier<'_>) -> Vec<NoticeEcheancier> {
                 params: params_du_seuil(f.year, c),
             });
         }
+    }
+    let seuil_atteint = out.iter().any(|n| n.code == NOTICE_THRESHOLD_REACHED);
+    // Jamais les deux avis : solder des produits diminue le chiffre ; s'il atteint
+    // encore le seuil, le chiffre réel l'atteint aussi. Seul contre-exemple, très
+    // rare : une clôture partielle qui solde un compte de diminution (au débit) et
+    // laisse le compte principal ; le chiffre lu est alors trop haut.
+    if let Some(jour) = f.produits_soldes_le.filter(|_| !seuil_atteint) {
+        out.push(NoticeEcheancier {
+            code: NOTICE_TURNOVER_UNRELIABLE,
+            params: serde_json::json!({
+                "year": f.year,
+                "closedOn": jour,
+                "threshold": vat_payment::montant_en_texte(SEUIL_LIBERATION),
+            }),
+        });
     }
     if f.inscrit && !f.reglage_present {
         out.push(NoticeEcheancier {

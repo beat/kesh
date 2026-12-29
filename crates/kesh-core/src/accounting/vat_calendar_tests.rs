@@ -397,6 +397,7 @@ fn faits<'a>(
         reglage_present: true,
         chiffre,
         mouvement_des_produits: produits,
+        produits_soldes_le: None,
         delais,
         periodicite_supposee: VatPeriodicity::Quarterly,
         periodes_infra_annuelles: false,
@@ -449,6 +450,35 @@ fn t5_notices_du_seuil() {
         ))
         .is_empty()
     );
+}
+
+/// #2262 — produits soldés en fin d'exercice, sans vente codée : l'avis dit que le
+/// chiffre n'est pas fiable, avec ou sans chiffre, et « sous le seuil » se tait.
+#[test]
+fn t5b_notice_du_chiffre_non_fiable() {
+    let mut f = faits(true, None, dec!(0), d(2028, 1, 10), &[]);
+    f.produits_soldes_le = Some(d(2027, 12, 31));
+    let n = notices(&f);
+    assert_eq!(codes_de(&n), vec![NOTICE_TURNOVER_UNRELIABLE]);
+    assert_eq!(
+        n[0].params,
+        serde_json::json!({ "year": 2027, "closedOn": "2027-12-31", "threshold": "100000.00" })
+    );
+    f.chiffre = Some(Chiffre {
+        amount: dec!(20000),
+        basis: BaseDuChiffre::RevenueAccounts,
+    });
+    f.mouvement_des_produits = dec!(20000);
+    assert_eq!(codes_de(&notices(&f)), vec![NOTICE_TURNOVER_UNRELIABLE]);
+    // Non inscrit, un seul des deux comptes soldé, 120 000 restent : le seuil est
+    // atteint, quoi qu'ait retiré l'écriture ; jamais les deux avis (revue P1, L-3).
+    f.inscrit = false;
+    f.chiffre = Some(Chiffre {
+        amount: dec!(120000),
+        basis: BaseDuChiffre::RevenueAccounts,
+    });
+    f.mouvement_des_produits = dec!(120000);
+    assert_eq!(codes_de(&notices(&f)), vec![NOTICE_THRESHOLD_REACHED]);
 }
 
 #[test]
@@ -692,14 +722,64 @@ fn t14_recu_code_sans_impot_compte_une_fois() {
 fn t14b_recu_code_imposable() {
     let mut tax = ligne(2, VENTE, VatLineRole::Tax, dec!(0), dec!(32.40));
     tax.vat_base_amount = Some(dec!(400));
+    // Le règlement reprend aussi le différé de la vente, dans la même écriture.
+    let mut differe = ligne(3, VENTE, VatLineRole::TaxDeferred, dec!(32.40), dec!(0));
+    differe.vat_base_amount = Some(dec!(400));
+    differe.entry_id = tax.entry_id;
     let lignes = vec![
         ligne(1, VENTE, VatLineRole::BaseDeferred, dec!(0), dec!(1000)),
         tax,
+        differe,
     ];
     assert_eq!(chiffre_d_affaires_par_codes(&lignes, &codes()), dec!(1000));
     assert!(a_des_ventes_codees(&lignes[..1], &codes()));
     assert!(!a_des_ventes_codees(
         &[ligne(5, ACHAT, VatLineRole::Base, dec!(1), dec!(0))],
+        &codes()
+    ));
+}
+
+/// #2262 — une vente dont **seule** la ligne de TVA porte un code compte par la
+/// base qu'elle déclare, une fois : ni sous un groupe à base, ni pour un escompte,
+/// ni pour la contre-passation d'un escompte ; sa propre contre-passation la
+/// retire. Un code exclu (230) ou d'achat ne compte pas.
+#[test]
+fn t14c_vente_codee_par_sa_seule_ligne_de_tva() {
+    let seule = |id: i64, code: i64, debit: Decimal, credit: Decimal, base: Decimal| {
+        let mut l = ligne(id, code, VatLineRole::Tax, debit, credit);
+        l.vat_base_amount = Some(base);
+        l
+    };
+    let contre = |mut l: LigneCodeeLue| {
+        l.est_contre_passation = true;
+        l
+    };
+    let chiffre = |l: Vec<LigneCodeeLue>| {
+        let mut toutes = vec![ligne(1, VENTE, VatLineRole::Base, dec!(0), dec!(90000))];
+        toutes.extend(l);
+        chiffre_d_affaires_par_codes(&toutes, &codes())
+    };
+    let vente = seule(2, VENTE, dec!(0), dec!(972), dec!(12000));
+    assert_eq!(chiffre(vec![vente.clone()]), dec!(102000));
+    let annulee = contre(seule(3, VENTE, dec!(972), dec!(0), dec!(12000)));
+    assert_eq!(chiffre(vec![vente, annulee]), dec!(90000));
+    let escompte = seule(4, VENTE, dec!(8.10), dec!(0), dec!(100));
+    let escompte_annule = contre(seule(5, VENTE, dec!(0), dec!(8.10), dec!(100)));
+    assert_eq!(chiffre(vec![escompte, escompte_annule]), dec!(90000));
+    // Dans le groupe d'une base : déjà comptée.
+    let mut doublee = seule(6, VENTE, dec!(0), dec!(7290), dec!(90000));
+    doublee.entry_id = 1;
+    assert_eq!(chiffre(vec![doublee]), dec!(90000));
+    assert_eq!(
+        chiffre(vec![
+            seule(7, EXCLUE, dec!(0), dec!(1), dec!(10)),
+            seule(8, ACHAT, dec!(0), dec!(1), dec!(10)),
+        ]),
+        dec!(90000)
+    );
+    // Elle ne change pas le choix de la base du chiffre.
+    assert!(!a_des_ventes_codees(
+        &[seule(9, VENTE, dec!(0), dec!(972), dec!(12000))],
         &codes()
     ));
 }
