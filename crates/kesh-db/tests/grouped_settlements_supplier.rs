@@ -2728,3 +2728,25 @@ async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySql
     ));
     assert_eq!(empreinte(&pool).await, avant);
 }
+
+/// Story 125-15 (a) — le règlement groupé fournisseur efface la date d'un rejet antérieur, comme
+/// les autres gestes de rapprochement.
+#[sqlx::test(migrations = "./test-schema")]
+async fn settling_a_group_clears_the_rejection_date(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "J-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "J-2", dec!(50.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(-150.00), jour(6, 15)).await;
+    sqlx::query("UPDATE bank_transactions SET auto_match_rejected_at = NOW(3) WHERE id = ?")
+        .bind(bt)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let done = payer(&pool, &m, bt, &[a, b], None).await.expect("réglé");
+
+    let etat = caracterisation::transaction_bancaire(&pool, bt).await;
+    assert_eq!(etat["status"], "reconciled");
+    assert_eq!(etat["matched_entry_id"], done.journal_entry_id);
+    assert_eq!(etat["auto_match_rejected_at"], Value::Null, "{etat}");
+}

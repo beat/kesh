@@ -1926,14 +1926,14 @@
 				"Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter ou le réactiver en activant « Inclure archivés »."
 			)}
 		</p>
-		<div class="flex justify-end gap-2 pt-4">
+		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (archiveOpen = false)}>
 				{i18nMsg('contact-archive-cancel', 'Annuler')}
 			</Button>
 			<Button variant="destructive" disabled={archiveSubmitting} onclick={confirmArchive}>
 				{i18nMsg('contact-archive-confirm', 'Archiver')}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
 
@@ -1964,10 +1964,10 @@
 				'Ce contact a été modifié ailleurs. Voulez-vous recharger la version actuelle ?'
 			)}
 		</p>
-		<div class="flex justify-end pt-4">
+		<Dialog.Footer>
 			<Button onclick={reloadAfterConflict} data-testid="contact-conflict-reload">
 				{i18nMsg('contact-conflict-reload', 'Recharger')}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

@@ -161,7 +161,6 @@
 				totalLabel={i18nMsg('reports-total-assets', 'Total actifs')}
 				total={dto.totalAssets}
 				{onToggleGroup}
-				dimArchived
 			/>
 
 			<AccountBalancesSection
@@ -173,7 +172,6 @@
 				totalLabel={i18nMsg('reports-total-liabilities', 'Total passifs')}
 				total={dto.totalLiabilities}
 				{onToggleGroup}
-				dimArchived
 			/>
 
 			<!-- Story 14-3c : section Capitaux propres dédiée, groupée par rôle. Les comptes
@@ -220,7 +218,7 @@
 									<td class="px-2 py-1 pl-4 font-mono">
 										<AccountLink accountId={e.accountId} number={e.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={e.accountId} number={e.accountNumber} name={e.accountName} date={dto.period.endDate} testId="account-info-{e.accountNumber}" />
 									</td>
-									<td class="px-2 py-1">{e.accountName}<AccountCurrencyBalance account={e} /></td>
+									<td class="px-2 py-1">{e.accountName}{#if !e.active}{' '}<span class="ml-1 rounded bg-gray-200 px-1 text-xs">{i18nMsg('reports-archived-label', 'archivé')}</span>{/if}<AccountCurrencyBalance account={e} /></td>
 									<td class="px-2 py-1 text-right font-mono">{fmt(e.balance)}</td>
 								</tr>
 							{/each}

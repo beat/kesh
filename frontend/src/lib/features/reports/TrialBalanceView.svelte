@@ -104,7 +104,6 @@
 						columns={TRIAL_BALANCE_COLUMNS}
 						period={dto.period}
 						onToggle={onToggleGroup}
-						archivedBadge
 					>
 						{#snippet currencyRow(row: TrialBalanceGroupedRow)}
 							<!-- Même seconde ligne qu'un compte de la vue à plat ; celle d'un groupe

@@ -39,11 +39,12 @@ const createContactMock = vi.hoisted(() => vi.fn());
 // Story v0200-corrections-mineures (#1342, AC7) — la charge d'une MODIFICATION se lit
 // (un contact étranger dont on retire l'adresse part avec `country: 'CH'`).
 const updateContactMock = vi.hoisted(() => vi.fn());
+const archiveContactMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/contacts/contacts.api', () => ({
 	listContacts: (q?: unknown) => listContactsMock(q),
 	createContact: (p: unknown) => createContactMock(p),
 	updateContact: (id: unknown, p: unknown) => updateContactMock(id, p),
-	archiveContact: vi.fn()
+	archiveContact: (id: unknown, p: unknown) => archiveContactMock(id, p)
 }));
 
 import Page from './+page.svelte';
@@ -1690,5 +1691,24 @@ describe('contacts — ancien nom trop long (#2297)', () => {
 		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
 		await settle(30);
 		expect(updateContactMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 125-15 (#1526) — les fenêtres de l'écran ont le pied commun (`Dialog.Footer`, gris).
+describe('contacts — pied des fenêtres (#1526)', () => {
+	const pied = () => document.querySelector<HTMLElement>('[role="dialog"] [data-slot="dialog-footer"]');
+	const boutonsDuPied = () => [...(pied()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim());
+
+	it('archivage puis conflit de version : les boutons sont dans le pied', async () => {
+		repondre({}, [c({ id: 1, name: 'Exemple SA' })]);
+		archiveContactMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'conflit' });
+		render(Page);
+		await settle();
+		await fireEvent.click(document.querySelector('[data-testid="contact-archive"]') as HTMLElement);
+		await settle(20);
+		expect(boutonsDuPied()).toEqual(['Annuler', 'Archiver']);
+
+		await fireEvent.click([...pied()!.querySelectorAll('button')][1]);
+		await vi.waitFor(() => expect(boutonsDuPied()).toEqual(['Recharger']));
 	});
 });

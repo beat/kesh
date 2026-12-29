@@ -1190,8 +1190,8 @@ async fn settle_client_inner(
     // (10) La transaction.
     let updated = sqlx::query(
         "UPDATE bank_transactions \
-         SET matched_entry_id = ?, status = 'reconciled', updated_at = NOW(3), \
-             version = version + 1 \
+         SET matched_entry_id = ?, status = 'reconciled', auto_match_rejected_at = NULL, \
+             updated_at = NOW(3), version = version + 1 \
          WHERE id = ? AND company_id = ? AND status = 'pending' AND matched_entry_id IS NULL \
            AND version = ?",
     )
@@ -3184,8 +3184,8 @@ async fn pay_supplier_inner(
     // (9) La transaction.
     let updated = sqlx::query(
         "UPDATE bank_transactions \
-         SET matched_entry_id = ?, status = 'reconciled', updated_at = NOW(3), \
-             version = version + 1 \
+         SET matched_entry_id = ?, status = 'reconciled', auto_match_rejected_at = NULL, \
+             updated_at = NOW(3), version = version + 1 \
          WHERE id = ? AND company_id = ? AND status = 'pending' AND matched_entry_id IS NULL \
            AND version = ?",
     )

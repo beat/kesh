@@ -74,6 +74,8 @@
 		amountChangedText,
 		decompose,
 		displayDue,
+		displayTotal,
+		displayUnits,
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
 		gapTreatment,
@@ -81,8 +83,6 @@
 		settleWithLoss,
 		type LossOutcome,
 		formatSignedUnits,
-		formatTotal,
-		formatUnits,
 		gapSense,
 		parseUnits,
 		prefillAccount,
@@ -292,7 +292,7 @@
 	);
 	const tooLarge = $derived(blocks.includes('gap-too-large'));
 	/** Le total imputé, au brut s'il porte une fraction de centime (D3). */
-	const totalText = $derived(decomposition ? formatTotal(decomposition.total) : '');
+	const totalText = $derived(decomposition ? displayTotal(decomposition.total) : '');
 
 	/** Le libellé de l'écart : son sens et son montant, au centime (D2 bis, C-43-26). */
 	const gapText = $derived.by(() => {
@@ -302,7 +302,7 @@
 			return i18nMsg(
 				'reconciliation-group-gap-too-large',
 				'Écart trop grand : { $gap } (au plus { $max })',
-				{ gap: gapSenseLabel(family, decomposition.gap, true), max: maxDifference ?? '' },
+				{ gap: gapSenseLabel(family, decomposition.gap, true), max: displayDue(maxDifference ?? '') },
 			);
 		}
 		return gapSenseLabel(family, decomposition.gap);
@@ -344,7 +344,7 @@
 		return i18nMsg(
 			'reconciliation-group-loss-notice',
 			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
-			{ amount: formatUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
+			{ amount: displayUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
 		);
 	});
 
@@ -775,7 +775,7 @@
 						i18nMsg(
 							'reconciliation-group-fees-changed',
 							'Frais de rappel réellement encaissés : { $fees }.',
-							{ fees: formatUnits(fees) },
+							{ fees: displayUnits(fees) },
 						)
 					: ''),
 		);
@@ -860,13 +860,13 @@
 				return i18nMsg(
 					'reconciliation-group-loss-link-failed',
 					'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »), puis soldez le reste de { $amount } depuis la fiche de la facture.',
-					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: displayDue(o.remaining) },
 				);
 			case 'write-off-failed':
 				return i18nMsg(
 					'reconciliation-group-loss-failed',
 					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: displayDue(o.remaining) },
 				);
 			case 'amount-changed':
 				return amountChangedText(o.remaining, o.amountDue);
@@ -1180,7 +1180,7 @@
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
 					<dt>{i18nMsg('reconciliation-group-total-transaction', 'Montant du relevé')}</dt>
 					<dd class="text-right" data-testid="group-transaction-amount">
-						{decomposition ? formatUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
+						{decomposition ? displayUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>
@@ -1195,11 +1195,11 @@
 								{i18nMsg(
 									'reconciliation-group-fees-account',
 									'Frais de rappel encaissés : { $fees }, portés au compte { $account }.',
-									{ fees: formatUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
+									{ fees: displayUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
 								)}
 							{:else}
 								{i18nMsg('reconciliation-group-fees', 'Frais de rappel encaissés : { $fees }.', {
-									fees: formatUnits(groupFees.fees),
+									fees: displayUnits(groupFees.fees),
 								})}
 							{/if}
 						</p>
@@ -1208,7 +1208,7 @@
 								<li data-testid="group-fee-invoice">
 									{i18nMsg('reconciliation-group-fee-invoice', '{ $number } : { $fee }', {
 										number: candidateNumber(c),
-										fee: formatUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
+										fee: displayUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
 									})}
 								</li>
 							{/each}

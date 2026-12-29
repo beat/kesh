@@ -25,6 +25,7 @@ import Big from 'big.js';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { ProductResponse } from '$lib/features/products/products.types';
 
+const archiveProductMock = vi.hoisted(() => vi.fn());
 vi.mock('$app/environment', () => ({ browser: true }));
 // 108-2 (#2110) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
 vi.mock('$lib/app/stores/auth.svelte', () => ({
@@ -67,7 +68,7 @@ vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: (q?: unknown) => listProductsMock(q),
 	createProduct: (...a: unknown[]) => createProductMock(...a),
 	updateProduct: (...a: unknown[]) => updateProductMock(...a),
-	archiveProduct: vi.fn(),
+	archiveProduct: (id: unknown, p: unknown) => archiveProductMock(id, p),
 }));
 
 // Story 85-4b (revue P1, L5) — le type de prix des articles neufs, lu aux réglages, et le type
@@ -1243,5 +1244,24 @@ describe('liste des produits — compte de produit devenu inutilisable (#286)', 
 	it('réglages non lus : seul le compte non postable n’est pas marqué', async () => {
 		getInvoiceSettingsMock.mockRejectedValue(new Error('réseau'));
 		expect(await marques([article(1, 3100), article(2, 3900)])).toEqual(['Article 2 : Compte 3900 inutilisable']);
+	});
+});
+
+// Story 125-15 (#1526) — les fenêtres de l'écran ont le pied commun (`Dialog.Footer`, gris).
+describe('produits — pied des fenêtres (#1526)', () => {
+	const pied = () => document.querySelector<HTMLElement>('[role="dialog"] [data-slot="dialog-footer"]');
+	const boutonsDuPied = () => [...(pied()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim());
+
+	it('archivage puis conflit de version : les boutons sont dans le pied', async () => {
+		listProductsMock.mockResolvedValue({ items: [{ id: 1, name: 'Article 1', unitPrice: '100.0000', vatRate: '8.10', active: true, version: 1 }], total: 1, limit: 20, offset: 0 });
+		archiveProductMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'conflit' });
+		render(Page);
+		await settle();
+		await fireEvent.click(document.querySelector('[data-testid="product-list-archive"]') as HTMLElement);
+		await settle();
+		expect(boutonsDuPied()).toEqual(['Annuler', 'Archiver']);
+
+		await fireEvent.click([...pied()!.querySelectorAll('button')][1]);
+		await vi.waitFor(() => expect(boutonsDuPied()).toEqual(['Annuler', 'Recharger']));
 	});
 });
