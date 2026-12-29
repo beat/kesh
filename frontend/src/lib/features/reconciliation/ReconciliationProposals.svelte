@@ -1209,7 +1209,7 @@
 										data-candidate-type="supplier_invoice"
 										data-supplier-invoice-id={p.candidates[0].supplierInvoiceId}
 									>
-										{#if p.candidates[0].contactName}{p.candidates[0].contactName} — {/if}{supplierInvoiceLongLabel({
+										{#if p.candidates[0].contactName}{p.candidates[0].contactName}{' — '}{/if}{supplierInvoiceLongLabel({
 											id: p.candidates[0].supplierInvoiceId ?? 0,
 											internalNumber: p.candidates[0].internalNumber,
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
@@ -1384,7 +1384,7 @@
 							     (avec ou sans candidate auto-matchée). -->
 							<button
 								type="button"
-								class="text-xs text-primary underline disabled:opacity-50"
+								class="mr-2 text-xs text-primary underline disabled:opacity-50"
 								disabled={busy || postedNotice !== null}
 								title={postedNotice ?? undefined}
 								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
@@ -1398,7 +1398,7 @@
 							     toutes les rows pending (cf. AC #93). -->
 							<button
 								type="button"
-								class="ml-2 text-xs text-primary underline disabled:opacity-50"
+								class="mr-2 text-xs text-primary underline disabled:opacity-50"
 								disabled={busy || postedNotice !== null}
 								title={postedNotice ?? undefined}
 								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
@@ -1414,7 +1414,7 @@
 							{#if canLink(p)}
 								<button
 									type="button"
-									class="ml-2 text-xs text-primary underline disabled:opacity-50"
+									class="mr-2 text-xs text-primary underline disabled:opacity-50"
 									disabled={busy}
 									onclick={() => openLink(p)}
 									data-testid="link-settlement-button"
@@ -1436,7 +1436,7 @@
 											<button
 												{...props}
 												type="button"
-												class="ml-2 text-xs text-primary underline disabled:opacity-50"
+												class="mr-2 text-xs text-primary underline disabled:opacity-50"
 												disabled={busy || postedNotice !== null}
 												title={postedNotice ?? undefined}
 												aria-describedby={postedNotice !== null

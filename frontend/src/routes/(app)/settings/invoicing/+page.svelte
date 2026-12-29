@@ -711,7 +711,7 @@
 			</div>
 			<div>
 				<label class="mb-1 block text-sm font-medium" for="revenue">
-					{i18nMsg('settings-invoicing-revenue-account', 'Compte produit (Revenue)')}
+					{i18nMsg('settings-invoicing-revenue-account', 'Compte produit (Produit)')}
 				</label>
 				<select
 					id="revenue"

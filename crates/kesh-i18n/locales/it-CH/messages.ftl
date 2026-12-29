@@ -7854,6 +7854,7 @@ invoice-validate-vat-settings = Aprire Impostazioni → IVA
 invoices-vat-status-ask-admin = Non avete accesso a queste impostazioni: rivolgetevi al vostro amministratore.
 
 ## Story 87-9 (#2267) — une facture modifiée pendant le rapprochement.
+reconciliation-failed-invoice-already-paid = Questa fattura è già pagata.
 reconciliation-failed-invoice-changed = La fattura è stata modificata durante l'elaborazione: la transazione non è stata riconciliata. Riprovate.
 reconciliation-failed-invoice-changed-group = La fattura è stata modificata durante l'elaborazione: non è stato registrato nulla ed è stata tolta dall'elenco. Aggiungetela di nuovo, poi riprovate.
 

@@ -508,7 +508,7 @@
 			{#if example.length > 0}
 				<div class="mt-4 rounded border border-info/30 bg-info/5 p-3 text-sm" data-testid="dunning-example">
 					<p class="font-medium">{i18nMsg('dunning-example-heading', 'Échéancier prévisionnel')}</p>
-					<ul class="mt-1 list-disc pl-5">
+					<ul class="mt-1">
 						{#each example as ex (ex.level)}
 							<li>{i18nMsg('dunning-example-line', "{$level}. rappel proposé {$days} j après l'échéance", { level: ex.level, days: ex.days })}</li>
 						{/each}

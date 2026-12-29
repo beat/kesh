@@ -757,7 +757,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		await fireEvent.click(submit(r));
 		await r.findByTestId('group-refusal');
 		expect(texte(r, 'group-refusal')).toBe(
-			"Facture F-15 : Cette facture n'est pas éligible à la réconciliation.",
+			"Facture F-15 : Cette facture est déjà payée.",
 		);
 		expect(r.getAllByTestId('group-imputed-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual([
 			'12',

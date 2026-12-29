@@ -7853,6 +7853,7 @@ invoice-validate-vat-settings = Einstellungen → MWST öffnen
 invoices-vat-status-ask-admin = Sie haben keinen Zugriff auf diese Einstellungen: Wenden Sie sich an Ihre Administratorin oder Ihren Administrator.
 
 ## Story 87-9 (#2267) — une facture modifiée pendant le rapprochement.
+reconciliation-failed-invoice-already-paid = Diese Rechnung ist bereits bezahlt.
 reconciliation-failed-invoice-changed = Die Rechnung wurde während der Verarbeitung geändert: Die Transaktion wurde nicht abgeglichen. Versuchen Sie es erneut.
 reconciliation-failed-invoice-changed-group = Die Rechnung wurde während der Verarbeitung geändert: Es wurde nichts gespeichert, und sie wurde aus der Liste entfernt. Fügen Sie sie wieder hinzu und versuchen Sie es erneut.
 

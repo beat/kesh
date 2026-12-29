@@ -808,6 +808,12 @@ export function failedProposalLabel(
 					"La facture a été modifiée pendant le traitement : la transaction n'a pas été rapprochée. Recommencez."
 				);
 			}
+			if (reason === 'invoice_already_paid') {
+				return i18nMsg(
+					'reconciliation-failed-invoice-already-paid',
+					"Cette facture est déjà payée."
+				);
+			}
 			return i18nMsg(
 				'reconciliation-errors-invoice-not-eligible',
 				"Cette facture n'est pas éligible à la réconciliation."

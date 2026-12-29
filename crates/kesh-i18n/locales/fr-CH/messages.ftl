@@ -973,7 +973,7 @@ settings-invoicing-format-preview-label = Aperçu :
 settings-invoicing-receivable-account = Compte créance client (Actif)
 settings-invoicing-payable-account = Compte créanciers (Passif)
 settings-invoicing-account-archived = (archivé)
-settings-invoicing-revenue-account = Compte produit (Revenue)
+settings-invoicing-revenue-account = Compte produit (Produit)
 settings-invoicing-journal = Journal
 settings-invoicing-description-template = Libellé de l'écriture comptable
 settings-invoicing-save = Enregistrer
@@ -7958,6 +7958,7 @@ invoice-validate-vat-settings = Ouvrir Paramètres → TVA
 invoices-vat-status-ask-admin = Vous n'avez pas accès à ces réglages : demandez à votre administrateur.
 
 ## Story 87-9 (#2267) — une facture modifiée pendant le rapprochement.
+reconciliation-failed-invoice-already-paid = Cette facture est déjà payée.
 reconciliation-failed-invoice-changed = La facture a été modifiée pendant le traitement : la transaction n'a pas été rapprochée. Recommencez.
 reconciliation-failed-invoice-changed-group = La facture a été modifiée pendant le traitement : rien n'a été enregistré, et elle a été retirée de la liste. Ajoutez-la de nouveau, puis recommencez.
 

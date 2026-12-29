@@ -871,13 +871,18 @@ describe('failedProposalLabel', () => {
 	});
 
 	it.each([
-		['invoice_already_paid', { reason: 'invoice_already_paid' }],
 		['payment_date_outside_window', { reason: 'payment_date_outside_window', window_days: 30 }],
 		['raison non chaîne', { reason: 1 }],
 		['details absent', null],
 	])('RECONCILIATION_INVOICE_NOT_ELIGIBLE (%s) garde le libellé générique', (_cas, details) => {
 		failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', details);
 		expect(calls).toEqual(['reconciliation-errors-invoice-not-eligible']);
+	});
+
+	it('RECONCILIATION_INVOICE_NOT_ELIGIBLE + invoice_already_paid → déjà payée', () => {
+		const label = failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', { reason: 'invoice_already_paid' });
+		expect(calls).toEqual(['reconciliation-failed-invoice-already-paid']);
+		expect(label).toBe(valeurFr('reconciliation-failed-invoice-already-paid'));
 	});
 
 	it('RECONCILIATION_INVOICE_NOT_ELIGIBLE + race_during_update → modifiée, recommencez (87-9)', () => {

@@ -594,7 +594,7 @@
 			case 'receivable':
 				return i18nMsg('settings-invoicing-receivable-account', 'Compte créance client (Actif)');
 			case 'revenue':
-				return i18nMsg('settings-invoicing-revenue-account', 'Compte produit (Revenue)');
+				return i18nMsg('settings-invoicing-revenue-account', 'Compte produit (Produit)');
 			case 'vatPayable':
 				return i18nMsg('invoices-settings-vat-payable', 'Compte TVA due (Passif)');
 			case 'vatRecoverable':

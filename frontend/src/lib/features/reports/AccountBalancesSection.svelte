@@ -25,7 +25,7 @@ calculées.
 		totalLabel: string;
 		total: string;
 		onToggleGroup: (row: GroupedRow) => void;
-		/** Atténue les comptes archivés : le bilan le fait, le compte de résultat non. */
+		/** Atténue les comptes archivés et les nomme : le bilan le fait, le compte de résultat non. */
 		dimArchived?: boolean;
 	}
 	let {
@@ -58,6 +58,7 @@ calculées.
 					{subtotalPosition}
 					columns={BALANCE_COLUMNS}
 					{period}
+					archivedBadge={dimArchived}
 					onToggle={onToggleGroup}
 				/>
 			{:else}
@@ -66,7 +67,7 @@ calculées.
 						<td class="px-2 py-1 font-mono">
 							<AccountLink accountId={a.accountId} number={a.accountNumber} from={period.startDate} to={period.endDate} />{' '}<AccountInfo accountId={a.accountId} number={a.accountNumber} name={a.accountName} date={period.endDate} testId="account-info-{a.accountNumber}" />
 						</td>
-						<td class="px-2 py-1">{a.accountName}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={period.startDate} to={period.endDate} /></td>
+						<td class="px-2 py-1">{a.accountName}{#if dimArchived && !a.active}<span class="ml-1 rounded bg-gray-200 px-1 text-xs">{i18nMsg('reports-archived-label', 'archivé')}</span>{/if}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={period.startDate} to={period.endDate} /></td>
 						<td class="px-2 py-1 text-right font-mono">{formatReportAmount(a.balance)}</td>
 					</tr>
 				{/each}
