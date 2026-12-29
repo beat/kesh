@@ -507,9 +507,10 @@ struct Gap {
 }
 
 /// #841 — le relevé précédent peut finir **le jour même** où commence le relevé
-/// saisi : ses soldes se comparent aussi (la borne de la lecture est stricte, d'où
-/// le lendemain). Un mouvement de ce jour présent dans les deux relevés donne un
-/// écart, qui se confirme. L'import Wise garde sa propre règle
+/// saisi : ses soldes se comparent aussi. Plusieurs relevés peuvent finir ce jour :
+/// aucun écart si l'un d'eux, ou le dernier fini avant, porte le solde saisi ;
+/// sinon l'écart se dit au plus probable. Un mouvement de ce jour présent dans les
+/// deux relevés donne un écart, qui se confirme. L'import Wise garde sa propre règle
 /// (`bank_imports::continuity_gap`).
 async fn opening_gap<'e, E>(
     executor: E,
@@ -523,20 +524,21 @@ where
     let Some(entered) = input.opening_balance else {
         return Ok(None);
     };
-    let previous = bank_imports::previous_statement_closing(
+    let previous = bank_imports::statement_closings_up_to_day(
         executor,
         company_id,
         bank_account_id,
-        input.period_from.succ_opt().unwrap_or(input.period_from),
+        input.period_from,
     )
     .await?;
-    Ok(previous.and_then(|(id, period_to, closing)| {
-        (closing != entered).then_some(Gap {
-            expected: closing,
-            entered,
-            previous_import_id: id,
-            previous_period_to: period_to,
-        })
+    if previous.iter().any(|(_, _, closing)| *closing == entered) {
+        return Ok(None);
+    }
+    Ok(previous.first().map(|&(id, period_to, closing)| Gap {
+        expected: closing,
+        entered,
+        previous_import_id: id,
+        previous_period_to: period_to,
     }))
 }
 
