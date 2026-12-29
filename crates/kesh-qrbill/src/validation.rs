@@ -100,26 +100,11 @@ pub fn validate_qr_iban(raw: &str) -> Result<String, QrBillError> {
     Ok(iban)
 }
 
+/// Contrôle MOD-97 (ISO 13616) : les quatre premiers caractères passent à la fin,
+/// le reste partagé de `kesh-core` doit valoir 1.
 fn mod97_valid(iban: &str) -> bool {
-    // Move first 4 chars to end, convert letters to digits (A=10 ... Z=35), mod 97 == 1.
     let rearranged: String = iban.chars().skip(4).chain(iban.chars().take(4)).collect();
-    let mut numeric = String::with_capacity(rearranged.len() * 2);
-    for c in rearranged.chars() {
-        if c.is_ascii_digit() {
-            numeric.push(c);
-        } else if c.is_ascii_alphabetic() {
-            let n = (c.to_ascii_uppercase() as u8 - b'A' + 10) as u32;
-            numeric.push_str(&n.to_string());
-        } else {
-            return false;
-        }
-    }
-    // Piecewise mod 97.
-    let mut rem: u64 = 0;
-    for c in numeric.chars() {
-        rem = (rem * 10 + c.to_digit(10).unwrap() as u64) % 97;
-    }
-    rem == 1
+    kesh_core::types::reste_mod97(&rearranged) == Some(1)
 }
 
 /// Compute the mod-10 recursive checksum (SIX Annex B) for a 26-digit payload.
@@ -638,6 +623,46 @@ mod tests {
     #[test]
     fn iban_valid() {
         assert_eq!(validate_iban(IBAN_OK).unwrap(), IBAN_OK);
+    }
+
+    /// #2140 — le calcul partagé de `kesh-core` juge comme l'ancienne copie de ce
+    /// crate, gardée ici pour référence : mêmes entrées admises, mêmes refusées.
+    #[test]
+    fn mod97_partage_juge_comme_l_ancienne_copie() {
+        fn ancienne(iban: &str) -> bool {
+            let mut chiffres = String::new();
+            for c in iban.chars().skip(4).chain(iban.chars().take(4)) {
+                if c.is_ascii_digit() {
+                    chiffres.push(c);
+                } else if c.is_ascii_alphabetic() {
+                    chiffres.push_str(&(c.to_ascii_uppercase() as u8 - b'A' + 10).to_string());
+                } else {
+                    return false;
+                }
+            }
+            let reste = chiffres
+                .bytes()
+                .fold(0u64, |r, b| (r * 10 + u64::from(b - b'0')) % 97);
+            reste == 1
+        }
+        let mut admises = 0;
+        for corps in [
+            "00762011623852957",
+            "31999123000889012",
+            "0021000A1B2C3Z4aZ",
+        ] {
+            for pays in ["CH", "LI", "ch"] {
+                for controle in 0..100 {
+                    let iban = format!("{pays}{controle:02}{corps}");
+                    assert_eq!(mod97_valid(&iban), ancienne(&iban), "{iban}");
+                    admises += usize::from(mod97_valid(&iban));
+                }
+            }
+        }
+        assert!(admises >= 9, "{admises}");
+        for forme in ["", "C", "CH93", "CH93-0762", "CH93é762011623852957", "É"] {
+            assert_eq!(mod97_valid(forme), ancienne(forme), "{forme}");
+        }
     }
 
     #[test]

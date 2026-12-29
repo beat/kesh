@@ -13,5 +13,6 @@ mod qr_iban;
 pub use che_number::CheNumber;
 pub use creditor_reference::{CreditorReference, RefusReferenceRf};
 pub use iban::Iban;
+pub use mod97::reste_mod97;
 pub use money::{Money, format_two_decimals, round_for_display};
 pub use qr_iban::QrIban;
