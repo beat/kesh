@@ -2332,6 +2332,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'code-unusable-expense',
 		'code-unusable-account',
 		'untaxed-part',
+		'untaxed-part-undecided',
 	],
 	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
 	'invoices-uncounted-': ['acquisition', 'vat-only'],

@@ -221,6 +221,7 @@ describe('texteDAvertissement (AC-8)', () => {
 			'sale_method_differs/separate_vat',
 			'sale_method_differs/tdfn',
 			'untaxed_part',
+			'untaxed_part_undecided',
 		]);
 	});
 
@@ -270,6 +271,18 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(t).toContain('Demandez à un administrateur');
 		// Le chiffre du code de la vente n'est pas écrit en dur (221, 230… selon le code).
 		expect(t).not.toMatch(/\b2[1-3]\d\b/);
+	});
+
+	it('#2186 — `untaxed_part_undecided` : les codes nommés, la correction dite', () => {
+		const exportation = par(JEU, 'EXPORT');
+		const t = texteDAvertissement(
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'untaxed_part_undecided', codeIds: [exportation.id, 99999] } },
+			CTX,
+		);
+		expect(t).toContain('#99999');
+		expect(t).not.toContain(`#${exportation.id}`);
+		expect(t).toContain('Kesh ne devine pas');
+		expect(t).toContain('écriture manuelle codée');
 	});
 
 	// Revue de code P1 (M2, charte ME6, esprit de #1924) : une phrase par famille de refus, sans

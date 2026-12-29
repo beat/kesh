@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::NaiveDate;
-use kesh_core::accounting::vat::VatRateShare;
+use kesh_core::accounting::vat::{self, VatRateShare};
 use kesh_core::accounting::vat_codes::VatCodeKind;
 use kesh_core::accounting::vat_lines::CodeRefusTva;
 use rust_decimal::Decimal;
@@ -229,6 +229,120 @@ pub fn refus_repliable(code: CodeRefusTva) -> bool {
         | CodeRefusTva::LineActivityNotAllowed
         | CodeRefusTva::ActivityNotFound => false,
     }
+}
+
+/// #2186 — ce que devient la part **à 0 %** du solde d'une vente recodée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PartSansTva {
+    /// Rien à reporter : aucune part à 0 %, ou aucune ligne à 0 % codée sur la
+    /// vente (son chiffre n'est alors déclaré nulle part).
+    Aucune,
+    /// La part, au centime, sous le seul code à 0 % de la vente.
+    Codee {
+        /// Le code des lignes à 0 % de la vente.
+        code_id: i64,
+        /// La base de la part.
+        base: Decimal,
+    },
+    /// Plusieurs codes, ou une ligne à 0 % sans code : Kesh ne devine pas. Les
+    /// codes lus, croissants.
+    Indecise(Vec<i64>),
+}
+
+/// #2186 — la part à 0 % du solde `amount` d'une facture non codée (de total
+/// `total`, dont `net_sans_tva` à 0 %), sous le code que porte son écriture de
+/// vente `lignes_vente`, recodée. Un code compte s'il est sans catégorie de taux, ou
+/// de taux nul à la date de la vente `date` ; la somme de ses bases doit égaler
+/// `net_sans_tva`. Même formule que pour une facture codée dès le départ
+/// ([`vat::parts_sans_tva`]).
+pub(crate) async fn part_sans_tva_de_la_vente(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    lignes_vente: &[super::invoice_settlements::SaleEntryLine],
+    net_sans_tva: Decimal,
+    total: Decimal,
+    amount: Decimal,
+    date: NaiveDate,
+) -> Result<PartSansTva, DbError> {
+    let mut bases: BTreeMap<i64, Decimal> = BTreeMap::new();
+    for l in lignes_vente {
+        if let Some(v) = l.vat.as_ref().filter(|v| v.role == VatLineRole::Base) {
+            *bases.entry(v.code_id).or_default() += l.credit - l.debit;
+        }
+    }
+    let mut a_zero: Vec<(i64, Decimal)> = Vec::new();
+    for (code_id, base) in bases {
+        let code = super::vat_lines::code_lu_de_la_societe(tx, company_id, code_id)
+            .await?
+            .ok_or_else(|| DbError::Invariant(format!("solde : code TVA {code_id} introuvable")))?;
+        let taux_nul = match code.rate_category.as_deref() {
+            None => true,
+            Some(categorie) => super::vat_rates::find_for_category_at_date_historique(
+                &mut **tx,
+                company_id,
+                code.jurisdiction,
+                categorie,
+                date,
+            )
+            .await?
+            .is_some_and(|r| r.rate.is_zero()),
+        };
+        if taux_nul {
+            a_zero.push((code_id, base));
+        }
+    }
+    Ok(part_sous_son_code(&a_zero, net_sans_tva, total, amount))
+}
+
+/// La décision pure de [`part_sans_tva_de_la_vente`] : `a_zero`, les codes à 0 %
+/// de la vente et leurs bases.
+fn part_sous_son_code(
+    a_zero: &[(i64, Decimal)],
+    net_sans_tva: Decimal,
+    total: Decimal,
+    amount: Decimal,
+) -> PartSansTva {
+    let part = |code_id: i64| {
+        vat::parts_sans_tva(
+            &[vat::EntreeVentilation {
+                code_id: Some(code_id),
+                taux: Decimal::ZERO,
+                net: net_sans_tva,
+                tva: Decimal::ZERO,
+            }],
+            total,
+            amount,
+        )
+    };
+    let Some((premier, base_de_la_vente)) = a_zero.first() else {
+        return PartSansTva::Aucune;
+    };
+    match part(*premier).as_slice() {
+        [(code_id, base)] if *base > Decimal::ZERO => {
+            if a_zero.len() == 1 && *base_de_la_vente == net_sans_tva {
+                PartSansTva::Codee {
+                    code_id: *code_id,
+                    base: *base,
+                }
+            } else {
+                PartSansTva::Indecise(a_zero.iter().map(|(c, _)| *c).collect())
+            }
+        }
+        _ => PartSansTva::Aucune,
+    }
+}
+
+/// #2186 — la version `lignes`, base à 0 % comprise, passe-t-elle les contrôles de
+/// fond à `date` ? Un refus repliable (code désactivé depuis la vente) rend `false`.
+pub(crate) async fn version_admise(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    date: NaiveDate,
+    lignes: &[NewJournalEntryLine],
+) -> Result<bool, DbError> {
+    Ok(controler_sans_ecrire(tx, company_id, date, lignes)
+        .await?
+        .is_none())
 }
 
 /// Les lignes de TVA (`tax`, `tax_deferred`) de l'écriture de vente
@@ -647,6 +761,41 @@ mod tests {
         let posees = parts_avec_attributs(&de_solde(&[None, None]), &attrs).unwrap();
         assert_eq!(posees[0].share.vat_code_id, Some(7));
         assert_eq!(posees[1].share.vat_code_id, Some(5));
+    }
+
+    /// #2186 — la part à 0 % sous son code, cas par cas (à la main : 200 à 0 % sur
+    /// 1794, solde de 179.40 → 20.00).
+    #[test]
+    fn la_part_a_zero_n_est_pas_devinee() {
+        let decider = |a_zero: &[(i64, Decimal)], net: Decimal, amount: Decimal| {
+            part_sous_son_code(a_zero, net, dec!(1794), amount)
+        };
+        assert_eq!(
+            decider(&[(7, dec!(200))], dec!(200), dec!(179.40)),
+            PartSansTva::Codee {
+                code_id: 7,
+                base: dec!(20.00)
+            }
+        );
+        // Deux codes ; une ligne à 0 % sans code.
+        assert_eq!(
+            decider(&[(7, dec!(120)), (9, dec!(80))], dec!(200), dec!(179.40)),
+            PartSansTva::Indecise(vec![7, 9])
+        );
+        assert_eq!(
+            decider(&[(7, dec!(120))], dec!(200), dec!(179.40)),
+            PartSansTva::Indecise(vec![7])
+        );
+        // Aucun code à 0 %, aucune part à 0 %, part qui s'arrondit à zéro.
+        assert_eq!(decider(&[], dec!(200), dec!(179.40)), PartSansTva::Aucune);
+        assert_eq!(
+            decider(&[(7, dec!(0))], dec!(0), dec!(179.40)),
+            PartSansTva::Aucune
+        );
+        assert_eq!(
+            decider(&[(7, dec!(200))], dec!(200), dec!(0.04)),
+            PartSansTva::Aucune
+        );
     }
 
     /// U3 — le juge des refus : une assertion par variante de `CodeRefusTva`.

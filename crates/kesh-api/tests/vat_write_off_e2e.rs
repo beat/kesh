@@ -820,7 +820,12 @@ async fn t7_quater_annee_en_contre_prestations_recues_servie(pool: MySqlPool) {
     regler(&m, id, "1614.60", "2025-03-01").await;
     let (s, b) = solder(&m, id, "discount", "2025-05-12").await;
     assert_eq!(s, 200, "solde : {b}");
-    assert_eq!(b["warnings"], json!([]), "{b}");
+    // #2186 : la part à 0 % est signalée, le compte de la nature étant une charge.
+    assert_eq!(
+        b["warnings"],
+        part_non_reportee("untaxed_part", &[m.exonere]),
+        "{b}"
+    );
     let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
     assert_eq!(
         lignes_de(&e),
@@ -1523,4 +1528,270 @@ async fn u6_contre_passation_d_une_diminution_seule_au_formulaire_et_au_xml(pool
     let r = requete(&m.c, &chemin_xml(2025, 2, "")).await;
     assert_eq!(r.status, 200, "{}", r.corps);
     assert_eq!(valeur(&r.corps, "reductionOfConsideration"), None);
+}
+
+// ---------------------------------------------------------------------------
+// #2186 — la part sans TVA du solde d'une vente recodée
+// ---------------------------------------------------------------------------
+
+/// Désigne un compte de diminution de produit pour l'escompte et la perte (le
+/// montage désigne la charge `4000`) ; rend son identifiant.
+async fn designer_diminution(m: &M) -> i64 {
+    let compte = nouveau_compte(&m.c.pool, m.c.seeded.company_id, "3800").await;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_discount_account_id = ?, \
+         default_bad_debt_account_id = ? WHERE company_id = ?",
+    )
+    .bind(compte)
+    .bind(compte)
+    .bind(m.c.seeded.company_id)
+    .execute(&m.c.pool)
+    .await
+    .unwrap();
+    compte
+}
+
+/// Une ligne de base attendue au débit, codée.
+fn base_codee(compte: i64, debit: Decimal, code: i64, groupe: i64) -> LigneLue {
+    (
+        compte,
+        debit.normalize(),
+        Decimal::ZERO,
+        Some((code, "base".to_string(), groupe, None)),
+    )
+}
+
+/// L'avertissement `VAT_DOCUMENT_NOT_CODED` d'une raison qui nomme des codes.
+fn part_non_reportee(raison: &str, codes: &[i64]) -> Value {
+    json!([{ "code": "VAT_DOCUMENT_NOT_CODED",
+        "details": { "reason": raison, "codeIds": codes } }])
+}
+
+/// Solde le reste ; rend les avertissements et l'écriture.
+async fn solder_lu(m: &M, id: i64, nature: &str, date: &str) -> (Value, Value) {
+    let (s, b) = solder(m, id, nature, date).await;
+    assert_eq!(s, 200, "solde : {b}");
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    (b["warnings"].clone(), e)
+}
+
+/// Le code et le débit des lignes de TVA d'un solde de T1 : la TVA corrigée, que
+/// #2186 ne change dans aucun cas.
+fn tva_de_t1(m: &M) -> Vec<LigneLue> {
+    vec![
+        tva_codee(&m.c, dec!(8.10), m.normal, 1, dec!(100.00)),
+        tva_codee(&m.c, dec!(1.30), m.reduit, 2, dec!(50.00)),
+    ]
+}
+
+/// #2186 — la part à 0 % de l'escompte s'écrit en ligne de base codée : le
+/// décompte est celui d'une facture codée dès le départ, la TVA due ne change
+/// pas, et l'annulation ramène le décompte d'avant. À la main (T1) : 200 sur 1794
+/// à 0 %, escompte 179.40 → base 20.00 ; reste de la nature 150.00.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_la_part_a_zero_d_une_vente_recodee_comme_codee_des_le_depart(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let diminution = designer_diminution(&m).await;
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    let avant = chiffres_comparables(&formulaire(&m.c, 2).await);
+    let (w, e) = solder_lu(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(w, json!([]));
+    let mut attendu = vec![
+        base_codee(diminution, dec!(20.00), m.exonere, 3),
+        sans_code(diminution, dec!(150.00), dec!(0)),
+    ];
+    attendu.extend(tva_de_t1(&m));
+    attendu.push(sans_code(m.compte("1100"), dec!(0), dec!(179.40)));
+    assert_eq!(lignes_de(&e), attendu);
+
+    // La même facture, codée dès le départ, soldée au T3 : le même décompte.
+    let codee = facture_codee(
+        &m,
+        &[
+            ("1000.00", "8.10", m.normal),
+            ("500.00", "2.60", m.reduit),
+            ("200.00", "0.00", m.exonere),
+        ],
+    )
+    .await;
+    regler(&m, codee, "1614.60", "2025-03-01").await;
+    let (w, _) = solder_lu(&m, codee, "discount", "2025-08-12").await;
+    assert_eq!(w, json!([]));
+    let (t2, t3) = (formulaire(&m.c, 2).await, formulaire(&m.c, 3).await);
+    assert_eq!(chiffres_comparables(&t2), chiffres_comparables(&t3));
+    assert_eq!(dec_de(&t2["totals"]["taxDue"]), dec!(-9.4), "TVA inchangée");
+
+    let (s, b) = annuler(&m.c, id, dernier_reglement(&m.c, id).await).await;
+    assert_eq!(s, 200, "annulation : {b}");
+    assert_eq!(chiffres_comparables(&formulaire(&m.c, 2).await), avant);
+}
+
+/// #2186 — même exception que pour une facture codée dès le départ : sur un
+/// compte de charge, un code de vente n'est pas admis ; l'écriture ne change pas,
+/// `untaxed_part` le dit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_sur_un_compte_de_charge_la_part_a_zero_est_signalee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    let (w, e) = solder_lu(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(w, part_non_reportee("untaxed_part", &[m.exonere]));
+    let mut attendu = vec![sans_code(m.compte("4000"), dec!(170.00), dec!(0))];
+    attendu.extend(tva_de_t1(&m));
+    attendu.push(sans_code(m.compte("1100"), dec!(0), dec!(179.40)));
+    assert_eq!(lignes_de(&e), attendu);
+}
+
+/// #2186 — la part à 0 % que Kesh ne devine pas : deux codes à 0 % sur la vente ;
+/// une ligne à 0 % sans code ; un code désactivé depuis. Dans les trois cas la TVA
+/// corrigée reste codée, la nature reste sans code et l'avis nomme les codes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_une_part_a_zero_indecise_n_est_pas_devinee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let diminution = designer_diminution(&m).await;
+    let autre = nouveau_compte(&pool, cid, "3401").await;
+    let etranger = code(&pool, cid, ("ET", "CH"), "sale", Some(221), None).await;
+    for (cas, second) in [
+        ("deux codes", Some(etranger)),
+        ("une ligne sans code", None),
+        ("code désactivé", Some(m.exonere)),
+    ] {
+        let (id, vente) = facture(
+            &m,
+            "2025-02-10",
+            &[
+                ("1000.00", "8.10", m.compte("3000")),
+                ("500.00", "2.60", m.produit_reduit),
+                ("120.00", "0.00", m.produit_exonere),
+                ("80.00", "0.00", autre),
+            ],
+        )
+        .await;
+        let mut lignes = vec![
+            (m.compte("3000"), "1000.00", vat(m.normal, "base", 1)),
+            (m.c.tva_due, "81.00", vat(m.normal, "tax", 1)),
+            (m.produit_reduit, "500.00", vat(m.reduit, "base", 2)),
+            (m.c.tva_due, "13.00", vat(m.reduit, "tax", 2)),
+            (m.produit_exonere, "120.00", vat(m.exonere, "base", 3)),
+        ];
+        if let Some(c) = second {
+            lignes.push((autre, "80.00", vat(c, "base", 4)));
+        }
+        recoder(&m.c, vente, &lignes).await;
+        let mut codes = vec![m.exonere];
+        if second == Some(etranger) {
+            codes.push(etranger);
+        }
+        if second == Some(m.exonere) {
+            sqlx::query("UPDATE vat_codes SET active = FALSE WHERE id = ?")
+                .bind(m.exonere)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        regler(&m, id, "1614.60", "2025-03-01").await;
+        let (w, e) = solder_lu(&m, id, "discount", "2025-05-12").await;
+        assert_eq!(
+            w,
+            part_non_reportee("untaxed_part_undecided", &codes),
+            "{cas}"
+        );
+        let mut attendu = vec![sans_code(diminution, dec!(170.00), dec!(0))];
+        attendu.extend(tva_de_t1(&m));
+        attendu.push(sans_code(m.compte("1100"), dec!(0), dec!(179.40)));
+        assert_eq!(lignes_de(&e), attendu, "{cas}");
+    }
+}
+
+/// #2186 — vente recodée **entièrement à 0 %**, réglée en partie, puis perte du
+/// reste : la perte réduit le 220 comme pour une facture codée dès le départ, au
+/// lieu d'un solde sans code et de `origin_not_coded`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_une_vente_recodee_toute_a_zero(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let diminution = designer_diminution(&m).await;
+    let (id, vente) = facture(&m, "2025-02-10", &[("200.00", "0.00", m.produit_exonere)]).await;
+    recoder(
+        &m.c,
+        vente,
+        &[(m.produit_exonere, "200.00", vat(m.exonere, "base", 1))],
+    )
+    .await;
+    regler(&m, id, "150.00", "2025-03-01").await;
+    let (w, e) = solder_lu(&m, id, "bad_debt", "2025-05-12").await;
+    assert_eq!(w, json!([]));
+    assert_eq!(
+        lignes_de(&e),
+        vec![
+            base_codee(diminution, dec!(50.00), m.exonere, 1),
+            sans_code(m.compte("1100"), dec!(0), dec!(50.00)),
+        ]
+    );
+    let codee = facture_codee(&m, &[("200.00", "0.00", m.exonere)]).await;
+    regler(&m, codee, "150.00", "2025-03-01").await;
+    solder_lu(&m, codee, "bad_debt", "2025-08-12").await;
+    assert_eq!(
+        chiffres_comparables(&formulaire(&m.c, 2).await),
+        chiffres_comparables(&formulaire(&m.c, 3).await)
+    );
+}
+
+/// #2186 — la part **taxée** dont la TVA s'arrondit à zéro reste telle quelle,
+/// sans avis (T10, sur un compte de diminution de produit) ; et un avoir de la
+/// vente recodée reprend sa ligne à 0 %, comme avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_part_taxee_arrondie_a_zero_et_avoir_inchanges(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let diminution = designer_diminution(&m).await;
+    let (id, vente) = facture(
+        &m,
+        "2025-02-10",
+        &[
+            ("1000.00", "8.10", m.compte("3000")),
+            ("10.00", "2.60", m.produit_reduit),
+        ],
+    )
+    .await;
+    recoder(
+        &m.c,
+        vente,
+        &[
+            (m.compte("3000"), "1000.00", vat(m.normal, "base", 1)),
+            (m.c.tva_due, "81.00", vat(m.normal, "tax", 1)),
+            (m.produit_reduit, "10.00", vat(m.reduit, "base", 2)),
+            (m.c.tva_due, "0.26", vat(m.reduit, "tax", 2)),
+        ],
+    )
+    .await;
+    regler(&m, id, "1090.26", "2025-03-01").await;
+    let (w, e) = solder_lu(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(w, json!([]));
+    assert_eq!(
+        lignes_de(&e),
+        vec![
+            sans_code(diminution, dec!(0.93), dec!(0)),
+            tva_codee(&m.c, dec!(0.07), m.normal, 1, dec!(0.92)),
+            sans_code(m.compte("1100"), dec!(0), dec!(1.00)),
+        ]
+    );
+
+    let (id, _) = facture_recodee(&m).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::POST,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": "2025-08-12" }),
+    )
+    .await;
+    assert_eq!(s, 201, "avoir : {b}");
+    assert_eq!(b["warnings"], json!([]));
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    assert!(
+        lignes_de(&e).contains(&base_codee(m.produit_exonere, dec!(200), m.exonere, 3)),
+        "{e}"
+    );
+    let f = formulaire(&m.c, 3).await;
+    assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(-94));
 }

@@ -154,6 +154,8 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	'sale_method_differs/separate_vat': ['sale-method-differs-separate-vat', 'La vente d’origine, à TVA séparée, n’a pas la forme de l’année de ce document : l’écriture la contre-passe sans code, et cette diminution n’est pas comptée au décompte de sa date.'],
 	expense_nature_account: ['expense-nature-account', 'Le compte de nature est un compte de charge : la ligne de nature s’écrit sans code et la diminution n’est pas comptée au décompte.'],
 	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Demandez à un administrateur de désigner un compte de diminution de produit pour cette nature (Administration → Facturation, Solde du reste), puis annulez et refaites le solde ; ou corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de charge.'],
+	// #2186 — la part à 0 % du solde d'une vente recodée, que Kesh ne devine pas.
+	untaxed_part_undecided: ['untaxed-part-undecided', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte : les lignes sans TVA de la vente portent plusieurs codes, ne sont pas toutes codées, ou leur code n’est plus utilisable à la date du solde. Kesh ne devine pas : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de ce solde.'],
 };
 
 /**
