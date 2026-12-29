@@ -74,12 +74,6 @@ Joués sur ces fichiers, avant le commit ; seuls la fiche et le suivi ont été 
 
 `epic-solde/4i/captures/125-13-*`, hors du dépôt : écriture, conversion, factures client et fournisseur, deux dialogues de sortie, assistant TVA (deux), verrou de période, groupe Wise. Les états d'avant sont dans `epic-solde/captures/`.
 
-## Notes de version
-
-- *Paramètres*, verrou de période : le bloc *Déverrouiller* dit que sa date recule le verrou, et qu'une date vide le retire.
-- Wise : dans un paiement par carte pris sur plusieurs soldes, chaque ligne dit de quel solde elle vient.
-- Écritures, conversions et factures : l'espace entre les champs et les boutons est rétabli, et le bouton *Ajouter une ligne* n'a plus deux signes « + ».
-
 ### Suite des captures des Epics 123 à 125 (2026-12-29)
 
 - Réconciliation : espace après le tiret entre le fournisseur et sa facture ; les actions passées à la ligne ne sont plus en retrait ; une facture déjà payée le dit (« Cette facture est déjà payée. », quatre langues) au lieu de « n'est pas éligible ».
@@ -88,3 +82,11 @@ Joués sur ces fichiers, avant le commit ; seuls la fiche et le suivi ont été 
 - Rappels : l'échéancier prévisionnel n'a plus de puce devant « 1. rappel ».
 - Laissés : décalage de 4 px des filtres du journal d'audit, place du champ *Frais* d'un niveau de rappel, forme de l'avis « sans réponse » des clés d'API et des personnes de contact.
 - Essais : `npm run check` sans erreur ; Vitest ciblé (`lib/shared`, réconciliation) 2228 réussis, 0 échec ; au passage précédent, rapports, plan comptable, facturation et rappels verts. Aucun essai de navigateur relancé pour ces points.
+
+## Notes de version
+
+- *Paramètres*, verrou de période : le bloc *Déverrouiller* dit que sa date recule le verrou, et qu'une date vide le retire.
+- Wise : dans un paiement par carte pris sur plusieurs soldes, chaque ligne dit de quel solde elle vient.
+- Écritures, conversions et factures : l'espace entre les champs et les boutons est rétabli, et le bouton *Ajouter une ligne* n'a plus deux signes « + ».
+- Réconciliation : une facture déjà payée est refusée avec ce motif.
+- Bilan : un compte archivé porte le mot « archivé ».
