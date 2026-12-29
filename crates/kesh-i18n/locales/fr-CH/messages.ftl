@@ -4732,7 +4732,7 @@ open-items-origin-document-unknown = lettrage d'une pièce
 open-items-origin-document = lettrage de la pièce { $number }
 
 # --- Story 32-7 (refs #723) : l'écran « Serveur MCP » (Administration) ---
-# Les noms propres (Traefik, Docker, 100.64.0.0/10, X-Forwarded-For, .mcp.json) et les codes de portée ne se traduisent pas.
+# Les noms propres (Docker, 100.64.0.0/10, X-Forwarded-For) et les codes de portée ne se traduisent pas.
 nav-admin-mcp = Serveur MCP
 mcp-server-address-label = Adresse du serveur :
 mcp-server-address-note = exactement /mcp, sans barre finale. C’est l’adresse que voit ce navigateur : derrière un mandataire, un agent du réseau local peut devoir en employer une autre.
@@ -4751,11 +4751,11 @@ mcp-server-form-scopes = Portées
 mcp-server-form-scopes-intro = Aucune portée n’écrit dans les livres ni n’administre Kesh.
 mcp-server-form-title = Nouvelle clé MCP
 mcp-server-guarantee-firewall = Il ne remplace ni le pare-feu ni le VPN : n’activez pas le serveur MCP sur une installation exposée à Internet, /mcp est servi par le même port que l’application.
-mcp-server-guarantee-proxy = Le filtre juge l’adresse que voit Kesh. Derrière un mandataire non déclaré parmi les mandataires de confiance — Traefik, Nginx, le proxy inversé du NAS —, tous les clients paraissent venir de lui ; derrière une publication de port Docker par le mandataire en espace utilisateur, tous peuvent paraître venir de la passerelle Docker. Ce sont des adresses privées, admises par défaut : le filtre n’arrête alors personne.
+mcp-server-guarantee-proxy = Le filtre juge l’adresse que voit Kesh. Derrière un mandataire non déclaré parmi les mandataires de confiance — le proxy inversé du NAS, par exemple —, tous les clients paraissent venir de lui ; derrière une publication de port Docker par le mandataire en espace utilisateur, tous peuvent paraître venir de la passerelle Docker. Ce sont des adresses privées, admises par défaut : le filtre n’arrête alors personne.
 mcp-server-guarantee-rate = Aucune limite de débit n’est posée sur /mcp.
-mcp-server-guarantee-tailscale = La plage 100.64.0.0/10 (VPN de type Tailscale) n’est pas admise par défaut : ajoutez-la vous-même aux plages admises.
+mcp-server-guarantee-tailscale = La plage 100.64.0.0/10 (celle de certains VPN) n’est pas admise par défaut : ajoutez-la vous-même aux plages admises.
 mcp-server-guarantee-title = Ce que le filtre ne garantit pas
-mcp-server-intro = Le serveur MCP permet à un agent — un client MCP comme Claude Code — de lire les livres de cette société avec une clé MCP. Il est désactivé par défaut ; aucune portée n’écrit dans les livres.
+mcp-server-intro = Le serveur MCP permet à un agent — un client MCP — de lire les livres de cette société avec une clé MCP. Il est désactivé par défaut ; aucune portée n’écrit dans les livres.
 mcp-server-key-revoked = Clé révoquée.
 mcp-server-key-stale = La clé a changé ou n’existe plus ; liste rechargée.
 mcp-server-keys-col-actions = Actions
@@ -4796,7 +4796,7 @@ mcp-server-scope-contacts = Le carnet d’adresses — des données personnelles
 mcp-server-scope-documents = Le nom du fichier, le type, la taille, l’état, la date de l’import, la présence d’un QR-code lu et la facture fournisseur liée de chaque pièce importée, sans son contenu.
 mcp-server-scope-invoices = Les factures clientes et fournisseur, l’échéancier et la balance âgée ; les noms des tiers sont lisibles, mais l’IBAN et le QR-IBAN du créancier et l’adresse courriel d’envoi d’une facture sont masqués sans contacts:read.
 mcp-server-scope-prompts = Proposer une version d’un prompt, qui attend l’approbation d’un administrateur ; elle ne permet ni d’approuver ni de relire une proposition ; une clé à validation requise peut proposer.
-mcp-server-secret-client = Donnez-la au client MCP en portée locale ou utilisateur — jamais dans un .mcp.json versionné (manuel d’administration, § Configurer un client).
+mcp-server-secret-client = Donnez-la au client MCP, jamais dans un fichier versionné ou partagé (manuel d’administration, § Configurer un client).
 mcp-server-secret-close = Fermer
 mcp-server-secret-copied = Clé copiée dans le presse-papiers.
 mcp-server-secret-copy = Copier

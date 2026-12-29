@@ -16,7 +16,7 @@
 	<p class="text-sm text-text-muted">
 		{i18nMsg(
 			'mcp-server-intro',
-			'Le serveur MCP permet à un agent — un client MCP comme Claude Code — de lire les livres de cette société avec une clé MCP. Il est désactivé par défaut ; aucune portée n’écrit dans les livres.',
+			'Le serveur MCP permet à un agent — un client MCP — de lire les livres de cette société avec une clé MCP. Il est désactivé par défaut ; aucune portée n’écrit dans les livres.',
 		)}
 	</p>
 	<nav class="flex flex-wrap gap-4 text-sm" data-testid="mcp-server-nav">

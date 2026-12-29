@@ -40,7 +40,7 @@
 	<p>
 		{i18nMsg(
 			'mcp-server-secret-client',
-			'Donnez-la au client MCP en portée locale ou utilisateur — jamais dans un .mcp.json versionné (manuel d’administration, § Configurer un client).',
+			'Donnez-la au client MCP, jamais dans un fichier versionné ou partagé (manuel d’administration, § Configurer un client).',
 		)}
 	</p>
 	<code translate="no" class="block break-all rounded bg-surface px-2 py-1 font-mono" data-testid="mcp-server-secret-value">{valeur}</code>

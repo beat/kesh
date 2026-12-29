@@ -4652,7 +4652,7 @@ open-items-origin-document-unknown = matching of a document
 open-items-origin-document = matching of document { $number }
 
 # --- Story 32-7 (refs #723) : "MCP server" screen (Administration) ---
-# Proper names (Traefik, Docker, 100.64.0.0/10, X-Forwarded-For, .mcp.json) and scope codes are not translated.
+# Proper names (Docker, 100.64.0.0/10, X-Forwarded-For) and scope codes are not translated.
 nav-admin-mcp = MCP server
 mcp-server-address-label = Server address:
 mcp-server-address-note = exactly /mcp, without a trailing slash. This is the address this browser sees: behind a proxy, an agent on the local network may need to use another one.
@@ -4671,11 +4671,11 @@ mcp-server-form-scopes = Scopes
 mcp-server-form-scopes-intro = No scope writes to the books or administers Kesh.
 mcp-server-form-title = New MCP key
 mcp-server-guarantee-firewall = It replaces neither the firewall nor the VPN: do not enable the MCP server on an installation exposed to the Internet; /mcp is served on the same port as the application.
-mcp-server-guarantee-proxy = The filter judges the address Kesh sees. Behind a proxy not declared among the trusted proxies — Traefik, Nginx, the NAS reverse proxy —, all clients appear to come from it; behind a Docker port publication by the user-space proxy, all may appear to come from the Docker gateway. These are private addresses, allowed by default: the filter then stops nobody.
+mcp-server-guarantee-proxy = The filter judges the address Kesh sees. Behind a proxy not declared among the trusted proxies — the NAS reverse proxy, for example —, all clients appear to come from it; behind a Docker port publication by the user-space proxy, all may appear to come from the Docker gateway. These are private addresses, allowed by default: the filter then stops nobody.
 mcp-server-guarantee-rate = No rate limit is set on /mcp.
-mcp-server-guarantee-tailscale = The range 100.64.0.0/10 (Tailscale-type VPN) is not allowed by default: add it yourself to the allowed ranges.
+mcp-server-guarantee-tailscale = The range 100.64.0.0/10 (used by some VPNs) is not allowed by default: add it yourself to the allowed ranges.
 mcp-server-guarantee-title = What the filter does not guarantee
-mcp-server-intro = The MCP server lets an agent — an MCP client such as Claude Code — read this company's books with an MCP key. It is disabled by default; no scope writes to the books.
+mcp-server-intro = The MCP server lets an agent — an MCP client — read this company's books with an MCP key. It is disabled by default; no scope writes to the books.
 mcp-server-key-revoked = Key revoked.
 mcp-server-key-stale = The key has changed or no longer exists; list reloaded.
 mcp-server-keys-col-actions = Actions
@@ -4716,7 +4716,7 @@ mcp-server-scope-contacts = The address book — personal data. It also unmasks,
 mcp-server-scope-documents = The file name, type, size, status, import date, whether a QR code was read, and linked supplier invoice of each imported document, without its content.
 mcp-server-scope-invoices = Customer and supplier invoices, the due-date list and the aged balance; third-party names are readable, but the creditor's IBAN and QR-IBAN and an invoice's sending e-mail address are masked without contacts:read.
 mcp-server-scope-prompts = Propose a version of a prompt, which waits for an administrator's approval; it allows neither approving nor rereading a proposal; a key with required validation can propose.
-mcp-server-secret-client = Give it to the MCP client in local or user scope — never in a versioned .mcp.json (administration manual, § Configuring a client).
+mcp-server-secret-client = Give it to the MCP client, never in a versioned or shared file (administration manual, § Configuring a client).
 mcp-server-secret-close = Close
 mcp-server-secret-copied = Key copied to the clipboard.
 mcp-server-secret-copy = Copy

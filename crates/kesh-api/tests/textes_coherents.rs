@@ -25,7 +25,7 @@
 //! | G20 | #616, #617, #619 | ni case « Compte de banque » au plan comptable, ni CAMT.053 présenté comme universel ; l'écran d'import dit « CAMT.053 ou CSV » dans les quatre langues |
 //! | G21 | #697 | le `FROM rust:` du `Dockerfile` et le `channel` de `rust-toolchain.toml` désignent la même chaîne (même mineure, même patch si les deux en portent un) ; le `ARG REGISTRY` du `Dockerfile` vaut `docker.io/library` par défaut, avant le premier `FROM`, et `release.yml` ne le remplace pas |
 //! | G22 | #503 | la sauvegarde automatique : le manuel dit la reprise au bout d'une heure et le bandeau à partir d'au moins deux intervalles ; le rappel de l'écran dit le volume (nombre conservé plus une, une par import jamais purgée) dans les quatre langues |
-//! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Traefik et Docker, dans les quatre langues |
+//! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Docker, dans les quatre langues, et aucun de ses textes ne nomme un client, un mandataire ou un VPN du commerce (#2323) |
 //! | G24 | #816 | la table des libellés de `reason` de l'écran de saisie d'un relevé (`manual-statement-reason-label.ts`) a exactement les clés de `ManualStatementReason::ALL`, dans les deux sens |
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) ; ni « projet analytique », commentaires compris, dans les sources Rust et du frontend (#1868) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
@@ -3469,6 +3469,10 @@ fn g23_les_fonctions_pures() {
     );
 }
 
+/// Les programmes que l'écran du serveur MCP a nommés (#2323), en minuscules, et le
+/// fichier propre à l'un d'eux. Liste fermée : elle n'attrape que ces noms-là.
+const PROGRAMMES_MCP: [&str; 5] = ["claude", "traefik", "nginx", "tailscale", ".mcp.json"];
+
 /// **G23** (#723, Story 32-7) — le serveur MCP dit vrai :
 ///
 /// - (a) le bloc `% mcp-reseaux-defaut` du manuel d'administration liste **exactement**
@@ -3477,7 +3481,8 @@ fn g23_les_fonctions_pures() {
 /// - (b) le bloc `% mcp-portees` nomme exactement les cinq `McpScope::ALL`, dans cet
 ///   ordre — le premier `\texttt` de chaque rangée ;
 /// - (c) dans les quatre catalogues, `mcp-server-guarantee-tailscale` contient
-///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Traefik` et `Docker`.
+///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Docker` ;
+/// - (d) aucune clé `mcp-server-*` ne nomme un programme de [`PROGRAMMES_MCP`] (#2323).
 ///
 /// Les blocs s'extraient du source **brut** (`lire`), jamais après `normaliser`.
 /// **Angle mort écrit** : les phrases de portée du manuel et de l'écran sont tenues vraies
@@ -3547,10 +3552,23 @@ fn le_serveur_mcp_dit_vrai() {
             )),
         }
         match cat.get("mcp-server-guarantee-proxy") {
-            Some(v) if v.contains("Traefik") && v.contains("Docker") => {}
+            Some(v) if v.contains("Docker") => {}
             autre => erreurs.push(format!(
-                "(c) {locale} : mcp-server-guarantee-proxy sans Traefik et Docker ({autre:?})"
+                "(c) {locale} : mcp-server-guarantee-proxy sans Docker ({autre:?})"
             )),
+        }
+        let ecran: Vec<_> = cat
+            .iter()
+            .filter(|(cle, _)| cle.starts_with("mcp-server-"))
+            .collect();
+        assert!(ecran.len() > 40, "{locale} : écran MCP presque vide ?");
+        for (cle, v) in ecran {
+            let v = v.to_lowercase();
+            for nom in PROGRAMMES_MCP {
+                if v.contains(nom) {
+                    erreurs.push(format!("(d) {locale} : {cle} nomme « {nom} »"));
+                }
+            }
         }
     }
 
