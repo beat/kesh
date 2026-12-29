@@ -63,6 +63,10 @@
 	let downloadFailed = $state(false);
 
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// #2343 — la Consultation lit les lots ; elle n'en crée, n'en confirme ni n'en annule aucun.
+	let canManage = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
+	);
 
 	// Story 89-1 — les trois dialogues.
 	let downloadWarningOpen = $state(false);
@@ -417,7 +421,7 @@
 		</tbody>
 	</table>
 
-	{#if batch.status === 'generated'}
+	{#if canManage && batch.status === 'generated'}
 		<div class="rounded border border-border p-4" data-testid="payment-batch-actions">
 			<h2 class="mb-3 font-medium">{i18nMsg('payment-batches-confirm-title', 'Confirmer le règlement')}</h2>
 			<p class="mb-3 text-sm text-text-muted">

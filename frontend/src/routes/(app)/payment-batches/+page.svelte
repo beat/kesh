@@ -2,6 +2,7 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import Pagination from '$lib/components/ui/pagination/pagination.svelte';
 	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { Eye } from '@lucide/svelte';
@@ -76,6 +77,11 @@
 	onDestroy(() => {
 		detruit = true;
 	});
+
+	// #2343 — la Consultation lit les lots ; elle n'en crée, n'en confirme ni n'en annule aucun.
+	let canManage = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
+	);
 
 	let showForm = $state(false);
 	/**
@@ -368,7 +374,7 @@
 	</h1>
 	<!-- 105-4 : ni bouton ni formulaire pendant le chargement ni sous l'avis (ils s'appuient sur les lectures
 	     qui viennent d'échouer) ; la saisie reste en `$state`. -->
-	{#if !loading && !loadError}
+	{#if canManage && !loading && !loadError}
 		<button
 			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
 			data-testid="payment-batch-new"
@@ -381,7 +387,7 @@
 	{/if}
 </div>
 
-{#if showForm && !loading && !loadError}
+{#if canManage && showForm && !loading && !loadError}
 	<form
 		class="mb-8 space-y-4 rounded border border-border p-4"
 		data-testid="payment-batch-form"

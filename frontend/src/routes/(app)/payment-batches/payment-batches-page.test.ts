@@ -33,7 +33,13 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// #2343 — les gestes des lots ne s'offrent qu'à qui peut les faire.
+beforeEach(() => {
+	authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 }, { broadcast: false });
+});
 
 // Story v0174-correctifs-3 (#889, AC-3.6, site 11) — à 00 h 30 le 5 novembre à Zurich, la
 // date d'exécution proposée est le 5, non la veille (UTC).
@@ -815,5 +821,25 @@ describe('page des lots de virements — date d’exécution bornée (Story 106-
 		await fireEvent.input(date, { target: { value: '2026-06-30' } });
 		envoyer();
 		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
+	});
+});
+
+describe('page des lots de virements — selon le rôle (#2343)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+	});
+
+	it.each([
+		['Consultation', false],
+		['Comptable', true],
+		['Admin', true],
+	])('%s : « Créer un lot » offert = %s', async (role, offert) => {
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 }, { broadcast: false });
+		const { findByText, queryByTestId } = render(Page);
+		await findByText('Aucun lot de paiement.');
+		expect(queryByTestId('payment-batch-new') !== null).toBe(offert);
 	});
 });
