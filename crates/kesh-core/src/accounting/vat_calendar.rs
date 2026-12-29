@@ -750,7 +750,10 @@ pub fn notices(f: &FaitsDeLEcheancier<'_>) -> Vec<NoticeEcheancier> {
             });
         }
     }
-    if let Some(jour) = f.produits_soldes_le {
+    let seuil_atteint = out.iter().any(|n| n.code == NOTICE_THRESHOLD_REACHED);
+    // Jamais les deux avis : un chiffre qui atteint le seuil l'atteint quoi qu'ait
+    // retiré l'écriture, et celui-ci dirait que l'on ne sait pas.
+    if let Some(jour) = f.produits_soldes_le.filter(|_| !seuil_atteint) {
         out.push(NoticeEcheancier {
             code: NOTICE_TURNOVER_UNRELIABLE,
             params: serde_json::json!({

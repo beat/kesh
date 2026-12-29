@@ -470,6 +470,15 @@ fn t5b_notice_du_chiffre_non_fiable() {
     });
     f.mouvement_des_produits = dec!(20000);
     assert_eq!(codes_de(&notices(&f)), vec![NOTICE_TURNOVER_UNRELIABLE]);
+    // Non inscrit, un seul des deux comptes soldé, 120 000 restent : le seuil est
+    // atteint, quoi qu'ait retiré l'écriture ; jamais les deux avis (revue P1, L-3).
+    f.inscrit = false;
+    f.chiffre = Some(Chiffre {
+        amount: dec!(120000),
+        basis: BaseDuChiffre::RevenueAccounts,
+    });
+    f.mouvement_des_produits = dec!(120000);
+    assert_eq!(codes_de(&notices(&f)), vec![NOTICE_THRESHOLD_REACHED]);
 }
 
 #[test]
