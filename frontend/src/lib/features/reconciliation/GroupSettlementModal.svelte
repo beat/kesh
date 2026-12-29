@@ -39,6 +39,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -205,6 +206,8 @@
 	let notReread = $state<number[]>([]);
 	let submitting = $state(false);
 	let errorMsg = $state('');
+	/** Un envoi est resté sans réponse sûre depuis l'ouverture. */
+	let issueInconnue = false;
 
 	/** La famille, par le sens de la transaction (C-43-15) ; la réponse de la recherche prime. */
 	const family = $derived.by((): GroupFamily => {
@@ -433,6 +436,7 @@
 			refusals = [];
 			serverWantsAccount = false;
 			notReread = [];
+			issueInconnue = false;
 			errorMsg = '';
 			void loadDesignated(myOpen);
 			void loadFeeAccount(myOpen);
@@ -473,7 +477,7 @@
 		const exclude = imputed.map((c) => c.id);
 		const mySession = session.current();
 		latest.run(
-			() => getGroupCandidates(txId, { q, exclude }),
+			(signal) => getGroupCandidates(txId, { q, exclude }, signal),
 			{
 				onStart: () => {
 					if (session.isCurrent(mySession)) searching = true;
@@ -821,9 +825,19 @@
 				return;
 			}
 			lossOutcome = out;
+			// Retirer la facture efface cet avis : la fermeture relit la liste tout de même.
+			if (out.status === 'unconfirmed') issueInconnue = true;
 		} finally {
 			if (session.isCurrent(mySession)) submitting = false;
 		}
+	}
+
+	/** L'issue inconnue d'un envoi, de la perte comme du groupe. */
+	function unconfirmedText(): string {
+		return i18nMsg(
+			'reconciliation-group-unconfirmed',
+			'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.',
+		);
 	}
 
 	/** La phrase d'une issue de la perte qui ne s'est pas terminée (AC21, AC27). */
@@ -832,10 +846,7 @@
 		if (o === null) return null;
 		switch (o.status) {
 			case 'unconfirmed':
-				return i18nMsg(
-					'reconciliation-group-unconfirmed',
-					'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.',
-				);
+				return unconfirmedText();
 			case 'payment-refused':
 				return o.reason;
 			case 'link-already-reconciled':
@@ -866,6 +877,7 @@
 	 */
 	function handleOpenChange(v: boolean): void {
 		if (!v && lossOutcome !== null) onSuccess();
+		else if (!v && issueInconnue) onStale();
 		onOpenChange(v);
 	}
 
@@ -937,7 +949,9 @@
 			if (f) await handleRefusal(f, txId, sentAccountId, mySession);
 		} catch (e) {
 			if (!session.isCurrent(mySession)) return;
-			errorMsg = errorMessageOf(e);
+			// Sans réponse sûre, le règlement a pu passer : le dire, et relire la liste à la fermeture.
+			if (isSettlementOutcomeUnknown(e)) issueInconnue = true;
+			errorMsg = isSettlementOutcomeUnknown(e) ? unconfirmedText() : errorMessageOf(e);
 		} finally {
 			if (session.isCurrent(mySession)) {
 				submitting = false;
@@ -951,6 +965,9 @@
 	<Dialog.Content
 		class="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
 		data-testid="group-settlement-modal"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
 	>
 		<Dialog.Header>
 			<Dialog.Title>

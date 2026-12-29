@@ -10,7 +10,7 @@ use std::fmt;
 use crate::amount::{Amount, TaxRate};
 use crate::date::Date;
 use crate::model::{ActivityId, ReportingMethod, SimpleVariant, SubmissionType, VatReturn};
-use crate::xml::token;
+use crate::xml::{token, xml_char};
 
 /// Taux légaux publiés par l'AFC (TVA-0007 ; source : taux de TVA publiés par l'AFC, art. 25 LTVA),
 /// en centièmes de pour cent : ceux en vigueur depuis
@@ -255,12 +255,6 @@ impl fmt::Display for Finding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} : {}", self.code, self.message)
     }
-}
-
-/// Caractère admis dans un texte XML 1.0 (production `Char`), hors blancs que `xs:token` réduit.
-fn xml_char(c: char) -> bool {
-    let u = c as u32;
-    u == 0x9 || u == 0xA || u == 0xD || (u >= 0x20 && u != 0xFFFE && u != 0xFFFF)
 }
 
 fn bounded_token(errors: &mut Vec<Finding>, name: &str, value: &str, min: usize, max: usize) {

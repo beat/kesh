@@ -1043,6 +1043,31 @@ async fn retypage_refuse_par_la_route(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(t, "Liability");
+
+    // #1695 — carte archivée : même refus, sans le remède impossible.
+    sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
+        .bind(carte["id"].as_i64().unwrap())
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+    let (s, b) = ctx
+        .put(
+            &format!("/api/v1/accounts/{}", ctx.passif),
+            json!({
+                "name": "Compte 2030",
+                "accountType": "Expense",
+                "role": null,
+                "postable": true,
+                "confirmAccountRetype": true,
+                "version": 1,
+            }),
+        )
+        .await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(code(&b), "ACCOUNT_LINKED_TO_BANK_ACCOUNT");
+    let message = b["error"]["message"].as_str().unwrap();
+    assert!(message.contains("archivé"), "{message}");
+    assert!(!message.contains("Changez d'abord"), "{message}");
 }
 
 /// AC-5 (C-e341-41, M7b) — un règlement client sur une carte : `400

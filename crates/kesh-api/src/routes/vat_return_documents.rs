@@ -21,8 +21,8 @@
 //!
 //! **Type contrôlé par le contenu** (AC-3), jamais par le nom ni par le
 //! `Content-Type` du client (`document_storage::detect_content_kind`). Le
-//! fichier est écrit sous `{sha256}.{ext}` par `document_storage::store_document`
-//! (le nom d'origine ne sert qu'à l'affichage), **avant** la transaction (angle
+//! fichier est écrit sous `{sha256}.{ext}` par `ecrire_le_fichier`, hors du fil
+//! asynchrone (le nom d'origine ne sert qu'à l'affichage), **avant** la transaction (angle
 //! mort écrit, C-6a-8 : un refus tardif laisse un fichier sans ligne,
 //! inoffensif).
 //!
@@ -51,16 +51,19 @@ use serde::Serialize;
 use sqlx::{MySql, Transaction};
 
 use crate::AppState;
-use crate::document_storage::{self, ContentKind, ReadDocumentError, detect_content_kind};
+use crate::document_storage::{
+    self, ContentKind, ReadDocumentError, detect_content_kind, nom_de_la_piece,
+};
 use crate::errors::{AppError, t};
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
-use crate::routes::provider_imports::{FILENAME_MAX_BYTES, truncate_bytes};
 use crate::services::acces::ContexteAcces;
 use crate::services::depots_tva::{
     self, EXIGENCE_DEPOSER, GenreDePiece, PieceDuDepot, concordance_avec_l_instantane,
 };
 
+use super::journal_entry_documents::ecrire_le_fichier;
 use super::tx::{begin, commit};
 
 /// Taille maximale d'une pièce, en octets (AC-2, C-6a-2) : **la seule**
@@ -189,23 +192,6 @@ pub fn type_admis(kind: GenreDePiece, detecte: ContentKind) -> Result<ContentKin
             kind: kind.as_str(),
             detected: detecte.as_str(),
         })
-    }
-}
-
-/// Le nom d'origine affiché (AC-5) : caractères de contrôle retirés, rogné,
-/// borné à [`FILENAME_MAX_BYTES`] octets ; à défaut, `piece.<ext>`. Jamais un
-/// chemin : il ne sert qu'à l'affichage et au téléchargement.
-pub fn nom_d_origine(brut: Option<&str>, ext: &str) -> String {
-    let propre: String = brut
-        .unwrap_or("")
-        .chars()
-        .filter(|c| !c.is_control())
-        .collect();
-    let propre = truncate_bytes(propre.trim(), FILENAME_MAX_BYTES);
-    if propre.is_empty() {
-        format!("piece.{ext}")
-    } else {
-        propre
     }
 }
 
@@ -405,6 +391,7 @@ async fn ajouter(
 pub async fn post_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     multipart: Multipart,
 ) -> Result<Response, AppError> {
@@ -416,7 +403,8 @@ pub async fn post_document(
     let ext = contenu
         .ext()
         .ok_or_else(|| AppError::Internal("type de pièce admis sans extension".to_string()))?;
-    let nom = nom_d_origine(formulaire.nom.as_deref(), ext);
+    // AC-5, Story 120-10 (#2284, #2287) — le nom affiché et téléchargé.
+    let nom = nom_de_la_piece(formulaire.nom.as_deref(), ext);
     // (2) Lecture préalable sans verrou : un décompte inconnu, d'une autre
     // société, ou un brouillon n'écrit aucun fichier (AC-8).
     let v = vat_returns::find_by_id(&state.pool, current_user.company_id, id)
@@ -424,17 +412,9 @@ pub async fn post_document(
         .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
     exiger_un_depot(&v)?;
     // (3) Le fichier, nommé par son contenu (idempotent).
-    let documents_dir = std::path::Path::new(state.config.documents_dir.as_str());
-    let meta = document_storage::store_document(
-        documents_dir,
-        &formulaire.octets,
-        ext,
-        &nom,
-        contenu.mime(),
-    )
-    .map_err(|e| AppError::Internal(format!("écriture de la pièce : {e}")))?;
-    // (4) La transaction : verrous, statut relu, doublon, insertion, audit.
     let kind = formulaire.kind;
+    let meta = ecrire_le_fichier(&state, formulaire.octets, ext, nom).await?;
+    // (4) La transaction : verrous, statut relu, doublon, insertion, audit.
     let enregistree = retry_app_on_deadlock("vat_return_documents::add", || {
         ajouter(&state, &current_user, id, kind, &meta)
     })
@@ -446,7 +426,7 @@ pub async fn post_document(
         enregistree.xml_sha256.as_deref(),
     )
     .await?;
-    let warnings = avertissements(&document, enregistree.doublon, formulaire.kind);
+    let warnings = avertissements(&document, enregistree.doublon, kind);
     let statut = if enregistree.doublon {
         StatusCode::OK
     } else {
@@ -469,6 +449,7 @@ pub async fn post_document(
 pub async fn list_documents(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<PieceDuDepot>>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -483,6 +464,7 @@ pub async fn list_documents(
 pub async fn get_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, document_id)): Path<(i64, i64)>,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -519,6 +501,7 @@ pub async fn get_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::routes::provider_imports::FILENAME_MAX_BYTES;
 
     /// AC-3 — la table des types admis par genre.
     #[test]
@@ -554,17 +537,28 @@ mod tests {
 
     /// AC-5 — le nom d'origine : contrôles retirés, borné à 255 octets, repli.
     #[test]
-    fn nom_d_origine_borne_et_propre() {
+    fn le_nom_d_une_piece_est_borne_et_propre() {
         assert_eq!(
-            nom_d_origine(Some("déc\u{7}ompte.pdf"), "pdf"),
+            nom_de_la_piece(Some("déc\u{7}ompte.pdf"), "pdf"),
             "décompte.pdf"
         );
-        assert_eq!(nom_d_origine(None, "xml"), "piece.xml");
-        assert_eq!(nom_d_origine(Some("  \n "), "pdf"), "piece.pdf");
+        assert_eq!(nom_de_la_piece(None, "xml"), "piece.xml");
+        assert_eq!(nom_de_la_piece(Some("  \n "), "pdf"), "piece.pdf");
         let long = "é".repeat(200);
-        let borne = nom_d_origine(Some(&long), "pdf");
+        let borne = nom_de_la_piece(Some(&long), "pdf");
         assert!(borne.len() <= FILENAME_MAX_BYTES);
         assert_eq!(borne.len(), 254, "coupé sur une frontière de caractère");
+        // Story 120-10 (#2287) — un nom long garde son extension.
+        let long = format!("{}.pdf", "é".repeat(200));
+        assert_eq!(
+            nom_de_la_piece(Some(&long), "pdf"),
+            format!("{}.pdf", "é".repeat(125))
+        );
+        // Story 120-10 (#2284) — invisibles et sens d'écriture retirés.
+        assert_eq!(
+            nom_de_la_piece(Some("quittance\u{202E}lmx\u{200B}.pdf"), "pdf"),
+            "quittancelmx.pdf"
+        );
     }
 
     /// La constante est celle de la fiche (AC-2) : 10 Mio.

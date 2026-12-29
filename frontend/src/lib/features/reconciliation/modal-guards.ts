@@ -15,12 +15,11 @@
  * (`i18n-libelle-en-dur.test.ts`) n'inspecte pas les méthodes de classe et refuse toute classe
  * non admise dans `src/`.
  *
- * ⚠️ L'abandon est local : `apiClient` n'accepte pas de signal (choix C-e433-1), si bien que la
- * requête réseau va à son terme ; son résultat est jeté. Le signal est passé à la fonction de
- * chargement, qui pourra le transmettre le jour où le client HTTP le prendra.
+ * Le signal est passé à la fonction de chargement, qui le transmet à `apiClient`
+ * (`CallOptions.signal`, Story 123-1, #1246) : la requête réseau s'arrête elle aussi.
  *
- * Employées par `GroupSettlementModal` seulement : `LinkSettlementModal` garde ses propres
- * compteurs en 0.19.0 (dette #1235).
+ * `GroupSettlementModal` emploie les deux ; `LinkSettlementModal`, sans champ de recherche, la
+ * seule garde de session, pour la modale et pour ses chargements (#1235).
  */
 
 /** Le compteur de session d'une modale. Ni `$state` ni lu par un effet : il ne déclenche rien. */

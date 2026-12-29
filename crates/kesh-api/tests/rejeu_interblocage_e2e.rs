@@ -1244,6 +1244,96 @@ async fn manual_match_is_replayed_when_it_is_the_deadlock_victim(pool: MySqlPool
     capture.exiger_un_rejeu("reconciliation::manual");
 }
 
+/// #838 — l'annulation d'un rapprochement est rejouée quand elle est la victime :
+/// le risque accepté au commentaire de `reconciliation_cancel::cancel_in_tx`
+/// (étape 6 bis) repose sur ce rejeu.
+///
+/// Montage : la route tient la transaction bancaire (étape 1), puis attend
+/// l'exercice de l'écriture (étape 3), que tient la transaction de test ; celle-ci
+/// demande la transaction bancaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s123_5_reconciliation_cancel_is_replayed_when_it_is_the_deadlock_victim(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let exercice = exercice_du_jour(&pool, ctx.company_id()).await;
+    let (compte_bancaire, transaction) =
+        transaction_bancaire_en_attente(&pool, &ctx, "-150.00").await;
+    let (status, corps) = requete(
+        &ctx,
+        reqwest::Method::POST,
+        "/api/v1/reconciliation/manual",
+        Some(json!({
+            "bankAccountId": compte_bancaire,
+            "bankTransactionId": transaction,
+            "counterpartyAccountId": ctx.compte("4000"),
+            "description": "Frais du rejeu",
+        })),
+    )
+    .await;
+    assert_eq!(status, 200, "rapprochement préalable : {corps}");
+    let ecritures_avant = compter(
+        &pool,
+        "SELECT COUNT(*) FROM journal_entries WHERE company_id = ?",
+        ctx.company_id(),
+    )
+    .await;
+    let capture = CaptureRejeu::installer();
+
+    let mut lourde = transaction_lourde(&pool).await;
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(exercice)
+        .fetch_one(&mut *lourde)
+        .await
+        .unwrap();
+    let route = requete_en_tache(
+        &ctx,
+        reqwest::Method::POST,
+        &format!("/api/v1/reconciliation/transactions/{transaction}/cancel"),
+        None,
+    );
+    let (status, corps) = victime(
+        &pool,
+        lourde,
+        route,
+        &["JOIN fiscal_years fy", "FOR UPDATE"],
+        "SELECT id FROM bank_transactions WHERE id = ? FOR UPDATE",
+        transaction,
+    )
+    .await;
+
+    assert_eq!(status, 200, "⛔ l'interblocage doit être rejoué : {corps}");
+    assert_eq!(
+        compter(
+            &pool,
+            "SELECT COUNT(*) FROM journal_entries WHERE company_id = ?",
+            ctx.company_id()
+        )
+        .await,
+        ecritures_avant + 1,
+        "une seule contre-passation"
+    );
+    let statut: String = sqlx::query_scalar("SELECT status FROM bank_transactions WHERE id = ?")
+        .bind(transaction)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        statut, "pending",
+        "la transaction est de nouveau en attente"
+    );
+    assert_eq!(
+        compter(
+            &pool,
+            "SELECT COUNT(*) FROM audit_log WHERE action = 'reconciliation.cancelled' \
+             AND entity_id = ?",
+            transaction
+        )
+        .await,
+        1,
+        "une seule entrée d'audit"
+    );
+    capture.exiger_un_rejeu("reconciliation::cancel");
+}
+
 // ============================================================
 // Story 15-6a (test 15) — l'avoir victime sur l'attente neuve de ses comptes
 // ============================================================
@@ -3028,7 +3118,7 @@ async fn exchange_rate_put_is_replayed_when_it_is_the_deadlock_victim(pool: MySq
 // fournisseur de la règle anti-doublon
 // ============================================================
 
-/// Un projet analytique de la société, posé par SQL.
+/// Un compte analytique de la société, posé par SQL.
 async fn projet(pool: &MySqlPool, ctx: &Contexte, code: &str) -> i64 {
     sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, ?, ?)")
         .bind(ctx.company_id())

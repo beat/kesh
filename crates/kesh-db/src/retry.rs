@@ -117,6 +117,34 @@ pub fn is_deadlock_error(err: &DbError) -> bool {
     matches!(err, DbError::Sqlx(sqlx_err) if is_deadlock_sqlx(sqlx_err))
 }
 
+/// Annule la transaction et rend un **1213**, comme si InnoDB l'avait choisie
+/// pour victime (#2021) : une donnée lue par la transaction n'est plus celle de
+/// la base, et seul un rejeu entier, sur un instantané neuf, juge juste.
+///
+/// Une vraie erreur 1213 (`SIGNAL`), et non une variante de [`DbError`] : tout
+/// chemin rejoué la reconnaît déjà, sous la même borne, lots compris — un lot
+/// voit son point de sauvegarde disparu, ou l'interblocage lui-même. Rien n'est
+/// à ajouter chez les appelants. `AND CHAIN` : comme après un interblocage, la
+/// connexion reste en transaction, et rien ne s'écrit hors d'elle.
+///
+/// ⚠️ L'appelant doit être rejoué (`Rejeu::Rejouee` au registre des routes) :
+/// sans rejeu, l'erreur sort en 500.
+pub(crate) async fn abandonner_pour_rejeu(tx: &mut sqlx::Transaction<'_, sqlx::MySql>) -> DbError {
+    if let Err(e) = sqlx::query("ROLLBACK AND CHAIN").execute(&mut **tx).await {
+        return crate::errors::map_db_error(e);
+    }
+    match sqlx::query(
+        "SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, \
+         MESSAGE_TEXT = 'Donnee lue changee entre-temps : transaction a rejouer'",
+    )
+    .execute(&mut **tx)
+    .await
+    {
+        Err(e) => crate::errors::map_db_error(e),
+        Ok(_) => DbError::Invariant("SIGNAL 1213 sans erreur".into()),
+    }
+}
+
 /// **Enveloppe `DbError`** : exécute une fermeture asynchrone et la rejoue
 /// si elle échoue sur un interblocage (1213). Utilise
 /// `DEFAULT_MAX_DEADLOCK_ATTEMPTS` (3).

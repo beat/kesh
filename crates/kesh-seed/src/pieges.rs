@@ -476,7 +476,7 @@ pub async fn semer(
     marque: char,
     aujourd_hui: NaiveDate,
 ) -> Result<Pieges, SeedError> {
-    let (user_id, _) = acteur;
+    let user_id = acteur.user_id;
 
     // L'exercice existant, renommé : les écritures du jour y tombent.
     let exercice = fiscal_years::list_by_company(pool, company_id)
@@ -615,8 +615,7 @@ pub async fn semer(
         facture.id,
         &seme(marque, "facture_envoyee_a"),
         "Facture",
-        user_id,
-        None,
+        acteur,
     )
     .await?;
     invoices::set_dunning_pause(

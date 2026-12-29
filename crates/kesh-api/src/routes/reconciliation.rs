@@ -801,7 +801,7 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// qui appelle cette fonction. Quand l'appel est dans une fermeture ou dans un
 /// classement d'erreurs sans `#[track_caller]`, `site` désigne cette ligne
 /// intérieure, non l'étape de l'appelant ; le contexte du journal
-/// (« création de l'écriture ou validation du projet analytique ») nomme alors
+/// (« création de l'écriture ou validation du compte analytique ») nomme alors
 /// les deux étapes possibles.
 #[track_caller]
 pub(super) fn database_error_failed_proposal(
@@ -824,7 +824,7 @@ pub(super) fn database_error_failed_proposal(
     }
 }
 
-/// Story 19-5 — mappe une [`DbError`] issue de la **validation du projet
+/// Story 19-5 — mappe une [`DbError`] issue de la **validation du compte
 /// analytique** (`validate_taggable_in_tx`, ou `create_in_tx` per-ligne pour le
 /// split) en [`FailedProposal`] avec un `error_code` canonique, plutôt qu'un
 /// `DATABASE_ERROR` opaque. Respecte le pattern batch (erreur per-proposition,
@@ -835,7 +835,7 @@ pub(super) fn database_error_failed_proposal(
 /// `None`.
 ///
 /// **Attention** : n'appeler ce mapper QUE sur un chemin où un `DbError::NotFound`
-/// / `IllegalStateTransition("...projet...")` provient réellement de la
+/// / `IllegalStateTransition("...compte analytique...")` provient réellement de la
 /// validation projet — sinon un `NotFound` non-projet (ex. fiscal_year absent)
 /// serait mal étiqueté. Le chemin `create_in_tx` d'`accept_one_rule` (projet
 /// déjà validé en amont) utilise donc le mapping générique, pas ce mapper.
@@ -1139,11 +1139,13 @@ pub(super) fn project_error_to_failed_proposal(
         }
     };
     match &err {
-        DbError::IllegalStateTransition(msg) if msg.contains("projet") => FailedProposal {
-            bank_transaction_id,
-            error_code: "PROJECT_ARCHIVED".to_string(),
-            details: details(Some(msg)),
-        },
+        DbError::IllegalStateTransition(msg) if msg.contains("compte analytique") => {
+            FailedProposal {
+                bank_transaction_id,
+                error_code: "PROJECT_ARCHIVED".to_string(),
+                details: details(Some(msg)),
+            }
+        }
         DbError::NotFound => FailedProposal {
             bank_transaction_id,
             error_code: "PROJECT_NOT_FOUND".to_string(),
@@ -1195,7 +1197,7 @@ pub(super) fn project_error_to_failed_proposal(
         ),
         _ => database_error_failed_proposal(
             bank_transaction_id,
-            "rapprochement : création de l'écriture ou validation du projet analytique",
+            "rapprochement : création de l'écriture ou validation du compte analytique",
             &err,
         ),
     }
@@ -1384,7 +1386,7 @@ pub struct SplitProposalLine {
     pub counterparty_account_id: i64,
     pub amount: Decimal,
     pub description: String,
-    /// Projet analytique de cette ligne de ventilation (Story 19-5) —
+    /// Compte analytique de cette ligne de ventilation (Story 19-5) —
     /// optionnel. Validé per-ligne par `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
@@ -2602,9 +2604,10 @@ async fn accept_once(
     match lock_result {
         Ok(response) => Ok(response),
         // Story 25-4-c2 — la transaction du lot a été annulée sous lui par
-        // InnoDB (interblocage) : rejouable, cf. `post_accept`.
+        // InnoDB (interblocage), ou abandonnée pour un code TVA changé
+        // entre-temps (#2021, tracé à sa source) : rejouable, cf. `post_accept`.
         Err(ReconciliationError::TransactionAborted { source }) => {
-            tracing::warn!(error = %source, "reconciliation accept: transaction aborted underneath (deadlock), retrying");
+            tracing::warn!(error = %source, "reconciliation accept: transaction aborted underneath, to be replayed");
             Err(AppError::ReconciliationTransactionAborted)
         }
         Err(ReconciliationError::AccountLocked {
@@ -4919,7 +4922,7 @@ async fn accept_one_split(
     };
 
     // Step j — build_split_journal_entry + create_in_tx.
-    // Story 19-5 : chaque ligne de ventilation porte son projet analytique
+    // Story 19-5 : chaque ligne de ventilation porte son compte analytique
     // (multi-usage). La validation projet (existant/company/non archivé) est
     // faite per-ligne par create_in_tx (étape 0) — mappée en FailedProposal
     // ci-dessous plutôt qu'en DATABASE_ERROR opaque.
@@ -4959,7 +4962,7 @@ async fn accept_one_split(
         Ok(j) => j,
         Err(e) => {
             // Split : la validation projet per-ligne se fait DANS create_in_tx,
-            // donc un NotFound/IllegalStateTransition("...projet...") est bien un
+            // donc un NotFound/IllegalStateTransition("...compte analytique...") est bien un
             // projet fautif (id exact non isolable → None).
             return Err(project_error_to_failed_proposal(
                 bank_transaction_id,
@@ -5482,7 +5485,7 @@ async fn accept_one_rule(
         .take(kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS)
         .collect();
 
-    // Step 11bis (Story 19-5) — résout le projet analytique par défaut de la
+    // Step 11bis (Story 19-5) — résout le compte analytique par défaut de la
     // règle et le RE-VALIDE ici (le projet a pu être archivé depuis la
     // création de la règle ; toute nouvelle écriture au grand livre doit être
     // sur projet actif, DC3). Le repo ne valide pas `new.project_id`
@@ -6095,7 +6098,7 @@ pub struct ManualMatchBody {
     pub counterparty_account_id: i64,
     pub description: Option<String>,
     pub value_date: Option<NaiveDate>,
-    /// Projet analytique document-level (Story 19-5) — optionnel. Recopié sur
+    /// Compte analytique document-level (Story 19-5) — optionnel. Recopié sur
     /// les 2 lignes de l'écriture. Validé handler-side avant `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
@@ -6411,7 +6414,7 @@ async fn post_manual_once(
                     .map_err(ReconciliationError::Db)?
                     .ok_or(ReconciliationError::FiscalYearClosed { entry_date })?;
 
-            // Step 6bis (Story 19-5) — valide le projet analytique document-level
+            // Step 6bis (Story 19-5) — valide le compte analytique document-level
             // AVANT create_in_tx (le repo ne valide pas `new.project_id`, 19-2
             // DC2). Projet inconnu → 404, archivé → 409 (mapping DbError).
             // ⚠️ Ordre des verrous : l'exercice est DÉJÀ verrouillé (étape 6) ;
@@ -6542,7 +6545,7 @@ pub struct SplitLineInput {
     pub counterparty_account_id: i64,
     pub amount: Decimal,
     pub description: String,
-    /// Projet analytique de cette ligne de ventilation (Story 19-5) —
+    /// Compte analytique de cette ligne de ventilation (Story 19-5) —
     /// optionnel. Validé per-ligne par `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
@@ -7886,8 +7889,7 @@ pub async fn post_link_transaction(
         settlement_id,
         bank_ledger_account_id,
         amount_tolerance: link_amount_tolerance(),
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     crate::retry::retry_app_on_deadlock("reconciliation::link", || link_once(&state.pool, req))
         .await
@@ -8199,8 +8201,7 @@ pub async fn post_link_entry(
         journal_entry_id,
         bank_ledger_account_id,
         bank_ledger_currency: &bank_ledger_currency,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     crate::retry::retry_app_on_deadlock("reconciliation::link_entry", || {
         link_entry_once(&state.pool, req)
@@ -8571,7 +8572,7 @@ mod period_lock_tests {
         let f = project_error_to_failed_proposal(
             1,
             None,
-            DbError::IllegalStateTransition("le projet analytique est archivé".into()),
+            DbError::IllegalStateTransition("le compte analytique est archivé".into()),
         );
         assert_eq!(f.error_code, "PROJECT_ARCHIVED");
     }
@@ -9325,14 +9326,14 @@ pub(crate) mod database_error_tests {
         let f = project_error_to_failed_proposal(
             7,
             Some(3),
-            DbError::IllegalStateTransition("le projet analytique est archivé".into()),
+            DbError::IllegalStateTransition("le compte analytique est archivé".into()),
         );
         assert_eq!(f.error_code, "PROJECT_ARCHIVED");
         assert_eq!(
             f.details,
             Some(serde_json::json!({
                 "projectId": 3,
-                "message": "le projet analytique est archivé"
+                "message": "le compte analytique est archivé"
             })),
         );
         let f = project_error_to_failed_proposal(

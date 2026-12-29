@@ -23,3 +23,8 @@ export function sumAmounts(valeurs: readonly string[]): string | null {
 	}
 	return formatUnits(somme, 4);
 }
+
+/** L'opposé d'un montant décimal (`"-3.00"` → `"3.00"`). */
+export function opposeDe(montant: string): string {
+	return montant.startsWith('-') ? montant.slice(1) : `-${montant}`;
+}

@@ -10166,3 +10166,123 @@ async fn import_sur_la_meme_installation_ne_double_pas_le_journal(pool: MySqlPoo
         );
     }
 }
+
+// ============================================================
+// Story 123-8 (#1291, #1380) — incohérences multi-devises signalées, non refusées
+// ============================================================
+
+/// Le détail `currency_inconsistencies` de la dernière `admin.full_import`.
+async fn incoherences_de_devise(pool: &MySqlPool) -> Value {
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("entrée admin.full_import");
+    serde_json::from_str::<Value>(&details).unwrap()["currency_inconsistencies"].clone()
+}
+
+/// Une archive saine ne signale rien. La même, retouchée — un compte en devise et des
+/// lignes qui ne s'accordent plus, des comptes de change étrangers —, est **acceptée**,
+/// restaurée telle quelle, et chaque écart est nommé au journal d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_signale_les_incoherences_de_devise(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Devises 123-8").await;
+    let (c, jwt) = (biz.ctx.company_id, biz.ctx.jwt.clone());
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ?")
+        .bind(c)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (banque, caisse) = (biz.accounts["1020"], biz.accounts["1000"]);
+    let ligne = ligne_lettrable(
+        &pool,
+        c,
+        fy,
+        1,
+        (banque, caisse),
+        rust_decimal::Decimal::from(100),
+    )
+    .await;
+    // Montage sain : 1020 en USD, la société multi-devises.
+    sqlx::query("UPDATE companies SET multi_currency_enabled = TRUE WHERE id = ?")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET currency = 'USD' WHERE id = ?")
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE journal_entry_lines SET amount_currency = 125, exchange_rate = 0.8, \
+         rate_source = 'manual' WHERE id = ?",
+    )
+    .bind(ligne)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let saine = export_backup(&app, &jwt).await;
+    let resp = post_import(&app, &jwt, saine.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(incoherences_de_devise(&pool).await, serde_json::json!([]));
+
+    // Retouche : la ligne de 1020 perd sa devise, celle de 1000 (CHF) en reçoit une.
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&saine);
+    let mut contrepartie = 0;
+    recrire_table(&mut manifest, &mut data, "journal_entry_lines", |l| {
+        let (montant, cours, source) = if l["id"].as_i64() == Some(ligne) {
+            (Value::Null, Value::Null, Value::Null)
+        } else {
+            contrepartie = l["id"].as_i64().unwrap();
+            (
+                Value::from("125.0000"),
+                Value::from("0.8"),
+                Value::from("manual"),
+            )
+        };
+        l.insert("amount_currency".into(), montant);
+        l.insert("exchange_rate".into(), cours);
+        l.insert("rate_source".into(), source);
+    });
+    recrire_table(&mut manifest, &mut data, "companies", |l| {
+        l.insert("multi_currency_enabled".into(), Value::from(0));
+        l.insert("fx_gain_account_id".into(), Value::from(999_999));
+    });
+    recrire_table(&mut manifest, &mut data, "accounts", |l| {
+        if l["id"].as_i64() == Some(banque) {
+            // Un compte en devise ne peut pas être un compte de change.
+            l.insert("fx_gain_account_id".into(), Value::from(banque));
+            l.insert("fx_loss_account_id".into(), Value::from(caisse));
+        }
+    });
+    let retouchee = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &jwt, retouchee).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let attendu = |code: &str, table: &str, id: i64| serde_json::json!({"code": code, "table": table, "count": 1, "ids": [id]});
+    assert_eq!(
+        incoherences_de_devise(&pool).await,
+        serde_json::json!([
+            attendu(
+                "foreign_line_on_chf_account",
+                "journal_entry_lines",
+                contrepartie
+            ),
+            attendu("chf_line_on_foreign_account", "journal_entry_lines", ligne),
+            attendu("foreign_account_without_multi_currency", "accounts", banque),
+            attendu("company_fx_account_invalid", "companies", c),
+            attendu("account_fx_account_invalid", "accounts", banque),
+        ])
+    );
+    // Rien n'est corrigé : la ligne est restaurée comme l'archive la porte.
+    let montant: Option<rust_decimal::Decimal> =
+        sqlx::query_scalar("SELECT amount_currency FROM journal_entry_lines WHERE id = ?")
+            .bind(contrepartie)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(montant, Some(rust_decimal::Decimal::from(125)));
+}

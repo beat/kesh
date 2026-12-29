@@ -405,7 +405,7 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
 // Story 19-4 — tag analytique document-level (Epic 19)
 // ---------------------------------------------------------------------------
 
-/// Helper Story 19-4 : insère un projet analytique et retourne son id (calque
+/// Helper Story 19-4 : insère un compte analytique et retourne son id (calque
 /// le helper 19-3 de `supplier_invoices_repository.rs`).
 async fn make_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
     sqlx::query(

@@ -694,7 +694,13 @@ async fn une_base_declaree_a_quatre_decimales(pool: MySqlPool) {
         .iter()
         .find(|e| e["params"]["element"] == "suppliesPerTaxRate")
         .unwrap();
-    assert_eq!(de_la_ligne["params"]["box"], "none", "{b}");
+    // #2004 — le chiffre de la ligne, dans les valeurs et dans le message.
+    let chiffre = de_la_ligne["params"]["box"].as_str().unwrap();
+    assert!(chiffre.parse::<u16>().is_ok(), "{b}");
+    assert!(
+        de_la_ligne["message"].as_str().unwrap().contains(chiffre),
+        "{b}"
+    );
     assert!(
         de_la_ligne["message"]
             .as_str()

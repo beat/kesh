@@ -15,6 +15,7 @@ import {
 	readGroupingView,
 	sameGroupingParams,
 	sanitizeGroupingView,
+	isNilRow,
 	toggleGroup,
 	withDetailLevel,
 	withEcho,
@@ -91,6 +92,22 @@ describe('règle des clics (AC-3)', () => {
 		const ouverte = toggleGroup(vue({ detailLevel: 2 }), 9, false, 2);
 		expect(ouverte).toMatchObject({ open: [9], closed: [] });
 		expect(toggleGroup(ouverte, 9, true, 2)).toMatchObject({ open: [], closed: [] });
+	});
+	it('#1643 — refermer un groupe à sous-total nul que le niveau ferme aussi : il entre dans closed, et reste à l’écran', () => {
+		const v = vue({ detailLevel: 2, open: [9] });
+		expect(toggleGroup(v, 9, true, 2, true)).toMatchObject({ open: [], closed: [9] });
+		// le rouvrir le rend à `open` ; un sous-total non nul garde la règle de la 46-7.
+		expect(toggleGroup(toggleGroup(v, 9, true, 2, true), 9, false, 2, true)).toMatchObject({ open: [9], closed: [] });
+		expect(toggleGroup(v, 9, true, 2, false)).toMatchObject({ open: [], closed: [] });
+	});
+	it('#1643 — sous-total nul : tous les montants de la ligne, en devise compris', () => {
+		const ligne = { kind: 'group', depth: 2, accountId: 9, accountNumber: '10', accountName: 'G', open: true } as const;
+		expect(isNilRow({ ...ligne, balance: '0.0000' })).toBe(true);
+		expect(isNilRow({ ...ligne, balance: '-0.01' })).toBe(false);
+		expect(isNilRow({ ...ligne, balance: '0', currency: 'USD', balanceCurrency: '12.00' })).toBe(false);
+		const balance = { ...ligne, openingBalance: '0', totalDebit: '0', totalCredit: '0', balance: '0', closingBalance: '0' };
+		expect(isNilRow(balance)).toBe(true);
+		expect(isNilRow({ ...balance, totalDebit: '5', totalCredit: '5' })).toBe(false);
 	});
 	it('« Tous les comptes » : rouvrir un groupe fermé à la main le retire de closed', () => {
 		expect(toggleGroup(vue({ closed: [7, 8] }), 7, false, 5)).toMatchObject({

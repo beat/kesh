@@ -22,7 +22,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/state', () => ({ page: pageState, navigating: navigatingState }));
-vi.mock('$app/navigation', () => ({ goto: m.goto }));
+vi.mock('$app/navigation', () => ({ goto: m.goto, beforeNavigate: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, k) => String(args[k])) : fallback,

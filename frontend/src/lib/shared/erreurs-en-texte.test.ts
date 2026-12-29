@@ -43,7 +43,7 @@
  * | liaison **déstructurée** (`catch ({ message })`) | ❌ non | aucune à l'écriture de la garde |
  * | bloc Svelte `{:catch err}` | ❌ non | aucun à l'écriture de la garde |
  * | rejet **sans** `catch` du tout | ❌ non | rien à recueillir (le cas de `handleDelete` des profils bancaires, corrigé par la story) |
- * | affichage réservé aux `ApiError`, **rien** pour le reste (classe D) | ❌ non | un silence n'est pas une conversion ; suivi par #644 |
+ * | affichage réservé aux `ApiError`, **rien** pour le reste (classe D) | ❌ non | un silence n'est pas une conversion ; tenu par `erreurs-sans-message.test.ts` (#644) |
  * | `String(x ?? '')`, `String(x as T)` | ❌ non | G1 ne reconnaît que `String(<liaison>)` seul |
  * | `x?.toString()` | ❌ non | G6 exige `x.toString()` |
  * | `(x as Error).message` sans garde | ❌ non | aucune règle : ce n'est pas une conversion, c'est un champ (`undefined` pour un objet sans `message`) |

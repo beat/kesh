@@ -237,6 +237,40 @@ pub async fn settlement_entry_cancel_blocker(
                     .await
                     .map_err(map_db_error)?
                     .flatten();
+            // Rang `AccountFrozen` (#2016) — la fonction du refus juge ensemble
+            // le verrou et les gels, dans l'ordre du socle : elle ne rend un gel
+            // des montants que si le verrou de période ne parle pas.
+            let comptes: Vec<i64> = sqlx::query_scalar(
+                "SELECT DISTINCT jel.account_id FROM journal_entry_lines jel \
+                 JOIN journal_entries je ON je.id = jel.entry_id \
+                 WHERE jel.entry_id = ? AND je.company_id = ?",
+            )
+            .bind(entry_id)
+            .bind(company_id)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+            match journal_entries::refuser_si_date_ou_compte_gele(
+                &mut *conn,
+                company_id,
+                entry_date,
+                &comptes,
+                books_locked_through,
+                journal_entries::Lecture::Conseil,
+            )
+            .await
+            {
+                Err(DbError::AccountFrozen { account_number, .. }) => {
+                    return Ok(Some((
+                        SettlementCancelBlocker::AccountFrozen,
+                        None,
+                        Some(account_number),
+                    )));
+                }
+                // Le verrou de période se rend ci-dessous, avec sa borne.
+                Ok(()) | Err(DbError::PeriodLocked { .. }) => {}
+                Err(e) => return Err(e),
+            }
             // L'exercice est ouvert (rang 2 passé) : le verdict ne peut plus
             // dire `FiscalYearClosed`.
             if let ReversalDateVerdict::PeriodLocked { locked_through, .. } =

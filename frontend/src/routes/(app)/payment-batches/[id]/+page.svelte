@@ -44,6 +44,7 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
@@ -72,7 +73,7 @@
 		try {
 			batch = await getPaymentBatch(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -89,10 +90,8 @@
 
 	/** Montre l'erreur d'une action ; un `409` dit que l'état a changé : la fiche se relit. */
 	async function onActionError(err: unknown) {
-		if (isApiError(err)) {
-			actionError = err.message;
-			if (err.status === 409) await reload();
-		}
+		actionError = errorMessageOf(err);
+		if (isApiError(err) && err.status === 409) await reload();
 	}
 
 	async function confirmBatch() {

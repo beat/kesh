@@ -41,6 +41,7 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { erreurMotifTropLong } from '$lib/shared/utils/motif';
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { dayBefore, todayInZurich } from '$lib/shared/utils/local-date';
@@ -846,6 +847,7 @@
 	let lockThrough = $state('');
 	let unlockThrough = $state('');
 	let unlockMotif = $state('');
+	const unlockMotifError = $derived(erreurMotifTropLong(unlockMotif));
 	let lockBusy = $state(false);
 	let lockError = $state<string | null>(null);
 	let showUnlock = $state(false);
@@ -870,7 +872,7 @@
 	}
 
 	async function submitUnlock() {
-		if (lockBusy) return;
+		if (lockBusy || unlockMotifError !== null) return;
 		// ⛔ Le motif est obligatoire côté SERVEUR ; ce contrôle n'est qu'un
 		// confort. Déverrouiller défait une garantie — c'est le seul geste des
 		// deux qui doive coûter.
@@ -1443,13 +1445,24 @@
 						<label for="books-unlock-motif" class="block text-sm font-medium mb-1">
 							{msg('settings-books-lock-motif', 'Motif du déverrouillage')}
 						</label>
-						<Input id="books-unlock-motif" type="text" bind:value={unlockMotif} />
+						<Input
+							id="books-unlock-motif"
+							type="text"
+							bind:value={unlockMotif}
+							aria-invalid={unlockMotifError !== null ? 'true' : undefined}
+							aria-describedby={unlockMotifError !== null ? 'books-unlock-motif-error' : undefined}
+						/>
+						{#if unlockMotifError !== null}
+							<p id="books-unlock-motif-error" role="alert" class="mt-1 text-xs text-destructive" data-testid="books-unlock-motif-error">
+								{unlockMotifError}
+							</p>
+						{/if}
 					</div>
 					<Button
 						size="sm"
 						variant="destructive"
 						onclick={submitUnlock}
-						disabled={lockBusy}
+						disabled={lockBusy || unlockMotifError !== null}
 						data-testid="books-lock-release-submit"
 					>
 						{msg('settings-books-lock-release', 'Déverrouiller')}

@@ -6,7 +6,7 @@
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
-use crate::entities::audit_log::{AUDIT_ENTITY_ID_NONE, NewAuditLogEntry};
+use crate::entities::audit_log::{AUDIT_ENTITY_ID_NONE, Acteur, NewAuditLogEntry};
 use crate::entities::onboarding::{OnboardingState, UiMode};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::audit_log;
@@ -177,9 +177,9 @@ pub async fn update_step_in_tx(
 /// Écrit `installation.step_completed` (`entity_type = "installation"`,
 /// `entity_id = AUDIT_ENTITY_ID_NONE` : `onboarding_state` est mono-ligne et
 /// globale, l'étape porte sur l'installation et non sur une société), avec
-/// `details = {"from", "to", "step"}`. L'acteur est **threadé** (`user_id`,
-/// `api_key_id`) : `for_actor` attribue l'entrée au jeton d'API quand la
-/// route en a été atteinte — jamais `::user`.
+/// `details = {"from", "to", "step"}`. L'[`Acteur`] vient de l'appelant :
+/// l'entrée est attribuée au jeton d'API quand la route en a été atteinte —
+/// jamais `::user`.
 ///
 /// Helper **unique** des routes d'onboarding (15-7a2) et du seed de
 /// démonstration (15-7b1, 15-7b2), d'où sa place dans `kesh-db`. Distinct de
@@ -189,17 +189,15 @@ pub async fn update_step_in_tx(
 /// (`tests/audit_label_registry.rs`). **Ne commite jamais.**
 pub async fn record_step_completed_in_tx(
     tx: &mut Transaction<'_, MySql>,
-    user_id: i64,
-    api_key_id: Option<i64>,
+    acteur: Acteur,
     from: i32,
     to: i32,
     step: &'static str,
 ) -> Result<(), DbError> {
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "installation.step_completed",
             "installation",
             AUDIT_ENTITY_ID_NONE,

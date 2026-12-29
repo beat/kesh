@@ -7,9 +7,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
-	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import { Button } from '$lib/components/ui/button';
 	import RulesList from '$lib/features/reconciliation/rules/RulesList.svelte';
 	import RuleFormModal from '$lib/features/reconciliation/rules/RuleFormModal.svelte';
 	import { listRules } from '$lib/features/reconciliation/rules/rules.api';
@@ -21,6 +20,8 @@
 	);
 
 	let rules = $state<ReconciliationRule[]>([]);
+	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
+	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	let accounts = $state<AccountResponse[]>([]);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
@@ -63,8 +64,11 @@
 	}
 
 	function handleCancel() {
+		// #1373 : après un refus de version ou une réponse perdue, la règle rouverte doit être la règle relue.
+		const modification = editingRule !== null;
 		showForm = false;
 		editingRule = null;
+		if (modification) void loadAll();
 	}
 </script>
 
@@ -92,7 +96,12 @@
 	</header>
 
 	{#if loadError}
-		<p class="text-error" data-testid="rules-page-error">{loadError}</p>
+		<div class="flex items-center gap-3">
+			<p class="text-error" data-testid="rules-page-error">{loadError}</p>
+			<Button variant="outline" size="sm" onclick={loadAll} data-testid="rules-retry">
+				{i18nMsg('reconciliation-retry', 'Réessayer')}
+			</Button>
+		</div>
 	{/if}
 
 	{#if showForm}
@@ -104,11 +113,12 @@
 		/>
 	{/if}
 
-	{#if loading}
+	<!-- #1373 : pendant une relecture, la liste reste, avec le motif d'un refus. -->
+	{#if loading && rules.length === 0}
 		<p class="text-text-muted">
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} />
+		<RulesList {rules} {accounts} {canWrite} stale={loading || loadError !== null} onEdit={handleEdit} onRefresh={loadAll} />
 	{/if}
 </div>

@@ -349,6 +349,33 @@ impl MotifPdfDisparu {
         args.set("sha256", sha256);
         t_args(key, &fallback, &args)
     }
+
+    /// Le même fichier, présent mais altéré : les mêmes remèdes (#2313).
+    fn message_altere(self, sha256: String) -> String {
+        let (key, fallback) = match self {
+            Self::Refigeable => (
+                "error-invoice-pdf-integrity",
+                format!(
+                    "Le PDF émis de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut l’écarter de ce répertoire, puis refiger la facture."
+                ),
+            ),
+            Self::Annulee => (
+                "error-invoice-pdf-integrity-cancelled",
+                format!(
+                    "Le PDF émis de cette facture annulée a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Seule sa restauration depuis la sauvegarde de ce répertoire le répare."
+                ),
+            ),
+            Self::Original => (
+                "error-invoice-pdf-integrity-original",
+                format!(
+                    "Le PDF d’origine de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
+                ),
+            ),
+        };
+        let mut args = FluentArgs::new();
+        args.set("sha256", sha256);
+        t_args(key, &fallback, &args)
+    }
 }
 
 /// Le geste refusé par un gel et sa cause (Story 41-4a) : un message par cas,
@@ -831,12 +858,15 @@ pub enum AppError {
     #[error("PDF non figé")]
     InvoicePdfNotFrozen,
 
-    /// Refigeage refusé : le fichier est présent mais son empreinte ne
-    /// correspond plus (409). Un fichier altéré se diagnostique, il ne se
-    /// recouvre pas d'un nouveau document. À la **lecture**, la même
-    /// altération répond 500 (`Internal`), rien n'est servi.
+    /// Le fichier du PDF émis est présent, mais son empreinte ne correspond plus
+    /// (409) : rien n'est servi, ni refigé. Un fichier altéré se diagnostique, il
+    /// ne se recouvre pas d'un nouveau document. Le message dit comment réparer,
+    /// selon `motif` (#2313).
     #[error("PDF figé altéré")]
-    InvoicePdfIntegrity,
+    InvoicePdfIntegrity {
+        sha256: String,
+        motif: MotifPdfDisparu,
+    },
 
     /// Un pré-requis applicatif manque pour générer le PDF : adresse contact,
     /// compte bancaire primary, IBAN invalide, etc. Le `String` contient la
@@ -1427,6 +1457,13 @@ pub enum AppError {
     /// PROVIDER_ACCOUNT_IN_USE`, `details: { bankAccountId }`.
     #[error("Le compte bancaire {bank_account_id} porte déjà des transactions")]
     ProviderAccountInUse { bank_account_id: i64 },
+
+    /// #1476 — déclarer chez un prestataire un compte bancaire **ordinaire** qui
+    /// porte une transaction ou un lot de paiement → même code `409
+    /// PROVIDER_ACCOUNT_IN_USE`, mêmes `details: { bankAccountId }`, mais un
+    /// message qui dit quoi faire : créer un nouveau compte.
+    #[error("Le compte bancaire {bank_account_id} a déjà servi : il ne devient pas un prestataire")]
+    OrdinaryAccountInUse { bank_account_id: i64 },
 
     /// Story tva1-1a (AC-11) — code TVA déjà pris dans la société (à la casse et
     /// au remplissage près) → `409 VAT_CODE_DUPLICATE`, `details: { code }`.
@@ -5900,13 +5937,10 @@ impl IntoResponse for AppError {
                     "Cette facture n'a pas encore de PDF figé : son prochain téléchargement le figera.",
                 ),
             ),
-            AppError::InvoicePdfIntegrity => build_response(
+            AppError::InvoicePdfIntegrity { sha256, motif } => build_response(
                 StatusCode::CONFLICT,
                 "INVOICE_PDF_INTEGRITY",
-                &t(
-                    "error-invoice-pdf-integrity",
-                    "Le fichier du PDF émis a été altéré : son empreinte ne correspond plus. Restaurez-le depuis la sauvegarde, ou écartez-le du répertoire des documents avant de refiger.",
-                ),
+                &motif.message_altere(sha256),
             ),
             AppError::InvoiceTooManyLinesForPdf {
                 ligne,
@@ -6627,6 +6661,19 @@ impl IntoResponse for AppError {
                         "message": t(
                             "error-provider-account-in-use",
                             "Ce compte porte déjà des transactions : son compte de prestataire et son compte du plan ne se changent plus (le compte de frais, si).",
+                        ),
+                        "details": { "bankAccountId": bank_account_id }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            AppError::OrdinaryAccountInUse { bank_account_id } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "PROVIDER_ACCOUNT_IN_USE",
+                        "message": t(
+                            "error-ordinary-account-in-use",
+                            "Ce compte bancaire porte déjà une transaction ou un lot de paiement : il ne peut pas devenir un compte PayPal, Stripe ou Wise. Créez un nouveau compte bancaire pour ce prestataire.",
                         ),
                         "details": { "bankAccountId": bank_account_id }
                     }
@@ -8891,13 +8938,27 @@ impl IntoResponse for AppError {
                 DbError::AccountLinkedToBankAccount {
                     bank_account_id,
                     bank_account_name,
+                    bank_account_archived,
                 } => {
-                    let fallback = format!(
-                        "Ce compte est lié au compte bancaire « {bank_account_name} », qui n'admet pas ce type. Changez d'abord le compte lié de « {bank_account_name} »."
-                    );
+                    // #1695 — archivé, son compte lié ne se change plus.
+                    let (key, fallback) = if bank_account_archived {
+                        (
+                            "error-account-linked-to-bank-account-archived",
+                            format!(
+                                "Ce compte est lié au compte bancaire archivé « {bank_account_name} », qui n'admet pas ce type. Ce lien ne change plus : gardez le type de ce compte, ou créez un autre compte."
+                            ),
+                        )
+                    } else {
+                        (
+                            "error-account-linked-to-bank-account",
+                            format!(
+                                "Ce compte est lié au compte bancaire « {bank_account_name} », qui n'admet pas ce type. Changez d'abord le compte lié de « {bank_account_name} »."
+                            ),
+                        )
+                    };
                     let mut args = FluentArgs::new();
                     args.set("name", bank_account_name.clone());
-                    let msg = t_args("error-account-linked-to-bank-account", &fallback, &args);
+                    let msg = t_args(key, &fallback, &args);
                     let body = serde_json::json!({
                         "error": {
                             "code": "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
@@ -10369,6 +10430,12 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-vat-period-filed",
                             "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
                         ),
+                        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+                        // avec ses `details`), la lecture l'annonce avec ce texte.
+                        SettlementCancelBlocker::AccountFrozen => (
+                            "settlement-cancel-blocked-account-frozen",
+                            "Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+                        ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
                         // du dé-rapprochement.
@@ -11140,6 +11207,29 @@ impl IntoResponse for AppError {
                         ),
                     )
                 }
+                // #2260 — le solde codé d'une part sans base : le refus nomme la
+                // facture et le taux.
+                DbError::WriteOffShareWithoutBase {
+                    invoice,
+                    rate_percent,
+                } => {
+                    tracing::warn!("write-off refused: share without base at {rate_percent}");
+                    let taux = taux_d_un_message(&[rate_percent], locale_des_messages());
+                    let mut args = FluentArgs::new();
+                    args.set("invoice", invoice.clone());
+                    args.set("rate", taux.clone());
+                    build_response(
+                        StatusCode::BAD_REQUEST,
+                        "INVALID_INPUT",
+                        &t_args(
+                            "invoice-error-write-off-share-without-base",
+                            &format!(
+                                "Le reste de la facture {invoice} ne peut pas être soldé : pour ce montant, la base de sa ligne à {taux} % s’arrondit à zéro, mais pas sa TVA. Rien n’a été écrit. Vérifiez le taux de cette ligne. S’il est juste, encaissez le reste, ou annulez les règlements de la facture puis faites un avoir."
+                            ),
+                            &args,
+                        ),
+                    )
+                }
                 DbError::InvalidInput(code) => {
                     tracing::warn!("invalid input: {code}");
                     // Dispatch vers une clé FTL dédiée selon le code métier.
@@ -11334,6 +11424,12 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-vat-period-filed",
             "L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
+        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+        // avec ses `details`), la lecture l'annonce avec ce texte.
+        SettlementCancelBlocker::AccountFrozen => (
+            "reconciliation-cancel-blocked-account-frozen",
+            "Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+        ),
         // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
         // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
         // couvre la date. Clé et repli conservés, le `match` reste exhaustif
@@ -11520,6 +11616,12 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::VatPeriodFiled => (
             "supplier-invoices-cancel-blocked-vat-period-filed",
             "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+        ),
+        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+        // avec ses `details`), la lecture l'annonce avec ce texte.
+        SettlementCancelBlocker::AccountFrozen => (
+            "supplier-invoices-cancel-blocked-account-frozen",
+            "Un compte de l'écriture d'achat de cette facture est gelé à sa date : pour pouvoir annuler la facture, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",

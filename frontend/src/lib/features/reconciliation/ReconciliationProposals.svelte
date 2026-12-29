@@ -130,11 +130,10 @@
 		isAlreadyBooked,
 		isPostedByProvider,
 		postedByProviderNotice,
+		sharedLedgerNotice,
 	} from './already-booked';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
-	// filtrées par `counterpartyAccounts`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { listBankAccounts } from '$lib/features/bank-accounts/bank-accounts.api';
 	// Story 82-5b (AC-3, AC-4) — le code TVA d'un candidat de règle : le composant partagé de la
@@ -194,6 +193,8 @@
 	// Story 43-3 (#823) — modale du règlement groupé.
 	let groupOpen = $state(false);
 	let groupProposal = $state<ReconciliationProposal | null>(null);
+	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
+	// filtrées par `counterpartyAccounts`.
 	let accounts = $state<AccountResponse[]>([]);
 	// γ refactor BS1 — checkbox tx-level top-1 only : selected = Set<txId>
 	// (l'invoiceId top-1 est ré-extrait au moment du submit).
@@ -412,15 +413,22 @@
 	// des comptes ci-dessus), et si le compte bancaire est absent de la liste (archivé, ou
 	// clos depuis la Story 28-4b : `listBankAccounts()` n'en rend aucun des deux) ou non lié.
 	let bankLedgerAccountId = $state<number | null>(null);
+	// #1038 — un autre compte bancaire ouvert est relié au même compte du grand livre.
+	let bankLedgerShared = $state(false);
 	$effect(() => {
 		const mountedBankAccountId = bankAccountId;
 		void (async () => {
 			try {
 				const list = await listBankAccounts();
-				bankLedgerAccountId =
+				const ledger =
 					list.find((ba) => ba.id === mountedBankAccountId)?.journalAccountId ?? null;
+				bankLedgerAccountId = ledger;
+				bankLedgerShared =
+					ledger !== null &&
+					list.some((ba) => ba.id !== mountedBankAccountId && ba.journalAccountId === ledger);
 			} catch {
 				bankLedgerAccountId = null;
+				bankLedgerShared = false;
 			}
 		})();
 	});
@@ -1019,6 +1027,7 @@
 			<tbody>
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
+					{@const sharedLedger = sharedLedgerNotice(p, bankLedgerShared)}
 					<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
 					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
 					{@const postedNotice = postedByProviderNotice(p)}
@@ -1086,30 +1095,31 @@
 									)}
 								{:else if p.notice.code === 'invoice_designated_by_reference'}
 									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
-									     l'état ; les gestes, selon le cas, sont au manuel. Une clé littérale par état. -->
+									     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
+									     Une clé littérale par état. -->
 									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
 									{#if p.notice.invoiceState === 'paid'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-paid',
-											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
 											{ invoice },
 										)}
 									{:else if p.notice.invoiceState === 'cancelled'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-cancelled',
-											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
 											{ invoice },
 										)}
 									{:else if p.notice.invoiceState === 'draft'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-draft',
-											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
 											{ invoice },
 										)}
 									{:else}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-open',
-											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
 											{ invoice },
 										)}
 									{/if}
@@ -1120,6 +1130,12 @@
 									>
 										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
 									</a>
+									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-explanation',
+											'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+										)}
+									</p>
 								{/if}
 							</td>
 						{:else if p.candidates.length === 0}
@@ -1471,7 +1487,7 @@
 									data-testid="already-booked-warning"
 									data-tx-id={p.bankTransactionId}
 								>
-									{warning}
+									{warning}{#if sharedLedger}{' '}{sharedLedger}{/if}
 								</p>
 							</td>
 						</tr>
@@ -1560,6 +1576,7 @@
 				}
 			}}
 			proposal={linkProposal}
+			sharedLedgerText={linkProposal ? sharedLedgerNotice(linkProposal, bankLedgerShared) : null}
 			onSuccess={onLinkSuccess}
 		/>
 

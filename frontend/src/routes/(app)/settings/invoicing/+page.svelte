@@ -21,6 +21,9 @@
 		validateDescriptionTemplate,
 		validateFormatTemplate,
 	} from '$lib/features/invoices/invoice-number-format';
+	import { numberFormatWarnings } from '$lib/features/invoices/number-format-warnings';
+	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import { groupMaxChanged, readGroupMax } from '$lib/features/invoices/group-settlement-max';
 	import {
 		ROUNDING_THRESHOLD_CEILING,
@@ -62,10 +65,8 @@
 	let settings = $state<InvoiceSettingsResponse | null>(null);
 	let accounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC8) : les comptes du grand livre liés à un compte
-	// bancaire non archivé (`listBankAccounts` exclut les archivés). Story 28-4b
-	// (#642, AC12, C-28-4-7) : CLOS compris — le serveur compte un compte bancaire
-	// clos comme lié à son compte comptable (`first_active_bank_account_linked_to`),
-	// d'où le second paramètre `includeClosed = true`. Ensemble vide si la liste
+	// bancaire, CLOS (28-4b, #642) et ARCHIVÉS (#1695) compris : le serveur les compte
+	// tous (`first_active_bank_account_linked_to`). Ensemble vide si la liste
 	// n'a pas pu être lue : pas de filtre, le refus serveur reste le filet.
 	let bankLinkedAccountIds = $state<Set<number>>(new Set());
 	let loading = $state(true);
@@ -257,6 +258,15 @@
 	let formatPreview = $derived(
 		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
+	// #1046, #1058, #1121 — les avis d'un format admis, qui n'empêchent pas d'enregistrer. Exercices
+	// illisibles : seuls restent les avis qui se jugent sur le format lui-même, et l'écran le dit.
+	let fiscalYears = $state<FiscalYearResponse[]>([]);
+	let fiscalYearsFailed = $state(false);
+	/** Les exercices ne sont jugés que si l'un des deux formats emploie l'année ou l'exercice. */
+	let formatsUseYears = $derived(/\{(YEAR|FY)\}/.test(`${format} ${creditNoteFormat}`));
+	let formatWarnings = $derived(
+		formatBlocked ? [] : numberFormatWarnings(format, fiscalYears, { qr: true }),
+	);
 	let creditNoteFormatValidation = $derived(validateFormatTemplate(creditNoteFormat));
 	let creditNoteFormatBlocked = $derived(
 		formatBlocks(
@@ -270,6 +280,9 @@
 	);
 	let creditNoteFormatPreview = $derived(
 		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, previewYear, String(previewYear), 1),
+	);
+	let creditNoteFormatWarnings = $derived(
+		creditNoteFormatBlocked ? [] : numberFormatWarnings(creditNoteFormat, fiscalYears, { qr: false }),
 	);
 	// Story 33-1b (#926) — le numéro interne a une forme fixe (`validate_numbering_template`).
 	let supplierFormatValidation = $derived(
@@ -319,10 +332,14 @@
 	guardUnsavedChanges({ isDirty: () => loadedForm !== null && formValues() !== loadedForm });
 
 	onMount(async () => {
+		void listFiscalYears().then(
+			(years) => (fiscalYears = years),
+			() => (fiscalYearsFailed = true),
+		);
 		try {
 			// Story 15-6c (AC8) : lancée avec les deux autres, mais son échec n'est
 			// pas une erreur de chargement — il laisse simplement les menus non filtrés.
-			const banks = listBankAccounts(false, true).catch(() => []);
+			const banks = listBankAccounts(true, true).catch(() => []);
 			// Story 33-8 (#486) : archivés compris, pour que `withCurrentAccount` résolve un
 			// compte désigné puis archivé ; les filtres ci-dessus ne le proposent à personne.
 			const [s, a] = await Promise.all([getInvoiceSettings(), fetchAccounts(true)]);
@@ -549,9 +566,20 @@
 							{formatValidation.error}
 						</p>
 					{/if}
+					{#each formatWarnings as warning (warning)}
+						<p class="mt-1 text-sm text-amber-800" data-testid="settings-format-warning">{warning}</p>
+					{/each}
 				{:else}
 					<p class="mt-1 text-sm text-destructive" data-testid="settings-format-error">
 						{formatValidation.error}
+					</p>
+				{/if}
+				{#if fiscalYearsFailed && formatsUseYears}
+					<p class="mt-1 text-sm text-text-muted" role="status" data-testid="settings-format-years-unknown">
+						{i18nMsg(
+							'settings-invoicing-format-years-unknown',
+							"Kesh n'a pas pu lire les exercices : il n'a pas vérifié que leurs noms et leurs dates conviennent aux formats des factures et des avoirs. Rechargez la page.",
+						)}
 					</p>
 				{/if}
 			</div>
@@ -585,6 +613,11 @@
 							{creditNoteFormatValidation.error}
 						</p>
 					{/if}
+					{#each creditNoteFormatWarnings as warning (warning)}
+						<p class="mt-1 text-sm text-amber-800" data-testid="settings-credit-note-format-warning">
+							{warning}
+						</p>
+					{/each}
 				{:else}
 					<p class="mt-1 text-sm text-destructive" data-testid="settings-credit-note-format-error">
 						{creditNoteFormatValidation.error}

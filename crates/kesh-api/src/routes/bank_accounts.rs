@@ -36,7 +36,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use kesh_db::entities::JournalEntryWithLines;
 use kesh_db::entities::account::AccountType;
-use kesh_db::entities::audit_log::NewAuditLogEntry;
+use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::{
     BANK_ACCOUNT_BANK_NAME_MAX_CHARS, BANK_ACCOUNT_DESCRIPTION_MAX_CHARS, BankAccount,
     BankAccountKind, NewBankAccount, PROVIDER_ACCOUNT_MAX_CHARS, PROVIDER_STRIPE, PROVIDER_WISE,
@@ -1036,7 +1036,14 @@ fn payout_is_unchanged(
 /// l'unicité, #1475).
 /// `before` est l'état d'avant (le `PUT` le lit sous le `FOR UPDATE` de la
 /// ligne, le pré-vol sur le pool) ; le décompte est une lecture verrouillante.
-/// Sans objet pour un compte qui n'était pas d'un prestataire servi.
+///
+/// #1476 — un compte **ordinaire** qui reçoit des réglages de prestataire : refusé
+/// sous le même code dès qu'il porte une transaction (importée ou saisie) ou un
+/// lot de paiement, dans tout statut ([`AppError::OrdinaryAccountInUse`]). Un
+/// compte qui reste ordinaire n'est pas compté. La course est fermée des deux
+/// côtés : le `PUT` compte sous le `FOR UPDATE` de la ligne, et la création d'un
+/// relevé (`create_import_or_roll_back`) ou d'un lot (`create_batch`) relit
+/// `provider` sous son verrou de clé étrangère.
 async fn refuse_provider_change_in_use(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -1045,6 +1052,15 @@ async fn refuse_provider_change_in_use(
     journal_account_id: Option<i64>,
 ) -> Result<(), AppError> {
     let Some(previous) = before.provider_settings.settings() else {
+        if provider.is_some()
+            && (bank_accounts::count_transactions_locked(conn, company_id, before.id).await? > 0
+                || bank_accounts::count_payment_batches_locked(conn, company_id, before.id).await?
+                    > 0)
+        {
+            return Err(AppError::OrdinaryAccountInUse {
+                bank_account_id: before.id,
+            });
+        }
         return Ok(());
     };
     let changes = match provider {
@@ -1307,8 +1323,7 @@ async fn post_opening_entry_in_tx(
 /// d'arithmétique sur `version` (cf. doc-comment `flip_primary_off_for_company`).
 async fn audit_primary_transition(
     tx: &mut Transaction<'_, MySql>,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     updated: &BankAccount,
     before: &BankAccount,
     new_primary_id: i64,
@@ -1320,13 +1335,10 @@ async fn audit_primary_transition(
         "before": { "is_primary": before.is_primary, "version": before.version },
         "after": { "is_primary": updated.is_primary, "version": updated.version },
     });
-    // Story 17-2a (DC5 cat ii) — `actor_api_key_id` threadé depuis le handler
-    // appelant (current_user.api_key_id) : attribue la mutation au PAT le cas échéant.
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "bank_account.updated",
             "bank_account",
             updated.id,
@@ -1685,8 +1697,7 @@ async fn create_once(
         if let Some((updated_old, before_old)) = demoted_primary.as_ref() {
             audit_primary_transition(
                 &mut tx,
-                current_user.user_id,
-                current_user.api_key_id,
+                current_user.acteur(),
                 updated_old,
                 before_old,
                 new_id,
@@ -1935,7 +1946,7 @@ pub async fn update_bank_account(
     let provider = resulting_provider(&current, &body.paypal, &body.wise, &body.stripe)?;
 
     // Story 38-11b (AC-2, AC-3) — pré-vol de la garde 5 (compte PayPal qui
-    // porte des transactions), avant tout autre refus : un `PUT` qui retire les
+    // porte des transactions ; compte ordinaire employé, #1476), avant tout autre refus : un `PUT` qui retire les
     // réglages d'un compte mouvementé rend `PROVIDER_ACCOUNT_IN_USE`, non le
     // refus de son IBAN absent ni `ACCOUNT_IN_FOREIGN_CURRENCY`. Rejugée sous
     // le verrou de la ligne.
@@ -2130,15 +2141,8 @@ async fn update_once(
         .await?;
 
         if let Some((updated_old, before_old)) = demoted_primary.as_ref() {
-            audit_primary_transition(
-                &mut tx,
-                current_user.user_id,
-                current_user.api_key_id,
-                updated_old,
-                before_old,
-                id,
-            )
-            .await?;
+            audit_primary_transition(&mut tx, current_user.acteur(), updated_old, before_old, id)
+                .await?;
         }
 
         let details = serde_json::json!({

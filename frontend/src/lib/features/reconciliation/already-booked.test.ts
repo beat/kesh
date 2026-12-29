@@ -23,6 +23,7 @@ import {
 	isAlreadyBooked,
 	isPostedByProvider,
 	postedByProviderNotice,
+	sharedLedgerNotice,
 } from './already-booked';
 import type { ReconciliationProposal, TransactionSummary } from './reconciliation.types';
 
@@ -140,5 +141,26 @@ describe('isPostedByProvider et la forme « versement » (Story 74-2, #1596)', (
 	it('sonde : providerPostedCount = 0 garde la forme (b′) du virement', () => {
 		expect(alreadyBookedWarning(prop([0, 1, 1, 0]))).toContain('virement');
 		expect(calls).toEqual(['reconciliation-labels-already-booked-transfer']);
+	});
+});
+
+// #1038 — deux comptes bancaires au même compte du grand livre : la réserve sur l'autre côté.
+describe('sharedLedgerNotice (#1038)', () => {
+	const ligne = (matchedElsewhereCount: number, providerPostedCount = 0) =>
+		({
+			alreadyBooked: {
+				settlementCount: 0,
+				entryCount: 1,
+				matchedElsewhereCount,
+				providerPostedCount,
+			},
+		}) as ReconciliationProposal;
+
+	it('ne parle que d’un virement, sur un compte partagé', () => {
+		expect(sharedLedgerNotice(ligne(1), true)).toContain('Vérifiez la date et le libellé');
+		expect(sharedLedgerNotice(ligne(1), false)).toBeNull();
+		expect(sharedLedgerNotice(ligne(0), true)).toBeNull();
+		expect(sharedLedgerNotice(ligne(1, 1), true)).toBeNull();
+		expect(sharedLedgerNotice({ alreadyBooked: null } as ReconciliationProposal, true)).toBeNull();
 	});
 });

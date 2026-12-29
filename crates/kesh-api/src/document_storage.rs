@@ -1379,17 +1379,19 @@ mod tests {
         );
     }
 
-    /// Hors du fil asynchrone : `store_document` attend le disque (`fsync`). Lu à
-    /// la source, l'effet ne s'observant pas : dans `src/`, chaque appel, écrit
-    /// avec ou sans son module, est **dans** les parenthèses d'un
-    /// `spawn_blocking(`. Les deux écrivains qui restent à corriger sont nommés ;
-    /// le jour où ils le sont, cette liste le dit.
+    /// Hors du fil asynchrone : `store_document` et `restore_document` attendent
+    /// le disque (`fsync`). Lu à la source, l'effet ne s'observant pas : dans
+    /// `src/`, chaque appel, écrit avec ou sans son module, est **dans** les
+    /// parenthèses d'un `spawn_blocking(`. Seule exception, l'import d'une
+    /// sauvegarde : `ecrire_les_pieces` est synchrone, et `routes/admin.rs`
+    /// l'appelle tout entière dans le sien.
     #[test]
     fn les_routes_ecrivent_hors_du_fil_asynchrone() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut fichiers = Vec::new();
         sources_rust(&src, &mut fichiers);
-        let appel = regex::Regex::new(r"\bstore_document(_synchronise)?\(").unwrap();
+        let appel =
+            regex::Regex::new(r"\b(store_document(_synchronise)?|restore_document)\(").unwrap();
         let mut vus: Vec<(String, bool)> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();
@@ -1420,12 +1422,13 @@ mod tests {
         assert_eq!(
             vus,
             [
-                ("inbox_import.rs", false),
+                ("admin_backup/import.rs", false),
+                ("inbox_import.rs", true),
+                ("inbox_import.rs", true),
                 ("routes/issued_invoice_pdf.rs", true),
                 ("routes/journal_entry_documents.rs", true),
-                ("routes/vat_return_documents.rs", false),
             ],
-            "appels de `store_document`, et s'ils sont hors du fil asynchrone"
+            "appels qui écrivent une pièce, et s'ils sont hors du fil asynchrone"
         );
     }
 }

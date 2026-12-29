@@ -26,6 +26,49 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
 
 /**
+ * Story 123-1 (#2321) — attente de la réponse du serveur à « Se déconnecter ». Au-delà,
+ * la session de l'onglet se ferme quand même, et l'écran dit que la déconnexion n'est pas
+ * confirmée ; la requête, elle, n'est pas coupée.
+ */
+export const LOGOUT_CONFIRM_TIMEOUT_MS = 10_000;
+
+/** La page de connexion après une déconnexion que le serveur n'a pas confirmée (#2321). */
+export const LOGOUT_UNCONFIRMED_URL = '/login?reason=logout_unconfirmed';
+
+/** `POST /api/v1/auth/logout` (cookies joints par le navigateur) : `true` si le serveur confirme. */
+function sendLogout(signal: AbortSignal): Promise<boolean> {
+	return fetch('/api/v1/auth/logout', {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({}),
+		signal,
+	}).then(
+		(res) => res.ok,
+		() => false,
+	);
+}
+
+/**
+ * L'écran qui remplace la page quand cet onglet quitte Kesh : attente du serveur, déconnexion
+ * confirmée ou non, session fermée pour inactivité, ou page quittée après l'annonce d'un autre
+ * onglet. Seul `confirmed` dit que la session est fermée : le serveur l'a répondu à cet onglet.
+ */
+export type Leaving = 'waiting' | 'unconfirmed' | 'confirmed' | 'idle' | 'elsewhere';
+
+/**
+ * Story 123-1 (#1180, #1182) — pourquoi un onglet a émis `auth-change`. Lu seulement par un
+ * onglet sous maintien de restauration ; un message sans cause (onglet resté sur une version
+ * antérieure) est traité comme avant.
+ */
+type AuthChangeCause = 'login' | 'logout' | 'expired';
+
+/** Annonce aux autres onglets que la session a changé. */
+function broadcastAuthChange(cause: AuthChangeCause): void {
+	authBroadcast?.postMessage({ type: 'auth-change', cause });
+}
+
+/**
  * Story 86-2 (C-2-4, #2166) — vide les caches tenus par société : les taux de TVA et le magasin
  * des activités. La société est celle de l'utilisateur (portée par son jeton) : une autre société
  * n'entre dans un onglet que par un changement d'identité — `clearSession()`, `logout()`,
@@ -71,6 +114,51 @@ let _currentUser = $state<CurrentUser | null>(null);
 let _hydrated = false;
 
 /**
+ * Story 123-1 (#2321) — cet onglet quitte Kesh. Le layout racine remplace alors toute la page
+ * par `LogoutScreen`. Jamais remis à `null` : l'onglet ne revient à l'application que par un
+ * chargement complet.
+ */
+let _leaving = $state<Leaving | null>(null);
+/** La page de connexion où mène ce départ. */
+let _leaveUrl = $state('/login');
+/** Vrai quand l'avis peut proposer « Réessayer ». */
+let _canRetryLogout = $state(false);
+/** La durée d'inactivité à dire (minutes), `null` si elle est inconnue. */
+let _idleMinutes = $state<number | null>(null);
+/** La dernière déconnexion demandée : sa réponse, et de quoi la couper. */
+let _logout: { answer: Promise<boolean>; stop: AbortController } | null = null;
+/**
+ * L'utilisateur dont cette page montre les données (`userId`), `null` s'il n'y en a pas eu.
+ * `hydrate()` ne le vide jamais : l'identité du moment, elle, est déjà nulle pendant que le
+ * renouvellement s'attend.
+ */
+let _pageUserId: string | null = null;
+/** Compte les messages `auth-change` reçus : seul le dernier peut faire quitter la page. */
+let _authMessages = 0;
+
+/** Remplace la page par l'écran `state`, puis demande la page de connexion `url`. */
+function leaveTo(state: Leaving, url: string): void {
+	_leaving = state;
+	_leaveUrl = url;
+	window.location.replace(url);
+}
+
+/**
+ * Story 123-1 — une identité relue du serveur (`/me`, renouvellement) est-elle celle d'un autre
+ * que l'utilisateur de cette page ? Oui : les cookies ont changé de main dans un autre onglet, et
+ * la page est quittée pour l'accueil du nouveau venu. Non sous maintien de restauration (le
+ * compte rendu se lit). Rend `true` si l'appelant ne doit pas poser l'identité ; de même dans un
+ * onglet qui part déjà. Pas de boucle : `leaveTo` n'annonce rien, la page chargée repart de zéro.
+ */
+function leaveIfAnotherUser(userId: string): boolean {
+	if (_leaving !== null) return true;
+	if (_pageUserId === null || _pageUserId === userId || authState.restoreHold) return false;
+	_currentUser = null; // la garde de saisie ne retient pas ce départ
+	leaveTo('elsewhere', '/');
+	return true;
+}
+
+/**
  * Story v0172-session (0.17.3, C-v0172s-50) — **transit** des champs
  * d'inactivité de la dernière réponse de connexion, de renouvellement ou de
  * `/me`, que le layout racine passe à `sessionIdle.start()`. La durée N et
@@ -95,15 +183,16 @@ let _rememberDevice = $state<boolean>(false);
  * de restauration seul (`holdForRestore`) ; levé par `releaseRestoreHold()`,
  * `logout()` et `clearSession()` — **jamais par `login()`**, que le
  * renouvellement réussi appelle (`api-client.ts`, `doRefresh`) : sinon un
- * renouvellement pendant l'import l'effacerait. `hydrate()` ne le lève pas non
- * plus (revue P1, B1-2) : relancé par la diffusion `auth-change` d'un autre
- * onglet, il efface l'identité sans rediriger — le compte rendu reste lu, et le
- * maintien s'éteint par le panneau ou à son échéance (fiche 36-5, *Hors
- * périmètre*). Sous maintien, le chemin 401 du client ne renvoie pas à la
+ * renouvellement pendant l'import l'effacerait. Une connexion faite dans un
+ * **autre onglet** le lève pendant la lecture du compte rendu (#1182) ; une session
+ * expirée dans un autre onglet n'efface pas l'identité affichée ici (#1180). Sous maintien, le chemin 401 du client ne renvoie pas à la
  * connexion et le module de session ne ferme pas au-delà de l'échéance
  * d'inactivité ; il n'étend rien au serveur.
+ *
+ * `owner` (#1193) : le panneau qui l'a posé, seul à pouvoir le lever ou le raccourcir.
+ * `reading` : l'import est fini, le compte rendu se lit.
  */
-let _restoreHoldUntil: number | null = null;
+let _restoreHold: { until: number; owner?: symbol; reading: boolean } | null = null;
 
 /**
  * Story 120-5b (#903) — la fermeture pour inactivité est en cours dans cet onglet
@@ -154,13 +243,14 @@ export interface LoginPayload {
 	rememberDevice?: boolean;
 }
 
-/** Le marqueur d'une fermeture pour inactivité : `/login?reason=idle`. */
-function isIdleClosurePage(): boolean {
-	if (typeof window === 'undefined') return false;
-	return (
-		window.location.pathname === '/login' &&
-		new URLSearchParams(window.location.search).get('reason') === 'idle'
-	);
+/**
+ * La page de connexion après une fermeture voulue : pour inactivité (`reason=idle`), ou après
+ * « Se déconnecter » sans réponse du serveur (`reason=logout_unconfirmed`, #2321).
+ */
+function isClosedSessionPage(): boolean {
+	if (typeof window === 'undefined' || window.location.pathname !== '/login') return false;
+	const reason = new URLSearchParams(window.location.search).get('reason');
+	return reason === 'idle' || reason === 'logout_unconfirmed';
 }
 
 export const authState = {
@@ -191,34 +281,73 @@ export const authState = {
 		return _rememberDevice;
 	},
 
+	/** Story 123-1 (#2321) — l'écran de départ de cet onglet ; `null` tant qu'il reste dans Kesh. */
+	get leaving(): Leaving | null {
+		return _leaving;
+	},
+	/** La page de connexion où mène ce départ (bouton de `LogoutScreen`). */
+	get leaveUrl(): string {
+		return _leaveUrl;
+	},
+	/** Vrai quand l'avis peut proposer « Réessayer » : aucune session neuve ouverte ailleurs. */
+	get canRetryLogout(): boolean {
+		return _canRetryLogout;
+	},
+	/** Minutes d'inactivité à dire dans l'état `idle` ; `null` si elles sont inconnues. */
+	get idleMinutes(): number | null {
+		return _idleMinutes;
+	},
+	/**
+	 * La session se ferme pour inactivité (`session-idle`) : la page disparaît tout de suite,
+	 * sans attendre le serveur. `session-idle` demande ensuite `leaveUrl`.
+	 */
+	beginIdleLeave(minutes: number | null): void {
+		_leaving = 'idle';
+		_leaveUrl = `/login?reason=idle&minutes=${minutes ?? ''}`;
+		_idleMinutes = minutes;
+	},
+
 	/** Story 36-5 (#931) — vrai tant que le maintien de restauration n'est ni levé ni échu. */
 	get restoreHold(): boolean {
-		return _restoreHoldUntil !== null && Date.now() < _restoreHoldUntil;
+		return _restoreHold !== null && Date.now() < _restoreHold.until;
 	},
 	/**
 	 * Story 36-5 (#931) — pose ou réarme le maintien pour `durationMs` à partir de
 	 * maintenant ; **remplace** toute échéance précédente, plus longue ou plus courte.
+	 * `reading` : vrai une fois l'import réussi, pendant la lecture du compte rendu.
 	 */
-	holdForRestore(durationMs: number): void {
-		_restoreHoldUntil = Date.now() + durationMs;
+	holdForRestore(durationMs: number, options?: { owner?: symbol; reading?: boolean }): void {
+		_restoreHold = {
+			until: Date.now() + durationMs,
+			owner: options?.owner,
+			reading: options?.reading === true,
+		};
 	},
 	/**
 	 * Story 36-5 (#931, revue P1, E1-2) — ramène l'échéance du maintien à au plus
 	 * `durationMs` à partir de maintenant ; ne l'allonge jamais, et ne pose rien
-	 * sans maintien.
+	 * sans maintien, ni sur celui d'un autre (#1193).
 	 */
-	shortenRestoreHold(durationMs: number): void {
-		if (_restoreHoldUntil === null) return;
-		_restoreHoldUntil = Math.min(_restoreHoldUntil, Date.now() + durationMs);
+	shortenRestoreHold(durationMs: number, owner?: symbol): void {
+		if (_restoreHold === null || _restoreHold.owner !== owner) return;
+		_restoreHold.until = Math.min(_restoreHold.until, Date.now() + durationMs);
 	},
-	/** Story 36-5 (#931) — lève le maintien. Idempotente. */
-	releaseRestoreHold(): void {
-		_restoreHoldUntil = null;
+	/**
+	 * Story 36-5 (#931) — lève le maintien que `owner` a posé (#1193). Idempotente. Rend `true`
+	 * s'il était encore posé, échu ou non : `false` dit qu'un autre l'a levé (#1182).
+	 */
+	releaseRestoreHold(owner?: symbol): boolean {
+		if (_restoreHold === null || _restoreHold.owner !== owner) return false;
+		_restoreHold = null;
+		return true;
 	},
 
-	/** Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet. */
+	/**
+	 * Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet, et pendant
+	 * tout autre départ (#2321) : une page qui se ferme ne renouvelle plus sa session.
+	 */
 	get idleClosing(): boolean {
-		return _idleClosing;
+		return _idleClosing || _leaving !== null;
 	},
 	set idleClosing(value: boolean) {
 		_idleClosing = value;
@@ -239,6 +368,8 @@ export const authState = {
 	 * autres tabs resync via `hydrate()`.
 	 */
 	login(payload: LoginPayload, options?: { broadcast?: boolean }) {
+		// Story 123-1 — sans annonce, c'est un renouvellement (`doRefresh`), non une connexion.
+		if (options?.broadcast === false && leaveIfAnotherUser(payload.userId)) return;
 		// Story 86-2 (C-2-4, #2166) : une autre identité (ou aucune avant) vide les caches de
 		// société ; le renouvellement silencieux (même utilisateur) les garde.
 		if (_currentUser?.userId !== payload.userId) viderCachesDeSociete();
@@ -249,6 +380,7 @@ export const authState = {
 			username: payload.username,
 			role: payload.role,
 		};
+		_pageUserId = payload.userId;
 		_expiresIn = payload.expiresIn;
 		_idleTimeoutMinutes = payload.idleTimeoutMinutes;
 		_idleExpiresIn = payload.idleExpiresIn;
@@ -258,9 +390,7 @@ export const authState = {
 		// une autre tab → broadcast → cette tab re-hydrate via login()).
 		_setupRequired = false;
 		_hydrated = true;
-		if (options?.broadcast !== false) {
-			authBroadcast?.postMessage({ type: 'auth-change' });
-		}
+		if (options?.broadcast !== false) broadcastAuthChange('login');
 	},
 
 	/**
@@ -284,9 +414,10 @@ export const authState = {
 	 * appelée à nouveau si l'app détecte un état desynchronisé.
 	 */
 	clearSession(options?: { broadcast?: boolean }) {
-		_restoreHoldUntil = null; // Story 36-5
+		_restoreHold = null; // Story 36-5
 		_expiresIn = null;
 		_currentUser = null;
+		_pageUserId = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -301,25 +432,33 @@ export const authState = {
 		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
 		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
-		if (options?.broadcast !== false) {
-			authBroadcast?.postMessage({ type: 'auth-change' });
-		}
+		if (options?.broadcast !== false) broadcastAuthChange('expired');
 	},
 
-	async logout() {
-		// Story 36-5 — le maintien est levé AVANT la requête : elle n'a pas de délai
-		// d'abandon, et une déconnexion pendue ou en échec ne doit pas le laisser posé.
-		_restoreHoldUntil = null;
-		// POST /api/v1/auth/logout avec credentials: 'include' — le browser
-		// envoie automatiquement le cookie HttpOnly. Pas de body refresh_token.
-		await fetch('/api/v1/auth/logout', {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({}),
-		}).catch(() => {});
+	/**
+	 * Déconnecte au serveur, puis efface la session de l'onglet, quelle que soit la réponse.
+	 * Rend `true` si le serveur a confirmé ; `false` s'il a refusé, s'il est injoignable ou s'il
+	 * n'a pas répondu en `LOGOUT_CONFIRM_TIMEOUT_MS` (Story 123-1, #2321) : la session peut
+	 * alors vivre encore, cookies compris, que le JavaScript ne peut pas effacer. La requête
+	 * n'est pas coupée pour autant : un serveur lent peut encore l'honorer.
+	 */
+	async logout(): Promise<boolean> {
+		// Story 36-5 — le maintien est levé AVANT la requête : une déconnexion lente ou en
+		// échec ne doit pas le laisser posé.
+		_restoreHold = null;
+		_logout?.stop.abort(); // « Réessayer » : une seule requête à la fois.
+		const stop = new AbortController();
+		const answer = sendLogout(stop.signal);
+		_logout = { answer, stop };
+		let deadline: ReturnType<typeof setTimeout> | undefined;
+		const tooLate = new Promise<false>((resolve) => {
+			deadline = setTimeout(() => resolve(false), LOGOUT_CONFIRM_TIMEOUT_MS);
+		});
+		const confirmed = await Promise.race([answer, tooLate]);
+		clearTimeout(deadline);
 		_expiresIn = null;
 		_currentUser = null;
+		_pageUserId = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -333,7 +472,8 @@ export const authState = {
 		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
 		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
-		authBroadcast?.postMessage({ type: 'auth-change' });
+		broadcastAuthChange('logout');
+		return confirmed;
 	},
 
 	/**
@@ -341,11 +481,30 @@ export const authState = {
 	 * chargement complet (`location.replace` : la page quittée ne reste pas dans
 	 * l'historique, et aucun état de la session ne survit dans la SPA). Geste du
 	 * bouton « Se déconnecter » du menu de l'application et de l'écran neutre de
-	 * l'assistant (Story 113-1, #2072).
+	 * l'assistant (Story 113-1, #2072), et de « Se reconnecter » après une restauration.
+	 *
+	 * Story 123-1 (#2321) — dès le clic, la page fait place à `LogoutScreen` (`leaving`) ; un
+	 * second appel est sans effet, sauf depuis « Réessayer ». Déconnexion non confirmée (une
+	 * exception en est une) : l'avis s'affiche dans la page déjà chargée, et l'adresse devient
+	 * celle de l'avis, sans charger : recharger ne ramène pas les comptes. La requête reste en
+	 * vol ; confirmée même tard, elle mène à `/login`.
 	 */
 	async logoutAndLeave() {
-		await authState.logout();
-		window.location.replace('/login');
+		if (_leaving !== null && !_canRetryLogout) return;
+		_leaving = 'waiting';
+		_canRetryLogout = false;
+		if (!(await authState.logout().catch(() => false))) {
+			_leaveUrl = LOGOUT_UNCONFIRMED_URL;
+			_leaving = 'unconfirmed';
+			window.history.replaceState(window.history.state, '', LOGOUT_UNCONFIRMED_URL);
+			const last = _logout;
+			_canRetryLogout = !last?.stop.signal.aborted;
+			if (!(await last?.answer) || last?.stop.signal.aborted) return;
+			// Les autres onglets ont lu `/me` trop tôt : ils quittent maintenant.
+			broadcastAuthChange('logout');
+		}
+		_canRetryLogout = false;
+		leaveTo('confirmed', '/login');
 	},
 
 	/**
@@ -394,8 +553,9 @@ export const authState = {
 		// Story v0172-session (0.17.3, C-v0172s-48) — sur la page de fermeture
 		// pour inactivité, AUCUNE requête : ni `/me`, ni renouvellement. Un
 		// rechargement de cette page ne rétablit rien, même si la déconnexion au
-		// serveur n'était pas arrivée.
-		if (isIdleClosurePage()) {
+		// serveur n'était pas arrivée. De même après une déconnexion non confirmée
+		// (Story 123-1, #2321) : `/me` rendrait la session que l'utilisateur a quittée.
+		if (isClosedSessionPage()) {
 			_currentUser = null;
 			_expiresIn = null;
 			_rememberDevice = false; // Story 2067b
@@ -437,12 +597,13 @@ export const authState = {
 					_currentUser = null;
 					_expiresIn = null;
 					_rememberDevice = false; // Story 2067b
-				} else {
+				} else if (!leaveIfAnotherUser(String(body.userId))) {
 					_currentUser = {
 						userId: String(body.userId),
 						username: body.username,
 						role: body.role,
 					};
+					_pageUserId ??= String(body.userId);
 					_expiresIn = body.expiresIn;
 					// Story v0172-session — affectation directe, sans `login()` :
 					// les champs d'inactivité transitent aussi.
@@ -545,9 +706,35 @@ authBroadcast?.addEventListener('message', (event) => {
 		// Story 86-2 (C-2-4, #2166) : l'identité a pu changer dans l'autre onglet — `hydrate()` lit
 		// `/me` sans passer par `clearSession()` ni `login()`, d'où la remise à zéro ici.
 		viderCachesDeSociete();
+		// Story 123-1 — l'onglet lit le compte rendu d'une restauration (ou l'attend). Sa session
+		// est morte au serveur : la dire expirée ailleurs n'apprend rien, et relire `/me`
+		// effacerait l'identité autour du compte rendu (#1180). Une **déconnexion** voulue, elle,
+		// s'applique ici comme partout.
+		const cause: unknown = event.data.cause;
+		// #2321 — cet onglet quitte Kesh : il ne reprend aucune identité. Une session neuve, ouverte
+		// ailleurs, coupe sa déconnexion en vol, dont la réponse effacerait les cookies neufs, et
+		// retire « Réessayer », qui la fermerait ; un message sans cause peut en être une.
+		if (_leaving !== null) {
+			if (cause !== 'logout' && cause !== 'expired') {
+				_logout?.stop.abort();
+				_canRetryLogout = false;
+			}
+			return;
+		}
+		if (cause === 'expired' && authState.restoreHold) return;
+		// #1182 — une session neuve ne vit pas sous le maintien de l'ancienne. Pendant l'import,
+		// il reste : cette session-là s'éteindra avec la restauration.
+		if (cause === 'login' && _restoreHold?.reading) _restoreHold = null;
 		_hydrated = false;
-		// Re-déclenche hydrate asynchroniquement — pas besoin d'await ici,
-		// l'API reactive Svelte propagera la mise à jour du state aux callers.
-		void authState.hydrate();
+		const message = ++_authMessages;
+		void authState.hydrate().then(() => {
+			// Story 123-1 — la session est morte au serveur : la page ne garde pas ses chiffres à
+			// l'écran. Non : si elle vit encore (celle d'un autre : `leaveIfAnotherUser`), si `/me`
+			// n'a pas répondu (l'identité reste), si un message plus récent est arrivé (session
+			// neuve), ni sous maintien de restauration (le compte rendu se lit). Une page qui n'a jamais eu d'identité (connexion) ne part pas.
+			if (_pageUserId === null || _currentUser !== null || message !== _authMessages) return;
+			if (_leaving !== null || authState.restoreHold) return;
+			leaveTo('elsewhere', cause === 'expired' ? '/login?reason=session_expired' : '/login');
+		});
 	}
 });

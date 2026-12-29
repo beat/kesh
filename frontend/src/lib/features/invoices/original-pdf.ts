@@ -18,7 +18,7 @@ export interface OriginalPdfState {
 	gestures: OriginalPdfGesture[];
 }
 
-/** `gone` : le dernier téléchargement a rendu `410 INVOICE_PDF_GONE`. */
+/** `gone` : le dernier téléchargement a dit le fichier disparu (`410 INVOICE_PDF_GONE`) ou, d'un original, altéré. */
 export function originalPdfState(invoice: PdfFields, gone: boolean): OriginalPdfState {
 	const external = invoice.pdfOrigin === 'external';
 	const present = !!invoice.pdfFrozenAt;

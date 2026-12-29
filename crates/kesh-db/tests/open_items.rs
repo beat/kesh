@@ -1060,6 +1060,59 @@ async fn proposals_load_filters_candidates(pool: MySqlPool) {
     assert_eq!((p.items.len(), p.total, p.limit), (1, 2, 1));
 }
 
+/// #2018 — une écriture dont **un** compte (ici la contrepartie) est gelé
+/// complètement à sa date n'est ni lettrable à la main ni proposée ; sous un gel
+/// des montants, elle le reste.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_fully_frozen_entry_is_neither_letterable_nor_proposed(pool: MySqlPool) {
+    let m = monde(&pool).await;
+    let (_, a) = ligne(&pool, &m, m.fy, jours_avant(20), dec!(100)).await;
+    let (_, b) = ligne(&pool, &m, m.fy, jours_avant(5), dec!(-100)).await;
+    let etat = |colonne: &'static str| {
+        let (pool, compte) = (pool.clone(), m.s.accounts["2000"]);
+        async move {
+            sqlx::query(
+                "UPDATE accounts SET frozen_full_through = NULL, frozen_amounts_through = NULL \
+                 WHERE id = ?",
+            )
+            .bind(compte)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(&format!("UPDATE accounts SET {colonne} = ? WHERE id = ?"))
+                .bind(jours_avant(10))
+                .bind(compte)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    etat("frozen_amounts_through").await;
+    let v = vue(&pool, &m, aujourdhui()).await;
+    assert!(item(&v, a).manually_letterable && item(&v, b).manually_letterable);
+    let p = propositions(&pool, &m, 100).await.unwrap();
+    assert_eq!(paires(&p), vec![(a, b)]);
+
+    etat("frozen_full_through").await;
+    let v = vue(&pool, &m, aujourdhui()).await;
+    assert!(!item(&v, a).manually_letterable, "gelée à sa date");
+    assert!(item(&v, b).manually_letterable, "après la borne");
+    let p = propositions(&pool, &m, 100).await.unwrap();
+    assert_eq!(paires(&p), vec![]);
+    // Le geste refuse la même chose.
+    let mut tx = pool.begin().await.unwrap();
+    let r = letterings::create_group_in_tx(
+        &mut tx,
+        m.company(),
+        &[a, b],
+        Origin::Manual,
+        Mode::Manual,
+        m.actor(),
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::AccountFrozen { .. })));
+}
+
 /// AC5 — une ligne seulement rapprochée d'une transaction bancaire reste
 /// candidate, porte son `document`, et la paire contre-passation/origine
 /// délettrée passe en tête.

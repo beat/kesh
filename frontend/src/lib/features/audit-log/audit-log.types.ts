@@ -13,7 +13,8 @@ export interface AuditLogEntry {
 	createdAt: string;
 	/** Le nom de l'auteur AU MOMENT de l'écriture (instantané, pas une jointure). */
 	actorLabel: string;
-	actorType: 'user' | 'api_key';
+	/** `mcp_key` : une clé du serveur MCP, au nom de son créateur (#1057). */
+	actorType: 'user' | 'api_key' | 'mcp_key';
 	actorApiKeyId: number | null;
 	userId: number;
 	/** Le code technique de l'action (`contact.created`) — sert aux sélecteurs, jamais affiché. */

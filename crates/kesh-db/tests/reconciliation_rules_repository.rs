@@ -108,7 +108,7 @@ fn make_rule(
     }
 }
 
-/// Comme [`make_rule`] mais avec un projet analytique par défaut (Story 19-5).
+/// Comme [`make_rule`] mais avec un compte analytique par défaut (Story 19-5).
 fn make_rule_with_project(
     label: &str,
     match_type: ReconciliationMatchType,
@@ -130,7 +130,7 @@ fn make_rule_with_project(
     }
 }
 
-/// Crée un projet analytique (Story 19-5) et retourne son id. `archived`
+/// Crée un compte analytique (Story 19-5) et retourne son id. `archived`
 /// contrôle l'état pour tester les rejets. Calqué sur
 /// `supplier_invoices_repository.rs::make_project`.
 async fn make_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
@@ -739,7 +739,7 @@ async fn increment_applied_count_atomic(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
-// Story 19-5 — projet analytique par défaut sur une règle (AC #3-#5, #20).
+// Story 19-5 — compte analytique par défaut sur une règle (AC #3-#5, #20).
 // ---------------------------------------------------------------------------
 
 /// Create avec `default_project_id` valide → relu correctement.

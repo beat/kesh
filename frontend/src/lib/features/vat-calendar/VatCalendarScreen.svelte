@@ -436,11 +436,12 @@
 				{@const inst = d.instalments}
 				<section class="space-y-2" data-testid="vat-calendar-instalments" data-source={inst.source}>
 					<h2 class="text-lg font-semibold">{i18nMsg('vat-calendar-instalments-title', 'Acomptes')}</h2>
-					{#if inst.source === 'legal'}
+					<!-- #2263 : tant qu'un acompte légal n'est pas saisi, liste mêlée comprise. -->
+					{#if inst.items.some((a) => a.instalmentId === null)}
 						<p class="text-sm" data-testid="vat-calendar-instalments-legal">
 							{i18nMsg(
 								'vat-calendar-instalments-legal',
-								'Échéances légales : saisissez les acomptes facturés par l’AFC pour suivre leur paiement.',
+								'Acomptes non saisis : seule leur échéance légale est connue. Saisissez ceux que l’AFC a facturés pour suivre leur paiement.',
 							)}
 							<!-- Story 87-5b (AC-10) — vers l'écran des acomptes de l'année. -->
 							<a class={LINK_CLASS} href={vatInstalmentsHref(d.year)} data-testid="vat-calendar-instalments-link"

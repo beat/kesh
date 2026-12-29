@@ -152,6 +152,20 @@ describe('la page', () => {
 		);
 	});
 
+	// Story 120-10 (#2284) — un ancien nom de fichier, ou un auteur, porte encore U+202E dans la trace.
+	it('un texte reçu se lit dans l’ordre de ses caractères : détail et auteur (mutation : `retirerLaDirection` ou `isolateName` retiré)', async () => {
+		const details = { original_filename: 'quittance\u202Elmx.pdf' };
+		listMock.mockResolvedValue(page1([entry({ actorLabel: 'clé\u202Etset', details })]));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('audit-log-details-toggle'));
+		expect(getByTestId('audit-log-details').textContent).toBe('{\n  "original_filename": "quittancelmx.pdf"\n}');
+		const rangee = getByTestId('audit-log-row').textContent;
+		expect(rangee).toContain('clétset');
+		expect(rangee).not.toContain('\u202E');
+		// La donnée reçue, elle, ne change pas.
+		expect(details.original_filename).toBe('quittance\u202Elmx.pdf');
+	});
+
 	// Story 58-5 (#1154) — « N° » ne touche plus « Détails » : chaque colonne sauf la dernière porte
 	// `pr-4`, en-tête et cellules. Mutations : `pr-4` retiré du `td` « N° » seul ; du `th` « N° » ;
 	// de la deuxième colonne (Auteur).
@@ -161,6 +175,23 @@ describe('la page', () => {
 		);
 		const { findByTestId } = render(Page);
 		expectTableauEspace(await findByTestId('audit-log-table'), 'journal d’audit');
+	});
+
+	it('nomme la clé du serveur MCP, la clé API, et rien pour une session (#1057)', async () => {
+		listMock.mockResolvedValue(
+			page1([
+				entry({ id: 1, actorType: 'mcp_key' }),
+				entry({ id: 2, actorType: 'api_key', actorApiKeyId: 9 }),
+				entry({ id: 3 }),
+			]),
+		);
+		const { findAllByTestId } = render(Page);
+		const lignes = await findAllByTestId('audit-log-row');
+		expect(lignes.map((l) => l.children[1].textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'comptable (clé du serveur MCP)',
+			'comptable (clé API)',
+			'comptable',
+		]);
 	});
 
 	it('état vide', async () => {

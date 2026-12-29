@@ -33,10 +33,9 @@
 		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — libellés des lignes ; les comptes du règlement
-	// sont filtrés à l'entrée de `SettleInvoiceDialog`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
@@ -569,8 +568,9 @@
 		try {
 			const relue = await rereadInvoiceAndReminders();
 			if (relue.version !== versionAvant) clearSettleNotice();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -663,7 +663,7 @@
 		try {
 			invoice = await getInvoice(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -714,6 +714,7 @@
 		}
 	});
 
+	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	let accounts = $state<AccountResponse[]>([]);
 	let invoiceSettings = $state<InvoiceSettingsResponse | null>(null);
 
@@ -1139,8 +1140,9 @@
 		try {
 			// Story 67-1b (D35) : la facture avec l'historique des rappels.
 			await rereadInvoiceAndReminders();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -1216,6 +1218,8 @@
 	// ⛔ Story 24-3 (#372) : plus de « dé-marquer ». Annuler un règlement demande
 	// une CONTRE-PASSATION, pas un retrait de drapeau — c'est la liste des
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
+	// fx-filtre-comptes : exempté — les comptes du règlement sont filtrés à l'entrée
+	// de `SettleInvoiceDialog`.
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
 	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
@@ -1643,6 +1647,9 @@
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
+			// #2313 — un original altéré se rejoint comme un original perdu ; un PDF de Kesh
+			// altéré, lui, s'écarte d'abord du dossier : « Refiger » serait refusé.
+			if (isApiError(err) && err.code === 'INVOICE_PDF_INTEGRITY' && originalPdf?.external) pdfGone = true;
 			notifyError(pdfErrorMessage(err));
 			// Story 115-2b : l'original a été détaché depuis l'affichage ; les gestes suivent l'état relu.
 			if (isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') await rereadAfterGesture();
@@ -2593,7 +2600,12 @@
 			if (!o) refreezeError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!refreezeSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('invoice-pdf-refreeze-title', 'Refiger le document ?')}
@@ -2624,6 +2636,7 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
+					disabled={refreezeSubmitting}
 					data-testid="invoice-pdf-refreeze-cancel"
 					onclick={() => (refreezeOpen = false)}
 				>
@@ -3076,7 +3089,12 @@
 			if (!o) creditNoteError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : comme *Refiger*, la fenêtre attend la réponse. -->
+		<Dialog.Content
+			escapeKeydownBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!creditNoteSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
@@ -3133,6 +3151,7 @@
 						creditNoteOpen = false;
 						creditNoteError = '';
 					}}
+					disabled={creditNoteSubmitting}
 					data-testid="invoice-credit-note-close"
 				>
 					{creditNoteBlockedBySettlement

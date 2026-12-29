@@ -407,8 +407,7 @@ async fn create_under_lock(
     if let Err(e) = insert_canonical_audit_log(
         &mut tx,
         ImportAuditAction::EnteredManually,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         header.id,
         &header.filename,
         header.transaction_count,

@@ -66,6 +66,7 @@
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import type { ApiError } from '$lib/shared/types/api';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -212,7 +213,7 @@
 	let noEligibleBankAccount = $state(false);
 	let projects = $state<ProjectResponse[]>([]);
 
-	/** Libellé du projet analytique affecté (Story 19-3), ou `null`. */
+	/** Libellé du compte analytique affecté (Story 19-3), ou `null`. */
 	const projectLabel = $derived.by(() => {
 		const pid = invoice?.projectId;
 		if (pid == null) return null;
@@ -353,8 +354,8 @@
 	 * #1018 — **un seul geste à la fois** : tant qu'un geste qui écrit, ou la relecture qui le
 	 * suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas.
 	 * Aucune réponse ne peut ainsi en croiser une autre. La navigation et la lecture du document
-	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche. Angle mort :
-	 * ce délai cesse aux en-têtes, un corps de réponse qui ne finit pas garde la fiche occupée.
+	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche, même si
+	 * la réponse s'interrompt en route (#2322).
 	 */
 	let gesteEnVol = $state(false);
 
@@ -402,7 +403,7 @@
 			);
 			projects = projs;
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -1668,7 +1669,12 @@
 <!-- Story v017-4b (#849, AC-22) — les confirmations du cycle : chacune dit ce qui va
      s'écrire. Patron de la fiche client (`invoices/[id]/+page.svelte`). -->
 <Dialog.Root bind:open={validateOpen}>
-	<Dialog.Content data-testid="supplier-invoice-validate-dialog">
+	<Dialog.Content
+		data-testid="supplier-invoice-validate-dialog"
+		escapeKeydownBehavior={gesteEnVol ? 'ignore' : 'close'}
+		interactOutsideBehavior={gesteEnVol ? 'ignore' : 'close'}
+		showCloseButton={!gesteEnVol}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('supplier-invoices-validate-confirm-title', 'Valider la facture ?')}</Dialog.Title>
 		</Dialog.Header>
@@ -1733,7 +1739,7 @@
 			</div>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (validateOpen = false)}>
+			<Button variant="outline" onclick={() => (validateOpen = false)} disabled={gesteEnVol}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
 			{#if validateRefusal}
@@ -1753,7 +1759,12 @@
 </Dialog.Root>
 
 <Dialog.Root bind:open={unvalidateOpen}>
-	<Dialog.Content data-testid="supplier-invoice-unvalidate-dialog">
+	<Dialog.Content
+		data-testid="supplier-invoice-unvalidate-dialog"
+		escapeKeydownBehavior={gesteEnVol ? 'ignore' : 'close'}
+		interactOutsideBehavior={gesteEnVol ? 'ignore' : 'close'}
+		showCloseButton={!gesteEnVol}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('supplier-invoices-unvalidate-confirm-title', 'Repasser la facture en brouillon ?')}</Dialog.Title>
 		</Dialog.Header>
@@ -1784,7 +1795,7 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (unvalidateOpen = false)}>
+			<Button variant="outline" onclick={() => (unvalidateOpen = false)} disabled={gesteEnVol}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
 			<Button
@@ -1800,7 +1811,12 @@
 </Dialog.Root>
 
 <Dialog.Root bind:open={deleteOpen}>
-	<Dialog.Content data-testid="supplier-invoice-delete-dialog">
+	<Dialog.Content
+		data-testid="supplier-invoice-delete-dialog"
+		escapeKeydownBehavior={gesteEnVol ? 'ignore' : 'close'}
+		interactOutsideBehavior={gesteEnVol ? 'ignore' : 'close'}
+		showCloseButton={!gesteEnVol}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('supplier-invoices-delete-confirm-title', 'Supprimer le brouillon ?')}</Dialog.Title>
 		</Dialog.Header>
@@ -1820,7 +1836,7 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (deleteOpen = false)}>
+			<Button variant="outline" onclick={() => (deleteOpen = false)} disabled={gesteEnVol}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
 			<Button

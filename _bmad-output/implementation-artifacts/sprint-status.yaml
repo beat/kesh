@@ -2084,9 +2084,32 @@ development_status:
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
 
+  # Epic 123 — Nos défauts, vague 3 : session, TVA, audit, rapprochement, comptes, messages et sauvegarde ; sans migration ;
+  # une release après l'Epic 122, sur lequel il est posé ; fichier epic-123-session-tva-audit-et-sauvegarde.md
+  epic-123: in-progress  # sept stories réunies sur huit, 28 issues corrigées ; quatre changements d'API à accepter (#1057, #1291 et #1380, #954 deux fois) ; gate et E2E complets à jouer
+  123-1-session-et-requetes: review
+  123-2-tva-transitions-et-changements: in-progress
+  123-3-tva-courses-et-bornes: review
+  123-4-audit-et-serveur-mcp: review
+  123-5-rapprochement: review
+  123-6-comptes-designes-et-numerotation: review
+  123-7-reponses-perdues-et-messages: review
+  123-8-sauvegarde-et-base: review
+  epic-123-retrospective: optional
+
+  # Epic 122 — Nos défauts P3 et P4, vague 2 : rapports, TVA, revues des prestataires et pièces ; sans migration ;
+  # une release après l'Epic 121, sur lequel il est posé ; fichier epic-122-rapports-tva-et-pieces.md
+  epic-122: in-progress  # 45 issues corrigées, les cinq stories réunies ; trois changements d'API (#2019, #2260, #2263) ; gate et E2E complets à jouer
+  122-1-rapports-et-pdf: review
+  122-2-tva-serveur: review
+  122-3-tva-ecrans: review
+  122-4-prestataires-revues: review
+  122-5-pieces-gardes-et-textes: review
+  epic-122-retrospective: optional
+
   # Epic 121 — Nos défauts P3 et P4, vague 1 : prestataires et multi-devises (accord de Guy du 2026-12-28) ; sans migration ;
   # première release où il est prêt après la 0.32.0 ; fichier epic-121-prestataires-et-devises.md
-  epic-121: in-progress  # 45 issues corrigées ; #1476, #1480 et #1482 sorties (décision) ; gate et E2E complets à jouer
+  epic-121: in-progress  # 46 issues corrigées, #1476 comprise (un refus d'API neuf) ; sur décision, #1480 gardée et #1482 fermée sans changement ; gate et E2E complets à jouer
   121-1-prestataires-lecture-et-telechargement: review
   121-2-prestataires-acceptation-et-verrous: review
   121-3-prestataires-ecrans: review
@@ -2111,6 +2134,7 @@ development_status:
   120-7c-document-fournisseur: in-progress
   120-8-tests-et-dette-devises: in-progress
   120-9-tests-et-documentation-prestataires: in-progress
+  120-10-noms-des-pieces-de-tva: in-progress
   epic-120-retrospective: optional
   # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
   epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort

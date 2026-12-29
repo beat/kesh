@@ -61,7 +61,7 @@ use sqlx::{MySql, Transaction};
 
 use crate::AppState;
 use crate::errors::{AppError, t};
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
 use crate::routes::api_keys::ensure_not_pat;
@@ -81,7 +81,7 @@ use crate::services::depots_tva::{
     refus_du_brouillon_orphelin_in_tx, xml_de_l_instantane,
 };
 use crate::services::paiement_tva;
-use crate::services::parametres::annee_unique;
+use crate::services::parametres::{annee_unique, refuser_les_inconnus};
 use crate::services::rapports::tracer_les_lignes_non_comptees;
 use crate::services::vat_xml::traduire_par_l_installation;
 
@@ -245,6 +245,7 @@ pub async fn list_vat_returns(
     Extension(current_user): Extension<CurrentUser>,
     Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Json<depots_tva::DepotsDeLAnnee>, AppError> {
+    refuser_les_inconnus(&paires, &["year", "period"])?;
     // Story 87-4 (C-4-9) : le jugement de `year`, une seule fois.
     let year = annee_unique(&paires)?;
     let mut periodes = paires.iter().filter(|(n, _)| n == "period");
@@ -267,6 +268,7 @@ pub async fn list_vat_returns(
 pub async fn get_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<depots_tva::DetailDuDepot>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -279,6 +281,7 @@ pub async fn get_vat_return(
 pub async fn get_vat_return_lines(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<kesh_core::accounting::vat_returns::LigneInstantanee>>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -293,6 +296,7 @@ pub async fn get_vat_return_lines(
 pub async fn export_vat_return_xml(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -364,6 +368,7 @@ fn avec_notices(
 pub async fn create_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateVatReturnExtractor(body): CreateVatReturnExtractor,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -483,6 +488,7 @@ pub async fn get_annual_reconciliation(
     Extension(current_user): Extension<CurrentUser>,
     Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    refuser_les_inconnus(&paires, &["year"])?;
     // Story 87-4 (C-4-9) : le jugement de `year`, une seule fois.
     let year = annee_unique(&paires)?;
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -713,6 +719,7 @@ pub(crate) fn verrou_propose(
 pub async fn file_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     FileVatReturnExtractor(body): FileVatReturnExtractor,
 ) -> Result<Json<serde_json::Value>, AppError> {
@@ -753,6 +760,7 @@ pub async fn file_vat_return(
 pub async fn delete_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     DeleteVatReturnExtractor(body): DeleteVatReturnExtractor,
 ) -> Result<Response, AppError> {
@@ -899,6 +907,7 @@ async fn rouvrir(
 pub async fn reopen_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     ReopenVatReturnExtractor(body): ReopenVatReturnExtractor,
 ) -> Result<Json<serde_json::Value>, AppError> {
@@ -993,6 +1002,7 @@ async fn corriger(
 pub async fn create_vat_return_correction(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     CreateCorrectionExtractor(body): CreateCorrectionExtractor,
 ) -> Result<Response, AppError> {
@@ -1030,7 +1040,7 @@ pub async fn create_vat_return_correction(
 /// Paramètres de `GET /vat-returns/{id}/settlement` (AC-11) : prévisualiser un
 /// choix de date ou de compte d'arrondi.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettlementQuery {
     #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
     pub date: Option<NaiveDate>,
@@ -1262,6 +1272,7 @@ async fn comptabiliser(
 pub async fn settle_vat_return(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     SettleVatReturnExtractor(body): SettleVatReturnExtractor,
 ) -> Result<Json<serde_json::Value>, AppError> {
@@ -1392,6 +1403,7 @@ async fn decomptabiliser(
 pub async fn cancel_vat_return_settlement(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     CancelSettlementExtractor(body): CancelSettlementExtractor,
 ) -> Result<Json<serde_json::Value>, AppError> {
@@ -1555,6 +1567,7 @@ async fn poser_paiement(
 pub async fn set_vat_return_payment(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     SetPaymentExtractor(body): SetPaymentExtractor,
 ) -> Result<Json<serde_json::Value>, AppError> {
@@ -1589,6 +1602,7 @@ pub async fn set_vat_return_payment(
 pub async fn get_vat_return_payment_proposal(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<paiement_tva::PropositionDuPaiement>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);

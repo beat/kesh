@@ -20,6 +20,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { formatInstant } from '$lib/shared/utils/swiss-date';
 	import { saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
+	import { isolateName, retirerLaDirection } from '$lib/shared/utils/isolate-name';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import {
 		exportAuditLogCsv,
@@ -394,10 +395,14 @@
 							{formatInstant(e.createdAt, 'dateHeure', i18nLocale()) ?? e.createdAt}
 						</td>
 						<td class="py-2 pr-4">
-							{e.actorLabel}
+							{isolateName(e.actorLabel)}
 							{#if e.actorType === 'api_key'}
 								<span class="text-xs text-text-muted">
 									({i18nMsg('audit-log-api-key', 'clé API')})
+								</span>
+							{:else if e.actorType === 'mcp_key'}
+								<span class="text-xs text-text-muted">
+									({i18nMsg('audit-log-mcp-key', 'clé du serveur MCP')})
 								</span>
 							{/if}
 						</td>
@@ -416,9 +421,13 @@
 										: i18nMsg('audit-log-details-show', 'Afficher')}
 								</button>
 								{#if expanded.has(e.id)}
+									<!-- Story 120-10 (#2284) — un ancien nom de fichier y porte encore un contrôle de
+									     direction : retiré à l'affichage seul, l'export garde la trace telle quelle. -->
 									<pre
 										class="mt-1 max-w-xl overflow-x-auto rounded bg-muted p-2 text-xs"
-										data-testid="audit-log-details">{JSON.stringify(e.details, null, 2)}</pre>
+										data-testid="audit-log-details">{retirerLaDirection(
+											JSON.stringify(e.details, null, 2),
+										)}</pre>
 								{/if}
 							{/if}
 						</td>

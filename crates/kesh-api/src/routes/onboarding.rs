@@ -274,7 +274,7 @@ pub async fn seed_demo(
     kesh_seed::seed_demo(
         &state.pool,
         &state.config.locale,
-        (current_user.user_id, current_user.api_key_id),
+        current_user.acteur(),
         state.horloge.aujourd_hui(),
     )
     .await
@@ -330,20 +330,16 @@ pub async fn reset(
     let _ = get_or_init_state(&state).await?;
     let production_reset_allowed = env_flag_enabled("KESH_PRODUCTION_RESET");
 
-    kesh_seed::reset_demo(
-        &state.pool,
-        (current_user.user_id, current_user.api_key_id),
-        production_reset_allowed,
-    )
-    .await
-    .map_err(|e| match e {
-        kesh_seed::SeedError::StepAlreadyCompleted => AppError::OnboardingStepAlreadyCompleted,
-        kesh_seed::SeedError::ResetForbidden => AppError::OnboardingResetForbidden,
-        kesh_seed::SeedError::Db(d) => AppError::Database(d),
-        // Inatteignable par `reset_demo` (toute erreur sqlx y passe par
-        // `map_db_error`) : 500 générique.
-        kesh_seed::SeedError::Sqlx(e) => AppError::Internal(format!("Reset demo failed: {e}")),
-    })?;
+    kesh_seed::reset_demo(&state.pool, current_user.acteur(), production_reset_allowed)
+        .await
+        .map_err(|e| match e {
+            kesh_seed::SeedError::StepAlreadyCompleted => AppError::OnboardingStepAlreadyCompleted,
+            kesh_seed::SeedError::ResetForbidden => AppError::OnboardingResetForbidden,
+            kesh_seed::SeedError::Db(d) => AppError::Database(d),
+            // Inatteignable par `reset_demo` (toute erreur sqlx y passe par
+            // `map_db_error`) : 500 générique.
+            kesh_seed::SeedError::Sqlx(e) => AppError::Internal(format!("Reset demo failed: {e}")),
+        })?;
     amorcer_prompts_standard(&state.pool).await;
 
     let updated = get_or_init_state(&state).await?;
@@ -1292,8 +1288,7 @@ async fn finalize_inner(
     }
     if let Err(e) = kesh_db::repositories::vat_codes::trace_swiss_set_in_tx(
         &mut tx,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         &swiss_set,
     )
     .await
@@ -1348,15 +1343,9 @@ async fn finalize_inner(
     }
 
     // Story 15-7a2 — l'étape s'inscrit EN DERNIER (AC 2).
-    if let Err(e) = onboarding::record_step_completed_in_tx(
-        &mut tx,
-        current_user.user_id,
-        current_user.api_key_id,
-        7,
-        8,
-        "finalize",
-    )
-    .await
+    if let Err(e) =
+        onboarding::record_step_completed_in_tx(&mut tx, current_user.acteur(), 7, 8, "finalize")
+            .await
     {
         best_effort_rollback(tx).await;
         return Err(AppError::Database(e));
@@ -1436,14 +1425,15 @@ fn finalize_refusal_phrase(item: &UnavailableDefaultInvoiceAccount) -> String {
         ),
         // Revue P1, E4 : la garde retient aussi les comptes bancaires clos
         // (`first_active_bank_account_linked_to`, Story 28-4a), dont le lien ne
-        // se change pas (`409 BANK_ACCOUNT_CLOSED`) tant qu'ils ne sont pas rouverts.
+        // se change pas (`409 BANK_ACCOUNT_CLOSED`) tant qu'ils ne sont pas rouverts,
+        // et les archivés (#1695), dont le lien ne change plus.
         DefaultInvoiceAccountCause::RoleAccountLinkedToBankAccount {
             account_number,
             bank_label,
         } => format!(
             "{setting} : le compte {account_number}, qui porte le rôle « {role} », est le compte \
              du compte bancaire « {bank_label} » — déliez ce compte bancaire dans Administration → \
-             Comptes bancaires (s'il est clos, rouvrez-le d'abord), ou désignez un autre {} dans \
+             Comptes bancaires (s'il est clos, rouvrez-le d'abord ; s'il est archivé, son lien ne change plus), ou désignez un autre {} dans \
              Administration → Facturation.",
             setting.to_lowercase()
         ),
@@ -1626,15 +1616,8 @@ async fn complete_step(
     let to = locked.step_completed + 1;
     let updated =
         onboarding::update_step_in_tx(tx, to, locked.is_demo, ui_mode, locked.version).await?;
-    onboarding::record_step_completed_in_tx(
-        tx,
-        user.user_id,
-        user.api_key_id,
-        locked.step_completed,
-        to,
-        step,
-    )
-    .await?;
+    onboarding::record_step_completed_in_tx(tx, user.acteur(), locked.step_completed, to, step)
+        .await?;
     Ok(updated)
 }
 
@@ -2049,7 +2032,7 @@ mod tests {
                 }
             )]),
             entoure(
-                "Compte débiteurs : le compte 1100, qui porte le rôle « Créances clients », est le compte du compte bancaire « UBS — Courant » — déliez ce compte bancaire dans Administration → Comptes bancaires (s'il est clos, rouvrez-le d'abord), ou désignez un autre compte débiteurs dans Administration → Facturation."
+                "Compte débiteurs : le compte 1100, qui porte le rôle « Créances clients », est le compte du compte bancaire « UBS — Courant » — déliez ce compte bancaire dans Administration → Comptes bancaires (s'il est clos, rouvrez-le d'abord ; s'il est archivé, son lien ne change plus), ou désignez un autre compte débiteurs dans Administration → Facturation."
             )
         );
         // Intégration de la v0.18.0 dans l'Epic 37 (Story 37-1, AC-4) : compte de

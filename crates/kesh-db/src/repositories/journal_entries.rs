@@ -5,9 +5,9 @@
 //!
 //! # Numérotation — ce que la contrainte garantit, et ce qu'elle ne garantit pas
 //!
-//! `SELECT MAX(entry_number) FOR UPDATE` + `UNIQUE (company_id,
-//! fiscal_year_id, entry_number)` garantissent qu'**à un instant donné**, deux
-//! écritures d'un même exercice ne portent jamais le même numéro.
+//! Le compteur `journal_entry_number_sequences`, verrouillé, et l'`UNIQUE
+//! (company_id, fiscal_year_id, entry_number)` garantissent qu'**à un instant
+//! donné**, deux écritures d'un même exercice ne portent jamais le même numéro.
 //!
 //! ⚠️ **Ils ne garantissent NI la continuité, NI l'univocité dans le temps** :
 //!
@@ -272,6 +272,29 @@ async fn insert_lines(
         }
     }
     Ok(())
+}
+
+/// #2021 — revérifie les codes TVA des lignes **qui viennent d'être insérées** :
+/// un code changé depuis qu'il a été jugé fait rejouer la transaction
+/// (`vat_codes::verifier_codes_inchanges_in_tx`). Même porte que le contrôle de
+/// fond : une contre-passation recopie ses codes sans les juger, elle n'est pas
+/// revérifiée non plus.
+async fn reverifier_codes(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    lines: &[NewJournalEntryLine],
+    contre_passation: bool,
+) -> Result<(), DbError> {
+    if !kesh_core::accounting::vat_lines::controle_tva_requis(
+        lines.iter().map(|l| l.vat.as_ref()),
+        contre_passation,
+    ) {
+        return Ok(());
+    }
+    let codes = lines
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
+        .collect();
+    super::vat_codes::verifier_codes_inchanges_in_tx(tx, &codes).await
 }
 
 /// Valide que chaque compte référencé par les lignes d'une écriture existe,
@@ -670,7 +693,7 @@ async fn create_in_tx_inner(
 ) -> Result<JournalEntryWithLines, DbError> {
     let mut new = new;
 
-    // Étape 0 : validation des projets analytiques par-ligne (Story 19-2).
+    // Étape 0 : validation des comptes analytiques par-ligne (Story 19-2).
     // Elle précède l'étape 1 (le re-verrou de l'exercice) : sentinelle et
     // projets avant l'exercice, la convention de Pattern 5 (« Global Lock
     // Order »), qui RÉDUIT LA FRÉQUENCE des interblocages sans les exclure.
@@ -963,7 +986,8 @@ async fn create_in_tx_inner(
     //
     // ⚠️ **La sérialisation change de nature, pas d'existence** : le `MAX + 1`
     // s'appuyait sur un *gap lock* de l'index ; c'est désormais le verrou de
-    // ligne du compteur qui l'assure. L'`UNIQUE` reste le filet.
+    // ligne du compteur qui l'assure. L'`UNIQUE` reste le filet. Aucune ligne
+    // d'écriture n'est verrouillée ici (#2148).
     let next_number =
         super::journal_entry_number_sequences::next_number_for(tx, new.company_id, fiscal_year_id)
             .await?;
@@ -1054,6 +1078,7 @@ async fn create_in_tx_inner(
     // les deux à la fois. Les lignes en devise écrivent leurs trois colonnes
     // (Story 37-3a).
     insert_lines(tx, entry_id, &new.lines, new.project_id).await?;
+    reverifier_codes(tx, &new.lines, reverses_entry_id.is_some()).await?;
 
     // Étape 6 : double-check balance applicative (defense in depth).
     let row = sqlx::query(
@@ -2038,6 +2063,74 @@ pub(crate) async fn refuser_si_periode_tva_deposee(
         }],
         Gesture::Amounts,
     )
+}
+
+/// Le **jugement du verrou de période et des gels de compte** d'une écriture à
+/// créer, tel que les étapes 1-ter à 1-quater de [`create_in_tx`] le font
+/// (#2016) : `ACCOUNT_FROZEN` pour un gel complet, puis `PERIOD_LOCKED`, puis
+/// `ACCOUNT_FROZEN` pour un gel des montants. L'exercice et les décomptes de TVA
+/// ne sont pas jugés ici.
+///
+/// Lue par la queue commune des annulations
+/// ([`super::settlement_cancellation::settlement_entry_cancel_blocker`]), en
+/// `Conseil` : aucun verrou de plus, l'écran conseille et le geste tranche.
+pub(crate) async fn refuser_si_date_ou_compte_gele(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+    account_ids: &[i64],
+    books_locked_through: Option<NaiveDate>,
+    lecture: Lecture,
+) -> Result<(), DbError> {
+    let faits = GelFacts {
+        books_locked_through,
+        accounts: super::accounts::freeze_bounds_in_tx(conn, company_id, account_ids, lecture)
+            .await?,
+        ..GelFacts::default()
+    };
+    refuse_frozen(
+        &faits,
+        &[EtatEcriture {
+            date,
+            account_ids,
+            coded: false,
+        }],
+        Gesture::Amounts,
+    )
+}
+
+/// Les refus de gel qu'une écriture datée de `date` recevrait, **un par compte**
+/// gelé de `account_ids` (#2017, l'aperçu de la réévaluation), par identifiant de
+/// compte. Lecture `Conseil`, une seule requête ; vide si aucun n'est gelé.
+pub async fn refus_des_comptes_geles(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+    account_ids: &[i64],
+) -> Result<Vec<DbError>, DbError> {
+    let bornes =
+        super::accounts::freeze_bounds_in_tx(conn, company_id, account_ids, Lecture::Conseil)
+            .await?;
+    Ok(bornes
+        .into_iter()
+        .filter_map(|borne| {
+            let compte = [borne.0];
+            let faits = GelFacts {
+                accounts: vec![borne],
+                ..GelFacts::default()
+            };
+            refuse_frozen(
+                &faits,
+                &[EtatEcriture {
+                    date,
+                    account_ids: &compte,
+                    coded: false,
+                }],
+                Gesture::Amounts,
+            )
+            .err()
+        })
+        .collect())
 }
 
 /// La **lecture** des faits de gel de TVA d'une écriture à créer, partagée par
@@ -3092,6 +3185,7 @@ async fn update_in_tx(
     .await
     .map_err(map_db_error)?;
     insert_lines(tx, id, &updated.lines, updated.project_id).await?;
+    reverifier_codes(tx, &updated.lines, false).await?;
 
     // Étape 10 — recontrôle de l'équilibre (défense en profondeur).
     let row = sqlx::query(
@@ -3402,7 +3496,7 @@ pub(crate) async fn delete_in_tx(
     // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
     // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
     // sans quoi les totaux d'un trimestre déjà déclaré changeraient en silence,
-    // le rapport TVA se recalculant à la volée.
+    // le décompte de TVA d'une période non déposée se recalculant à la volée.
     //
     // ⚠️ Lecture NON verrouillante, pour la raison écrite à l'étape 0-bis de
     // `create_in_tx_inner`. Seuil INCLUSIF, le même qu'à la création.
@@ -8033,7 +8127,7 @@ mod tests {
     // Story 19-2 — tag analytique par-ligne (écritures manuelles)
     // -----------------------------------------------------------------------
 
-    /// Insère un projet analytique et retourne son id (calque le helper 19-3
+    /// Insère un compte analytique et retourne son id (calque le helper 19-3
     /// de `tests/supplier_invoices_repository.rs`).
     ///
     /// Idempotent inter-runs : la DB de test est partagée et `setup()` ne purge

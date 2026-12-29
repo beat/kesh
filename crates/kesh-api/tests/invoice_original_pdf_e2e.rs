@@ -1152,8 +1152,8 @@ async fn les_gels_refusent_de_remplacer(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 /// AC6 — le fichier perdu, facture validée puis annulée : `410` et son message,
-/// « Refiger » refusé, aucun fichier neuf ; rejoint, il est rétabli. Intact ou
-/// altéré : les réponses d'aujourd'hui.
+/// « Refiger » refusé, aucun fichier neuf ; rejoint, il est rétabli. Altéré :
+/// `409`, et le même remède.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn un_original_perdu_ne_se_refige_pas(pool: MySqlPool) {
     let a = monter(&pool).await;
@@ -1162,7 +1162,16 @@ async fn un_original_perdu_ne_se_refige_pas(pool: MySqlPool) {
     let fichier = a.chemin(ORIGINAL);
     exiger_refus(&a.refiger(id).await, 409, "INVOICE_PDF_PRESENT", "intact");
     std::fs::write(&fichier, b"%PDF-1.4 autre").unwrap();
-    exiger_refus(&a.refiger(id).await, 409, "INVOICE_PDF_INTEGRITY", "altéré");
+    // #2313 — le téléchargement et « Refiger » disent le même remède : ni écarter
+    // le fichier, ni refiger.
+    for r in [a.refiger(id).await, a.pdf_refuse(id).await] {
+        exiger_refus(&r, 409, "INVOICE_PDF_INTEGRITY", "altéré");
+        let texte = message(&r.1);
+        assert!(
+            texte.contains("joindre de nouveau le même fichier") && !texte.contains("refiger"),
+            "{texte}"
+        );
+    }
 
     for statut in ["validated", "cancelled"] {
         if statut == "cancelled" {
@@ -1430,8 +1439,7 @@ async fn l_original_gagne_contre_un_rendu_en_cours(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: a.docs.path(),
         company: &company,
-        user_id: a.c.seeded.admin_user_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(a.c.seeded.admin_user_id),
     };
     let version = a.facture(id).await.version;
     a.joint(id, ORIGINAL).await;

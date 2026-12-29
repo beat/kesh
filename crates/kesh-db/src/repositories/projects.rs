@@ -1,4 +1,4 @@
-//! Repository des projets analytiques (Epic 19, Story 19-1).
+//! Repository des comptes analytiques (Epic 19, Story 19-1).
 //!
 //! Toutes les fonctions sont **scopées `company_id`** (règle multi-tenant : pas de
 //! `find_by_id(id)` global). Verrou optimiste (`version`) sur update/archive.
@@ -74,7 +74,7 @@ pub async fn find_by_id_in_tx(
     .map_err(map_db_error)
 }
 
-/// Valide un ensemble de projets analytiques pour un tagging (Epic 19) : chaque
+/// Valide un ensemble de comptes analytiques pour un tagging (Epic 19) : chaque
 /// id doit exister, appartenir à `company_id` et ne pas être archivé.
 ///
 /// Ordre des verrous (convention de docs/MULTI-TENANT-SCOPING-PATTERNS.md,
@@ -119,7 +119,7 @@ pub async fn validate_taggable_in_tx(
     }
     if rows.iter().any(|(_, archived)| *archived) {
         return Err(DbError::IllegalStateTransition(
-            "le projet analytique est archivé".into(),
+            "le compte analytique est archivé".into(),
         ));
     }
     Ok(())

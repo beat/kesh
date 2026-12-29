@@ -52,7 +52,7 @@ use kesh_db::repositories::{
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::routes::vat::{assert_onboarding_complete, requete};
@@ -66,7 +66,7 @@ const CODE_MAX_LEN: usize = 16;
 
 /// Query params de `GET /api/v1/vat-codes`.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListVatCodesQuery {
     /// `true` : codes actifs et inactifs ; `false` ou absent : actifs seuls.
     /// Reçu en chaîne pour qu'une autre valeur rende `400 VALIDATION_ERROR`
@@ -737,7 +737,7 @@ pub(crate) async fn response_in_tx(
 /// Query params de `GET /api/v1/vat-codes/proposal`, reçus en chaînes et
 /// analysés à la main pour que le refus nomme le paramètre.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProposalQuery {
     #[serde(default)]
     pub account_id: Option<String>,
@@ -995,6 +995,7 @@ pub async fn list_vat_codes(
 pub async fn create_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateVatCodeExtractor(body): CreateVatCodeExtractor,
 ) -> Result<(StatusCode, Json<VatCodeResponse>), AppError> {
     let a = analyser_creation(&body)?;
@@ -1069,15 +1070,35 @@ pub(crate) async fn creer_code_in_tx(
 pub async fn update_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
-    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
+    // La forme du corps se contrôle avant toute lecture.
+    analyser(&body.fields, Regles::Differees)?;
     assert_onboarding_complete(&state.pool).await?;
+    crate::retry::retry_app_on_deadlock("vat_codes::update", || {
+        modifier_code(&state, &current_user, id, &body)
+    })
+    .await
+}
+
+/// Corps transactionnel de [`update_vat_code`], rejoué sur interblocage.
+///
+/// **Ordre des verrous** (#2021) : la société, puis le code, avant toute lecture
+/// ordinaire. Un geste qui a posé ce code et n'a pas encore validé est attendu,
+/// puis son emploi est compté.
+async fn modifier_code(
+    state: &AppState,
+    current_user: &CurrentUser,
+    id: i64,
+    body: &UpdateVatCodeBody,
+) -> Result<Json<VatCodeResponse>, AppError> {
+    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
     let company_id = current_user.company_id;
-    let mut tx = begin(&state).await?;
+    let mut tx = begin(state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    let before = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+    let before = vat_codes::lock_for_company_in_tx(&mut tx, company_id, id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
     if before.version != body.version {
@@ -1167,6 +1188,7 @@ pub async fn update_vat_code(
 pub async fn delete_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     DeleteVatCodeExtractor(body): DeleteVatCodeExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -1243,17 +1265,12 @@ fn delete_fk_to_in_use(err: AppError, id: i64) -> AppError {
 pub async fn install_swiss_set(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
 ) -> Result<Json<serde_json::Value>, AppError> {
     assert_onboarding_complete(&state.pool).await?;
     let mut tx = begin(&state).await?;
     let report = vat_codes::install_swiss_set_in_tx(&mut tx, current_user.company_id).await?;
-    vat_codes::trace_swiss_set_in_tx(
-        &mut tx,
-        current_user.user_id,
-        current_user.api_key_id,
-        &report,
-    )
-    .await?;
+    vat_codes::trace_swiss_set_in_tx(&mut tx, current_user.acteur(), &report).await?;
     commit(tx).await?;
     Ok(Json(report.to_json(true)))
 }

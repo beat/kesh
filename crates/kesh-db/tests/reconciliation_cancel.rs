@@ -843,6 +843,88 @@ async fn s536a_a_supplier_settlement_under_the_period_lock_is_refused_by_the_cor
     assert_eq!(date, jour(2026, 6, 15));
 }
 
+/// #2016 — **un compte gelé à la date de l'écriture** : la vue l'annonce avec le
+/// numéro du compte, dans l'ordre même du refus — le gel complet avant le verrou
+/// de période, le gel des montants après —, et le clic rend la même chose. Même
+/// montage de repli que ci-dessus (lettrage retiré en SQL).
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_compte_gele_est_annonce_dans_l_ordre_du_socle(pool: MySqlPool) {
+    let (seeded, r) = monter_fournisseur(&pool).await;
+    let c = seeded.company_id;
+    sqlx::query(
+        "UPDATE journal_entry_lines SET lettering_key = NULL, lettering_origin = NULL \
+         WHERE entry_id IN (?, ?)",
+    )
+    .bind(r.purchase_entry_id)
+    .bind(r.settlement_entry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (compte, numero): (i64, String) = sqlx::query_as(
+        "SELECT a.id, a.number FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id \
+         WHERE l.entry_id = ? ORDER BY l.line_order DESC LIMIT 1",
+    )
+    .bind(r.settlement_entry_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let j = jour(2026, 6, 15);
+    // (gel complet, gel des montants, verrou) → code et étiquette annoncés.
+    let gele = Some(("ACCOUNT_FROZEN", Some(numero.clone())));
+    let cas = [
+        (Some(j), None, None, gele.clone()),
+        (None, Some(j), None, gele.clone()),
+        (Some(j), None, Some(j), gele),
+        (
+            None,
+            Some(j),
+            Some(j),
+            Some(("PERIOD_LOCKED", Some("2026-06-15".to_string()))),
+        ),
+        (None, Some(jour(2026, 6, 14)), None, None),
+    ];
+    for (complet, montants, verrou, attendu) in cas {
+        sqlx::query(
+            "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? WHERE id = ?",
+        )
+        .bind(complet)
+        .bind(montants)
+        .bind(compte)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")
+            .bind(verrou)
+            .bind(c)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let view = reconciliation_cancel::get_view(&pool, c, r.bank_transaction_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            view.cancel_blocker.map(|(b, _, l)| (b.code(), l)),
+            attendu,
+            "vue : {complet:?} {montants:?} {verrou:?}"
+        );
+        let clic = reconciliation_cancel::cancel(
+            &pool,
+            c,
+            r.bank_transaction_id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await;
+        let recu = match &clic {
+            Ok(_) => None,
+            Err(DbError::AccountFrozen { .. }) => Some("ACCOUNT_FROZEN"),
+            Err(DbError::PeriodLocked { .. }) => Some("PERIOD_LOCKED"),
+            Err(e) => panic!("refus inattendu : {e:?}"),
+        };
+        assert_eq!(recu, attendu.map(|a| a.0), "clic : {clic:?}");
+    }
+}
+
 /// La date d'une écriture.
 async fn compter_date(pool: &MySqlPool, entry: i64) -> NaiveDate {
     sqlx::query_scalar("SELECT entry_date FROM journal_entries WHERE id = ?")
@@ -1194,6 +1276,301 @@ async fn a_supplier_unreconciliation_waits_for_a_concurrent_close(pool: MySqlPoo
     assert_supplier_link_intact(&pool, &seeded, r, ecritures).await;
 }
 
+/// Les noms des deux exercices du montage de [`derapprochements_croises`].
+#[derive(Clone, Copy, PartialEq)]
+enum Noms {
+    /// Dans l'ordre des dates : la seconde annulation attend sur les exercices.
+    OrdreDesDates,
+    /// Dans l'ordre inverse : les deux annulations tiennent chacune un compte.
+    OrdreInverse,
+}
+
+/// #838 — **deux dé-rapprochements croisés et deux clôtures en file finissent
+/// tous**. Deux comptes bancaires partagent le compte `1100` : le
+/// règlement payé par le second est rapproché d'une transaction du premier, et
+/// l'inverse. Chaque annulation revérifie donc **deux** comptes, en verrou
+/// partagé, dans l'ordre inverse de l'autre ; une clôture en file sur chacun fait
+/// attendre toute demande neuve. Le cycle à quatre exigerait que les deux
+/// annulations tiennent chacune un compte **en même temps**.
+///
+/// - [`Noms::OrdreDesDates`] : elles ne le font pas. La contre-passation cherche
+///   l'exercice ouvert de sa date par une lecture `FOR UPDATE`, qui verrouille
+///   aussi les exercices parcourus avant lui : la seconde attend là. Aucun rejeu.
+/// - [`Noms::OrdreInverse`] : elles le font (la lecture passe par l'index des
+///   noms). Le cycle se forme, InnoDB le rompt, la victime est rejouée.
+///
+/// ⚠️ Règlements **fournisseur** seulement, et départ décalé : le règlement client,
+/// qui prend ses comptes dans le même ordre, et deux départs au même instant ne
+/// sont pas joués ici. Le rejeu par la route l'est dans `rejeu_interblocage_e2e.rs`.
+///
+/// Montage : deux transactions tiennent les deux comptes en exclusif, le temps
+/// que la première annulation soit vue en attente d'un compte, la seconde d'un
+/// exercice (ou d'un compte, noms inversés), puis les deux clôtures en file.
+async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: bool, noms: Noms) {
+    use kesh_db::repositories::bank_accounts;
+    use kesh_db::retry::retry_on_deadlock_with;
+    use kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    // Sept connexions à la fois : le pool de test par défaut n'y suffit pas.
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(12)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let ancien = exercice_2019(&pool, seeded.company_id).await;
+    if noms == Noms::OrdreInverse {
+        // Après « Exercice CI 2020-2030 » dans l'ordre alphabétique.
+        sqlx::query("UPDATE fiscal_years SET name = 'Premier exercice' WHERE id = ?")
+            .bind(ancien)
+            .execute(&pool)
+            .await
+            .unwrap();
+        // Le cycle dépend de l'index que la base choisit pour
+        // `fiscal_years::find_open_covering_date` : le contrôler d'abord.
+        for (jour, attendu) in [
+            ("2019-06-03", "uq_fiscal_years_company_start_date"),
+            ("2026-06-03", "uq_fiscal_years_company_name"),
+        ] {
+            use sqlx::Row;
+            let plan = sqlx::query(&format!(
+                "EXPLAIN SELECT id, name FROM fiscal_years \
+                 WHERE company_id = {} AND start_date <= '{jour}' AND end_date >= '{jour}' \
+                 AND status = 'Open' LIMIT 1 FOR UPDATE",
+                seeded.company_id
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                plan.get::<Option<String>, _>("key").as_deref(),
+                Some(attendu),
+                "index de l'exercice du {jour} : sans lui, le cycle ne se forme pas ; \
+                 c'est le montage qui est à revoir, non le rejeu"
+            );
+        }
+    }
+    let premier = preparer(&pool, &seeded).await;
+    let second_id = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Seconde banque', 'CH5604835012345678009', FALSE, ?)",
+    )
+    .bind(seeded.company_id)
+    .bind(seeded.accounts["1100"])
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let second = fournisseur_rapproche::Fournisseur {
+        bank_account_id: second_id,
+        ..premier
+    };
+    assert!(premier.bank_account_id < second.bank_account_id);
+
+    // Un premier groupe lettré, étranger aux deux gestes : sans lui, l'intervalle où
+    // entrent les lignes non lettrées est celui du groupe que défait la première.
+    fournisseur_rapproche::facture_payee(
+        &pool,
+        &seeded,
+        premier,
+        "FF-838-0",
+        jour(2019, 6, 3),
+        dec!(10),
+    )
+    .await;
+
+    // (payé par, rapproché sur, jour)
+    let mut transactions = Vec::new();
+    for (numero, paye, rapproche, le) in [
+        ("FF-838-1", second, premier, jour(2019, 6, 3)),
+        ("FF-838-2", premier, second, jour(2026, 6, 3)),
+    ] {
+        let (_, _, reglement) =
+            fournisseur_rapproche::facture_payee(&pool, &seeded, paye, numero, le, dec!(75.50))
+                .await;
+        transactions.push(
+            fournisseur_rapproche::debit_rapproche(
+                &pool,
+                &seeded,
+                rapproche,
+                reglement,
+                le,
+                dec!(75.50),
+            )
+            .await,
+        );
+        // Des écartements : une facture payée, une autre au paiement annulé, pour
+        // que les deux annulations ne se gênent pas déjà par le même intervalle au
+        // bout des index du lettrage et des contre-passations.
+        for suffixe in ["a", "b"] {
+            let (facture, _, _) = fournisseur_rapproche::facture_payee(
+                &pool,
+                &seeded,
+                paye,
+                &format!("{numero}{suffixe}"),
+                le,
+                dec!(10),
+            )
+            .await;
+            if suffixe == "b" {
+                kesh_db::repositories::supplier_invoices::cancel_settlement(
+                    &pool,
+                    seeded.company_id,
+                    facture,
+                    Acteur::utilisateur(seeded.admin_user_id),
+                )
+                .await
+                .unwrap();
+            }
+        }
+    }
+
+    let comptes = [premier.bank_account_id, second.bank_account_id];
+    let mut tenues = Vec::new();
+    for compte in comptes {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM bank_accounts WHERE id = ? FOR UPDATE")
+            .bind(compte)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tenues.push(tx);
+    }
+
+    let (c, u) = (seeded.company_id, seeded.admin_user_id);
+    // Trois essais au plus, comme les routes ; leur compte dit s'il y a eu un rejeu.
+    let tentatives = 3;
+    let essais = Arc::new(AtomicU32::new(0));
+    let annuler = |bt: i64| {
+        let (p, essais) = (pool.clone(), essais.clone());
+        tokio::spawn(async move {
+            retry_on_deadlock_with("s123_5::annulation", tentatives, || {
+                essais.fetch_add(1, Ordering::SeqCst);
+                reconciliation_cancel::cancel(&p, c, bt, Acteur::utilisateur(u))
+            })
+            .await
+        })
+    };
+    if !premier_exercice_d_abord {
+        transactions.reverse();
+    }
+    let premiere = annuler(transactions[0]);
+    let vue = attendre_des_requetes_en_cours_depuis(
+        &pool,
+        &["FROM bank_accounts", "LOCK IN SHARE MODE"],
+        1,
+        100,
+        || premiere.is_finished(),
+    )
+    .await;
+    assert!(vue, "la première annulation devait attendre un compte");
+    let seconde = annuler(transactions[1]);
+    let (motifs, combien): (&[&str], i64) = match noms {
+        Noms::OrdreDesDates => (&["fiscal_years", "FOR UPDATE"], 1),
+        Noms::OrdreInverse => (&["FROM bank_accounts", "LOCK IN SHARE MODE"], 2),
+    };
+    let vue = attendre_des_requetes_en_cours_depuis(&pool, motifs, combien, 100, || {
+        seconde.is_finished()
+    })
+    .await;
+    assert!(vue, "la seconde annulation devait attendre : {motifs:?}");
+    let annulations = [premiere, seconde];
+
+    let clotures: Vec<_> = comptes
+        .into_iter()
+        .map(|compte| {
+            let (p, essais) = (pool.clone(), essais.clone());
+            tokio::spawn(async move {
+                retry_on_deadlock_with("s123_5::cloture", tentatives, || async {
+                    essais.fetch_add(1, Ordering::SeqCst);
+                    let version: i32 =
+                        sqlx::query_scalar("SELECT version FROM bank_accounts WHERE id = ?")
+                            .bind(compte)
+                            .fetch_one(&p)
+                            .await
+                            .unwrap();
+                    let mut tx = p.begin().await.unwrap();
+                    let r =
+                        bank_accounts::close_in_tx(&mut tx, c, compte, version, jour(2026, 6, 30))
+                            .await;
+                    // Le compte reste ouvert : seule la file d'attente est éprouvée.
+                    tx.rollback().await.unwrap();
+                    r.map(|_| ())
+                })
+                .await
+            })
+        })
+        .collect();
+    let vues = attendre_des_requetes_en_cours_depuis(
+        &pool,
+        &["FROM bank_accounts", "archived = FALSE FOR UPDATE"],
+        2,
+        100,
+        || clotures.iter().any(|a| a.is_finished()),
+    )
+    .await;
+    assert!(
+        vues,
+        "les deux clôtures devaient attendre derrière les annulations"
+    );
+    for tx in tenues {
+        tx.rollback().await.unwrap();
+    }
+
+    let mut issues = Vec::new();
+    for a in annulations {
+        issues.push(
+            a.await
+                .unwrap()
+                .map(|_| ())
+                .map_err(|e| format!("annulation : {e:?}")),
+        );
+    }
+    for a in clotures {
+        issues.push(a.await.unwrap().map_err(|e| format!("clôture : {e:?}")));
+    }
+    assert!(
+        issues.iter().all(Result::is_ok),
+        "tout devait finir : {issues:?}"
+    );
+    let essais = essais.load(Ordering::SeqCst);
+    match noms {
+        Noms::OrdreDesDates => assert_eq!(essais, 4, "aucun rejeu"),
+        Noms::OrdreInverse => assert!(essais > 4, "le cycle ne s'est pas formé"),
+    }
+    let (en_attente, inverses): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM bank_transactions WHERE company_id = ? AND status = 'pending'), \
+                (SELECT COUNT(*) FROM journal_entries WHERE company_id = ? AND reverses_entry_id IS NOT NULL)",
+    )
+    .bind(c)
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(en_attente, 2, "les deux transactions sont en attente");
+    assert_eq!(
+        inverses, 4,
+        "deux écartements et une seule inverse par geste"
+    );
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_exercice_ancien_d_abord(pool: MySqlPool) {
+    derapprochements_croises(pool, true, Noms::OrdreDesDates).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_noms_inverses_cycle_rejoue(pool: MySqlPool) {
+    derapprochements_croises(pool, true, Noms::OrdreInverse).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_exercice_recent_d_abord(pool: MySqlPool) {
+    derapprochements_croises(pool, false, Noms::OrdreDesDates).await;
+}
+
 /// #1256 — **le plan de la lecture verrouillante des membres fournisseur**
 /// (`grouped_settlements::locked_supplier_members`, `SELECT … FOR UPDATE`) passe par
 /// l'index de `settlement_journal_entry_id`, comme celui du classement : un parcours par
@@ -1276,4 +1653,76 @@ async fn the_supplier_classification_reads_the_settlement_entry_index(pool: MySq
         Some("fk_supplier_invoices_settlement_je"),
         "⛔ le classement verrouillerait d'autres factures que la sienne"
     );
+}
+
+/// #2148 — **une création n'attend pas la dernière écriture de l'exercice.**
+/// L'annulation, la contre-passation, la modification et la suppression
+/// tiennent l'écriture, puis demandent l'exercice ; la création tient
+/// l'exercice : si elle attendait la ligne de la dernière écriture, le cycle
+/// serait fermé (1213). Une transaction tient ici la dernière écriture, une
+/// création du même exercice aboutit, et la transaction obtient ensuite
+/// l'exercice.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_creation_n_attend_pas_la_derniere_ecriture(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let derniere = ecriture_propre(&pool, &s).await;
+
+    let mut geste = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM journal_entries WHERE id = ? FOR UPDATE")
+        .bind(derniere)
+        .fetch_all(&mut *geste)
+        .await
+        .unwrap();
+
+    let p = pool.clone();
+    let (company_id, fy, u) = (s.company_id, s.fiscal_year_id, s.admin_user_id);
+    let (debit, credit) = (s.accounts["1000"], s.accounts["3000"]);
+    let creation = tokio::spawn(async move {
+        let ligne = |account_id, debit, credit| NewJournalEntryLine {
+            account_id,
+            debit,
+            credit,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        };
+        journal_entries::create(
+            &p,
+            fy,
+            Acteur::utilisateur(u),
+            NewJournalEntry {
+                company_id,
+                entry_date: jour(2026, 2, 3),
+                journal: Journal::OD,
+                description: "Saisie pendant une annulation".into(),
+                project_id: None,
+                lines: vec![
+                    ligne(debit, dec!(12.00), dec!(0)),
+                    ligne(credit, dec!(0), dec!(12.00)),
+                ],
+            },
+        )
+        .await
+    });
+    assert!(
+        !attendre_des_requetes_en_cours(&pool, &["MAX(entry_number)", "FOR UPDATE"], 1, || {
+            creation.is_finished()
+        })
+        .await,
+        "la création attend la dernière écriture de l'exercice"
+    );
+    let creee = creation.await.unwrap().expect("création");
+    let numero: i64 = sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
+        .bind(derniere)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(creee.entry.entry_number, numero + 1);
+    // Le geste poursuit dans l'ordre établi : l'écriture, puis l'exercice.
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(fy)
+        .fetch_all(&mut *geste)
+        .await
+        .expect("aucun interblocage");
+    geste.rollback().await.unwrap();
 }

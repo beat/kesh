@@ -268,7 +268,7 @@ versionné.)* Depuis la Story 31-2 (action C3 de la rétrospective de l'Epic 29)
 hôte que `%` (il lit par le socket, le gate se connecte en TCP), et la règle « conteneur créé depuis le
 dépôt principal », qu'il ne vérifie pas. Plus généralement, un réglage ou un droit
 posé ailleurs que dans le chemin réel de la production ne prouve rien : la 29-4 voulait épingler un
-réglage de session dans `create_pool`, que la production n'appelle jamais (#669).
+réglage de session dans `create_pool`, que la production n'appelait jamais (#669 ; fonction retirée depuis).
 
 ## 7. Édition du code et mutations
 

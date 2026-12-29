@@ -1986,3 +1986,50 @@ async fn vat_rates_sans_taux_echu_et_a_une_date(pool: MySqlPool) {
         assert_eq!(st, 400, "{q}");
     }
 }
+
+/// #2021 — **le premier emploi posé pendant le `PUT`.** Une transaction pose le
+/// code sur un compte et ne valide pas encore ; le `PUT` qui change le chiffre
+/// l'attend, puis compte cet emploi : `409 VAT_CODE_IN_USE`, code inchangé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_put_voit_l_emploi_pose_pendant_lui(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id = vente_sql(&pool, s.id, "COURSE", (true, false, false), "CH", None).await;
+    let compte: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3000', 'Ventes', 'Revenue') RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let version = version_du_code(&pool, id).await;
+
+    let mut emploi = pool.begin().await.unwrap();
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(compte)
+        .execute(&mut *emploi)
+        .await
+        .unwrap();
+    let jwt = s.jwt.clone();
+    let geste = tokio::spawn(async move {
+        let mut corps = code_body("COURSE", "sale", Some(220), None);
+        corps["version"] = json!(version);
+        put(&app, &format!("/api/v1/vat-codes/{id}"), &jwt, corps).await
+    });
+    assert!(
+        kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis(
+            &pool,
+            &["vat_codes"],
+            1,
+            200,
+            || geste.is_finished()
+        )
+        .await,
+        "le `PUT` attend l'emploi en cours"
+    );
+    emploi.commit().await.unwrap();
+    let (st, r) = geste.await.unwrap();
+    assert_eq!((st, erreur(&r).0), (409, "VAT_CODE_IN_USE"), "{r}");
+    assert_eq!(version_du_code(&pool, id).await, version, "code inchangé");
+}

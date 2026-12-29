@@ -238,7 +238,9 @@ describe('texteDAvertissement (AC-8)', () => {
 	it('Story 85-5 — les raisons d’une diminution : origine, codes des parts sans TVA', () => {
 		expect(
 			texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'origin_not_coded' } }, CTX),
-		).toContain('La facture d’origine n’est pas codée');
+		).toContain(
+			'La facture d’origine n’est pas codée, ou les codes de sa vente ne peuvent pas être repris',
+		);
 		const exportation = par(JEU, 'EXPORT');
 		const t = texteDAvertissement(
 			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'untaxed_part', codeIds: [exportation.id, 99999] } },

@@ -2065,6 +2065,7 @@ const ATTENDU = {
 	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
 	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
+	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
 	// Story 121-3 : 5879 + 17 = **5896** — destination non admise, enregistrée ou choisie (+ 2, #1543), quatorze catégories Stripe et
 	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
 	// bancaires » réuni en une fonction (− 1, #1545).
@@ -2075,7 +2076,29 @@ const ATTENDU = {
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
 	// #1763 : − 2 = **6758** — trois messages du changement de taux en deux appels retirés, un ajouté ; relevé par la garde.
-	sitesTotal: 6758,
+	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
+	// Lot de solde 2C : + 4 (excédent du chiffre 235, montant trop grand ×2, motif trop long) = **6738**, relevé par la garde.
+	// Réunion de l'Epic 122 au-dessus de l'Epic 121 : 6761 + 4 = **6765**, relevé par la garde.
+	// Lot 2B de l'epic de solde : + 4 (#2016, trois motifs « compte gelé » ; #2018, la ligne sans case) ;
+	// **6738**, relevé par la garde (« expected 6738 to be 6734 »).
+	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
+	// Story 123-4 : + 1, la marque « clé du serveur MCP » du journal d'audit (#1057) ;
+	// Réunion du lot 3D dans l'Epic 123, au-dessus de l'Epic 122 : 6769 + 1 = **6770**.
+	// Lot 3E : + 1, la réserve sur un compte du grand livre partagé (#1038) = **6771**.
+	// Story 123-6 : les avis d'archivage, de type et de format = **6774**, relevé par la garde.
+	// Relecture P1 de la Story 123-6 : la recherche en cours, les exercices illisibles = **6776**.
+	// Passe ciblée de la même story : les comptes clos, le message d'après l'archivage = **6778**, puis le titre affirmatif de ce message = **6779**.
+	// Réunion du lot 3F dans l'Epic 123 : les deux côtés gardés, 6771 + 19 = **6790**.
+	// Story 123-7 : + 7 = **6767**, relevé par la garde — facture non relue (× 2, #644), rappel non tenté (#2275), clé
+	// créée sans réponse (× 2, #1360, #1372), enregistrement sans réponse (× 2, #1372).
+	// Relecture P1 de la 123-7 : + 1, la marche à suivre d'une règle périmée (#1373) = **6768**.
+	// Passe finale de la 123-7 : + 2, *Réessayer* des règles, et l'issue inconnue d'une réévaluation = **6770**.
+	// Réunion du lot 3G dans l'Epic 123 : les deux côtés gardés, 6790 + 10 = **6800**.
+	// Story 123-1 : + 1, la déconnexion non confirmée à la page de connexion (#2321) = **6761** ; + 7, l'écran d'un onglet qui quitte
+	// Kesh (`LogoutScreen`) = **6768**, relevé par la garde.
+	// Réunion du lot 3A dans l'Epic 123 : les deux côtés gardés, 6800 + 8 = **6808**.
+	// Reprise de l'Epic 123 dans le lot 3B : les deux côtés gardés, 6808 − 2 = **6806**, relevé par la garde.
+	sitesTotal: 6806,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2421,9 +2444,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
  * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus ; `:65` →
  * `:70` le 2026-12-13, Story 85-4b (AC-18) : import de `formatSwissRate` et commentaire du taux
- * passé au gabarit `product-vat-*`, relevé par la garde.)
+ * passé au gabarit `product-vat-*`, relevé par la garde ; `:70` → `:71` le 2026-12-28, Story 123-7 :
+ * import d'`errorMessageOf`.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:70';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:71';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
@@ -2558,7 +2582,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form'
 	],
-	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
+	// routes/(app)/reports/+page.svelte, `TAB_LABELS` — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)
 	'reports-': [
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals',

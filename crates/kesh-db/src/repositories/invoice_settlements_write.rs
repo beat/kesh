@@ -838,13 +838,7 @@ pub async fn write_off_invoice(
             if tdfn {
                 expected_vat = std::collections::BTreeMap::new();
             }
-            // Document codé (définitions) : chaque ligne chiffrée porte un code.
-            let chiffrees: Vec<&InvoiceLine> = lines
-                .iter()
-                .filter(|l| crate::repositories::sale_documents_vat::est_chiffree(l))
-                .collect();
-            let document_code =
-                !chiffrees.is_empty() && chiffrees.iter().all(|l| l.vat_code_id.is_some());
+            let document_code = document_code(&lines);
             let par_code =
                 (!tdfn && document_code && diminutions_tva::ecriture_de_vente_codee(&lignes_vente))
                     .then(|| vat::entrees_par_code(&pied.par_taux));
@@ -1115,6 +1109,7 @@ pub async fn write_off_invoice(
         .await?
         .ok_or(DbError::FiscalYearInvalid)?;
 
+    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
     // (6 bis) Story 85-5 (AC-1) — la DÉCISION de codage, à la position de
     //         l'étape 4 : après l'exercice, juste avant l'écriture. Seulement
     //         dans la portée (escompte, perte, base non nulle) ; sinon
@@ -1158,11 +1153,29 @@ pub async fn write_off_invoice(
         // moins d'un centime. Aucun taux suisse n'y mène, mais un taux propre à
         // la société va jusqu'à 100 % (`routes/vat.rs`, `validate_rate`) ; test
         // `solde_sans_ventilation_jamais_recode_en_annee_non_servie`.
-        (None, None) => (
-            lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
-            shares.clone(),
-            Vec::new(),
-        ),
+        //
+        // #2260 : dans ce second cas, une facture codée ou une vente recodée, en
+        // année servie, aurait dû s'écrire codée : le même refus que plus bas.
+        (None, None) => {
+            if !shares.is_empty()
+                && solde_attendu_code(
+                    &mut tx,
+                    company_id,
+                    sale_entry_id,
+                    settled_on,
+                    &lignes_facture,
+                    &expected_vat,
+                )
+                .await?
+            {
+                solde_tva::refuser_une_part_sans_base(&shares, &label)?;
+            }
+            (
+                lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
+                shares.clone(),
+                Vec::new(),
+            )
+        }
         (None, Some(v)) => {
             let contexte = diminutions_tva::ContexteDecision {
                 lignes_vente: &v.lignes_vente,
@@ -1184,6 +1197,8 @@ pub async fn write_off_invoice(
                         // Story 86-4a (AC-14) : la nature par code, TVA comprise.
                         lignes(Vec::new(), &v.bases_tdfn)
                     } else {
+                        // #2260 : une part sans base n'est pas une TVA introuvable.
+                        solde_tva::refuser_une_part_sans_base(&v.parts_codees, &label)?;
                         lignes(codees.map_err(|()| not_found())?, &bases_codees)
                     }
                 },
@@ -1232,6 +1247,7 @@ pub async fn write_off_invoice(
                                 &mut tx,
                                 company_id,
                                 invoice_id,
+                                &label,
                                 sale_entry_id,
                                 settled_on,
                                 &attendus,
@@ -1318,7 +1334,6 @@ pub async fn write_off_invoice(
         }
     };
 
-    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
     let code_du_groupe = crate::repositories::sale_documents_vat::code_du_groupe(&entry_lines);
     let je = journal_entries::create_in_tx(
         &mut tx,
@@ -1437,6 +1452,48 @@ pub async fn write_off_invoice(
         amount_due,
         warnings,
     })
+}
+
+/// Document codé (définitions de 85-5) : chaque ligne chiffrée porte un code.
+fn document_code(lignes: &[InvoiceLine]) -> bool {
+    let mut chiffrees = lignes
+        .iter()
+        .filter(|l| crate::repositories::sale_documents_vat::est_chiffree(l))
+        .peekable();
+    chiffrees.peek().is_some() && chiffrees.all(|l| l.vat_code_id.is_some())
+}
+
+/// #2260 — un solde dont **toutes** les bases s'arrondissent à zéro (donc sans
+/// [`VentilationDuSolde`]) se serait-il écrit codé ? Oui si l'année de `date` est
+/// servie, que la vente, à TVA séparée, est codée, et que la facture porte ses
+/// codes ou que sa vente a été recodée taux par taux
+/// ([`solde_tva::vente_recodee_taux_par_taux`]).
+async fn solde_attendu_code(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    sale_entry_id: i64,
+    date: chrono::NaiveDate,
+    lignes_facture: &[InvoiceLine],
+    expected_vat: &std::collections::BTreeMap<Decimal, Decimal>,
+) -> Result<bool, DbError> {
+    use kesh_core::accounting::vat_lines::{ServiceDocumentsCodes, service_documents_codes};
+    let statut = crate::repositories::vat_settings::status_at_on(tx, company_id, date).await?;
+    let service = service_documents_codes(&statut);
+    if !matches!(service, ServiceDocumentsCodes::Servi) {
+        return Ok(false);
+    }
+    let vente = invoice_settlements::sale_entry_lines(tx, company_id, sale_entry_id).await?;
+    let forme = diminutions_tva::forme_de_la_vente(tx, company_id, &vente).await?;
+    if !diminutions_tva::ecriture_de_vente_codee(&vente)
+        || diminutions_tva::cas_de_la_forme(service, forme).sans_tva_separee()
+    {
+        return Ok(false);
+    }
+    if document_code(lignes_facture) {
+        return Ok(true);
+    }
+    let attendus: Vec<(Decimal, Decimal)> = expected_vat.iter().map(|(r, a)| (*r, *a)).collect();
+    solde_tva::vente_recodee_taux_par_taux(tx, company_id, sale_entry_id, &attendus).await
 }
 
 /// Story 87-6a1 (AC-3) — le taux d'une part éteinte : le taux lu `lu`, ou, s'il

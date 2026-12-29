@@ -38,7 +38,7 @@ use kesh_core::bank_imports::{
     dedup_key_from_draft, dedup_key_scalar, detect_duplicate_lines_with_aliases,
 };
 use kesh_db::entities::{
-    BankImport, BankImportSourceFormat, NewAuditLogEntry, NewBankImport, NewBankTransaction,
+    Acteur, BankImport, BankImportSourceFormat, NewAuditLogEntry, NewBankImport, NewBankTransaction,
 };
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{audit_log, bank_accounts, bank_imports, bank_transactions};
@@ -103,6 +103,10 @@ pub(crate) fn import_create_error(e: DbError) -> AppError {
 /// ne les rendrait qu'au retour de la connexion au pool — autant d'attente en
 /// plus pour un demandeur d'exclusif en file (clôture, réouverture, `PATCH`,
 /// route de gestion). Rend la transaction et l'entête sur succès.
+/// #1476 — puis relit le compte sous le verrou que l'`INSERT` d'entête tient
+/// déjà : devenu compte de prestataire depuis le pré-vol, il rend `409
+/// BANK_ACCOUNT_IS_PROVIDER`, tout est défait. Ici et non au dépôt, que les
+/// imports des prestataires appellent aussi.
 /// Story v016-2a (#816) : `pub(crate)`, appelée aussi par la saisie d'un relevé
 /// (`routes/bank_statements_manual.rs`) — même garde, même annulation.
 pub(crate) async fn create_import_or_roll_back<'c>(
@@ -110,8 +114,17 @@ pub(crate) async fn create_import_or_roll_back<'c>(
     new_import: NewBankImport,
     new_txs: Vec<NewBankTransaction>,
 ) -> Result<(sqlx::Transaction<'c, sqlx::MySql>, BankImport), AppError> {
-    match bank_imports::create_with_transactions(&mut tx, new_import, new_txs).await {
-        Ok((header, _txs)) => Ok((tx, header)),
+    let (company_id, bank_account_id) = (new_import.company_id, new_import.bank_account_id);
+    let created = async {
+        let (header, _txs) =
+            bank_imports::create_with_transactions(&mut tx, new_import, new_txs).await?;
+        bank_accounts::recheck_not_provider_locked_in_tx(&mut tx, company_id, bank_account_id)
+            .await?;
+        Ok::<_, DbError>(header)
+    }
+    .await;
+    match created {
+        Ok(header) => Ok((tx, header)),
         Err(e) => {
             let _ = tx.rollback().await;
             Err(import_create_error(e))
@@ -1505,8 +1518,7 @@ async fn create_camt_under_lock(
     insert_canonical_audit_log(
         &mut tx,
         ImportAuditAction::Created,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         header.id,
         &header.filename,
         header.transaction_count,
@@ -1916,8 +1928,7 @@ fn apply_duplicate_lines_filter(
 pub(crate) async fn insert_canonical_audit_log(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     action: ImportAuditAction,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     import_id: i64,
     filename: &str,
     transaction_count: i32,
@@ -1956,9 +1967,8 @@ pub(crate) async fn insert_canonical_audit_log(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             action.code(),
             "bank_imports",
             import_id,
@@ -2672,8 +2682,7 @@ async fn create_csv_under_lock(
     insert_canonical_audit_log(
         &mut tx,
         ImportAuditAction::Created,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         header.id,
         &header.filename,
         header.transaction_count,

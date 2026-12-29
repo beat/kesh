@@ -16,9 +16,6 @@
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	// fx-filtre-comptes : exempté — le recodage porte sur des écritures passées : les lignes d'un
-	// compte en devise se recodent comme les autres, et le type d'un compte (sélecteur de code) se
-	// lit dans la liste entière.
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
@@ -44,6 +41,9 @@
 	const role: RoleRecodage = authState.currentUser?.role === 'Admin' ? 'Admin' : 'Comptable';
 
 	// ── Comptes ────────────────────────────────────────────────────────────────────────
+	// fx-filtre-comptes : exempté — le recodage porte sur des écritures passées : les lignes d'un
+	// compte en devise se recodent comme les autres, et le type d'un compte (sélecteur de code) se
+	// lit dans la liste entière.
 	let tousLesComptes = $state<AccountResponse[]>([]);
 	let comptesEnEchec = $state(false);
 	let recherche = $state('');
@@ -128,6 +128,8 @@
 			page = null;
 			pile = [];
 			filtreAffiche = null;
+			// Le refus de borne d'une période d'avant : à relire avec l'affichage.
+			refusBorne = null;
 			viderSelection();
 		}
 	});
@@ -149,6 +151,7 @@
 		if (chargement) return;
 		chargement = true;
 		erreur = null;
+		const depart = remise;
 		try {
 			const p = await listRecodingLines({
 				from: filtre.from,
@@ -157,6 +160,9 @@
 				cursor: curseur,
 				limit: filtre.limit,
 			});
+			// Vidé par la coque pendant la lecture (application dans l'autre onglet) : cette page date
+			// d'avant elle, l'onglet reste vide et la phrase « relancez l'affichage » reste juste.
+			if (remise !== depart) return;
 			// Un chargeur par date distincte de la page, lancé ici (script), non au rendu.
 			for (const e of p.entries) ctx.codes.pour(e.entryDate);
 			viderSelection();
@@ -166,6 +172,8 @@
 			limit = filtre.limit;
 			refusBorne = null;
 		} catch (err) {
+			// Échec reçu après l'application de l'autre onglet : périmé, comme la page tardive.
+			if (remise !== depart) return;
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
 				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
@@ -177,6 +185,7 @@
 			} else {
 				erreur = errorMessageOf(err);
 			}
+			if (!page?.firstAssessedYear) ctx.sansResultat('lignes');
 		} finally {
 			chargement = false;
 		}

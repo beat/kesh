@@ -707,18 +707,18 @@ describe('LineAttributesDialog — activité d’une ligne d’exportation (86-3
 		expect(screen.queryByTestId('line-attributes-2-activity-not-allowed')).toBeNull();
 	});
 
-	it('revue P5, M-1 — « Réessayer » relit la liste du jour, non celle de la date : aucun signal jugé sur elle', async () => {
-		// Liste de la date en échec ; « Réessayer » (`recharger`) relit la liste du **jour**, où le code
-		// porterait un autre chiffre : le signal ne doit pas se juger sur elle.
+	it('« Réessayer » relit la liste de la date de l’écriture, non celle du jour (#2261)', async () => {
+		let echec = true;
 		listVatCodesMock.mockImplementation(async (date: string) => {
-			if (date === DATE) throw new Error('réseau');
-			return aLaDate(JEU, date).map((c) => (c.id === EXPORT.id ? { ...c, formBox: 221 } : c));
+			if (echec) throw new Error('réseau');
+			return aLaDate(JEU, date);
 		});
 		open({ entry: facture(11), status: { state: 'ok', status: tdfn() } });
 		await waitFor(() => expect(screen.getByTestId('line-attributes-codes-retry')).toBeTruthy());
+		echec = false;
 		await fireEvent.click(screen.getByTestId('line-attributes-codes-retry'));
 		await waitFor(() => expect(listVatCodesMock).toHaveBeenCalledTimes(2));
-		expect(listVatCodesMock.mock.calls[1][0]).not.toBe(DATE);
+		expect(listVatCodesMock.mock.calls[1][0]).toBe(DATE);
 		await waitFor(() => expect(champ()?.options.length).toBe(2));
 		await waitFor(() => expect((screen.getByTestId('line-attributes-2-vat-code') as HTMLInputElement).disabled).toBe(false));
 		expect(screen.queryByTestId('line-attributes-2-activity-not-allowed')).toBeNull();

@@ -55,7 +55,7 @@ use super::vat_codes::{
 use super::vat_settings::{annee_du_chemin, est_association};
 use crate::AppState;
 use crate::errors::{AppError, pourcent_deux_decimales};
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::vat::{assert_onboarding_complete, requete};
 
@@ -367,7 +367,7 @@ impl_validation_extractor!(
 
 /// Query params de `GET /vat-activities`.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListActivitiesQuery {
     /// `true` : actives et inactives ; `false` ou absent : actives seules.
     #[serde(default)]
@@ -701,6 +701,7 @@ pub async fn list_vat_activities(
 /// Story 86-3 (AC-11) — la requête de `GET /api/v1/vat-activities/shares` :
 /// `year`, lu en chaîne puis par `annee_du_chemin` (le refus nomme `year`).
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SharesQuery {
     pub year: Option<String>,
 }
@@ -728,6 +729,7 @@ pub async fn get_vat_activity_shares(
 pub async fn get_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<ActivityResponse>, AppError> {
     let company_id = current_user.company_id;
@@ -744,6 +746,7 @@ pub async fn get_vat_activity(
 pub async fn list_net_rates(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<NetRateWithWarnings>>, AppError> {
     let company_id = current_user.company_id;
@@ -773,6 +776,7 @@ pub async fn list_net_rates(
 pub async fn get_code_proposal(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<CodeProposal>, AppError> {
     let company_id = current_user.company_id;
@@ -793,6 +797,7 @@ pub async fn get_code_proposal(
 pub async fn create_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateActivityExtractor(body): CreateActivityExtractor,
 ) -> Result<(StatusCode, Json<CreateActivityResponse>), AppError> {
     let f = champs_activite(
@@ -844,19 +849,38 @@ pub async fn create_vat_activity(
 pub async fn update_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     UpdateActivityExtractor(body): UpdateActivityExtractor,
 ) -> Result<Json<ActivityResponse>, AppError> {
     let f = champs_activite(&body.activity_number, &body.label, body.active);
     assert_onboarding_complete(&state.pool).await?;
+    crate::retry::retry_app_on_deadlock("vat_activities::update", || {
+        modifier_activite(&state, &current_user, id, &f, body.version)
+    })
+    .await
+}
+
+/// Corps transactionnel de [`update_vat_activity`], rejoué sur interblocage.
+/// L'activité se verrouille **avant** le décompte de ses emplois (#2021) : un
+/// emploi en cours d'enregistrement est attendu, puis compté.
+async fn modifier_activite(
+    state: &AppState,
+    current_user: &CurrentUser,
+    id: i64,
+    f: &VatActivityFields,
+    version: i32,
+) -> Result<Json<ActivityResponse>, AppError> {
     let company_id = current_user.company_id;
-    let mut tx = begin(&state).await?;
+    let mut tx = begin(state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    let before = activite_ou_404(&mut *tx, company_id, id).await?;
-    if before.version != body.version {
+    let before = vat_activities::lock_for_company_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(activite_introuvable)?;
+    if before.version != version {
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
-    regles_activite(&f)?;
+    regles_activite(f)?;
     let numero_change = f.activity_number.as_bytes() != before.activity_number.as_bytes();
     if numero_change {
         // Un numéro technique porte le taux de la norme : chaque taux existant
@@ -877,7 +901,7 @@ pub async fn update_vat_activity(
             .await?
         {
             return Err(AppError::VatActivityDuplicate {
-                activity_number: f.activity_number,
+                activity_number: f.activity_number.clone(),
             });
         }
     }
@@ -885,7 +909,7 @@ pub async fn update_vat_activity(
     if numero_change && in_use {
         return Err(AppError::VatActivityInUse { id });
     }
-    let updated = vat_activities::update_in_tx(&mut tx, company_id, id, &f, body.version)
+    let updated = vat_activities::update_in_tx(&mut tx, company_id, id, f, version)
         .await
         .map_err(|e| doublon_numero(e, &f.activity_number))?;
     audit_log::insert_in_tx(
@@ -918,6 +942,7 @@ pub async fn update_vat_activity(
 pub async fn delete_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     VersionExtractor(body): VersionExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -987,6 +1012,7 @@ fn analyser_taux(b: &PutNetRateBody) -> Result<(Decimal, Option<String>), AppErr
 pub async fn put_net_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, annee)): Path<(i64, String)>,
     PutNetRateExtractor(body): PutNetRateExtractor,
 ) -> Result<(StatusCode, Json<PutNetRateResponse>), AppError> {
@@ -1072,6 +1098,7 @@ pub async fn put_net_rate(
 pub async fn delete_net_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, annee)): Path<(i64, String)>,
     VersionExtractor(body): VersionExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -1122,6 +1149,7 @@ fn de_l_entree(i: usize, e: AppError) -> AppError {
 pub async fn confirm_activity_codes(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     ConfirmCodesExtractor(body): ConfirmCodesExtractor,
 ) -> Result<(StatusCode, Json<ConfirmCodesResponse>), AppError> {

@@ -36,9 +36,9 @@ use serde::Serialize;
 
 use crate::paypal::PAYPAL_FEE_SUFFIX;
 use crate::provider_review::{
-    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, Placement, Proposal, ProviderKind, ProviderSpec,
-    REVIEW_CONVERSION_UNPAIRED, Review, ReviewFinding, ReviewProposal, TransactionSummary,
-    label_keeping_tail, no_extra_kind,
+    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, GAP_SALE_WITHOUT_RECEIPT, Placement, Proposal,
+    ProviderKind, ProviderSpec, REVIEW_CONVERSION_UNPAIRED, Review, ReviewFinding, ReviewProposal,
+    TransactionSummary, label_keeping_tail, no_extra_kind,
 };
 
 /// Valeur de `bank_accounts.provider` d'un compte Stripe.
@@ -482,6 +482,17 @@ pub fn complete_review(
             )),
         }
     }
+    // #1592 — une vente se reconnaît à la charge qu'elle nomme (`ch_…`,
+    // `py_…`) : une écriture qui ne nomme qu'un versement (`po_…`, au libellé
+    // importé de frais rendus, saisis à la main) n'est pas une « vente sans
+    // encaissement ».
+    review.gaps.retain(|g| {
+        g.code != GAP_SALE_WITHOUT_RECEIPT
+            || g.entries
+                .iter()
+                .flat_map(|e| &e.ids)
+                .any(|id| key_kind(id) == Some("charge"))
+    });
     for t in input.unreceived_payouts {
         review.push_gap(finding(
             GAP_PAYOUT_WITHOUT_RECEIPT,
@@ -1163,6 +1174,28 @@ mod tests {
             ]
         );
         assert_eq!(codes(&r.to_review), [REVIEW_AMBIGUOUS_SALE]);
+    }
+
+    /// #1592 — une écriture qui ne nomme qu'un versement (des frais rendus
+    /// saisis à la main, au libellé importé) n'est pas une vente ; celle qui
+    /// nomme aussi une charge en reste une.
+    #[test]
+    fn s1592_une_ecriture_qui_ne_nomme_qu_un_versement_n_est_pas_une_vente() {
+        let mut j = Jeu::new();
+        j.sales.push(sale(
+            60,
+            "Frais Stripe · Remboursement Stripe de -20.00 EUR 0.60=-19.40 EUR BRUT - txn_9 (2020-01-29- Vente) - po_NUL",
+            1031,
+            "EUR",
+            "0.60",
+        ));
+        let r = j.revue();
+        assert!(r.gaps.is_empty(), "{:?}", r.gaps);
+        j.sales
+            .push(sale(61, "Commande ch_SANS - po_NUL", 1031, "EUR", "9.00"));
+        let r = j.revue();
+        assert_eq!(codes(&r.gaps), [GAP_SALE_WITHOUT_RECEIPT]);
+        assert_eq!(r.gaps[0].entries[0].journal_entry_id, 61);
     }
 
     #[test]

@@ -134,7 +134,7 @@ test.describe("Page écritures — saisie", () => {
     });
   });
 
-  test("saisie avec tag projet analytique par ligne (Story 19-2)", async ({
+  test("saisie avec tag compte analytique par ligne (Story 19-2)", async ({
     page,
   }) => {
     await goToJournalEntries(page);

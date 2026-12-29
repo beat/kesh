@@ -730,9 +730,184 @@ async fn t25_parametres_comme_vat_returns(pool: MySqlPool) {
     let (s, b) = get(&m.c, "/api/v1/vat-calendar").await;
     assert_eq!(s, 400);
     assert_eq!(b["error"]["message"], "year : paramètre requis");
-    // Un paramètre inconnu est ignoré.
-    let (s, _) = get(&m.c, "/api/v1/vat-calendar?year=2027&inconnu=1").await;
-    assert_eq!(s, 200);
+    // Un paramètre inconnu est refusé et nommé, avant `year` (#2019).
+    for q in ["year=2027&inconnu=1", "inconnu=1"] {
+        let (s, b) = get(&m.c, &format!("/api/v1/vat-calendar?{q}")).await;
+        assert_eq!(s, 400, "{q}");
+        assert_eq!(b["error"]["message"], "paramètre « inconnu » inconnu");
+    }
+}
+
+/// Les routes de TVA de `lib.rs`, `(verbe, chemin sans /api/v1/)`, chaque paramètre
+/// de chemin remplacé par une valeur bien formée : tout handler d'un module
+/// `routes::vat*`, et tout chemin qui porte `/vat-`.
+fn routes_de_tva_du_routeur() -> Vec<(reqwest::Method, String)> {
+    use reqwest::Method;
+    let source: String = include_str!("../src/lib.rs").split_whitespace().collect();
+    let mut routes = Vec::new();
+    let mut handlers = 0;
+    for morceau in source.split(".route(\"/api/v1/").skip(1) {
+        let (chemin, reste) = morceau.split_once('"').unwrap();
+        let concret = chemin
+            .replace("{year}", "2027")
+            .replace("{period}", "1")
+            .replace("{id}", "999999")
+            .replace("{doc_id}", "999999");
+        for (verbe, m) in [
+            ("get", Method::GET),
+            ("post", Method::POST),
+            ("put", Method::PUT),
+            ("patch", Method::PATCH),
+            ("delete", Method::DELETE),
+        ] {
+            let de_tva = reste.contains(&format!("{verbe}(routes::vat"));
+            if de_tva || (chemin.contains("vat-") && reste.contains(&format!("{verbe}(routes::"))) {
+                assert!(
+                    !concret.contains('{'),
+                    "paramètre de chemin inconnu : {concret}"
+                );
+                routes.push((m, concret.clone()));
+                handlers += usize::from(de_tva);
+            }
+        }
+    }
+    // Aucun handler de TVA n'échappe à cette lecture du routeur.
+    let ecrits: usize = ["get", "post", "put", "patch", "delete"]
+        .iter()
+        .map(|v| source.matches(&format!("{v}(routes::vat")).count())
+        .sum();
+    assert_eq!(
+        handlers, ecrits,
+        "un handler de TVA échappe à la lecture de lib.rs"
+    );
+    routes
+}
+
+/// #2019 — **toute** route de TVA refuse un paramètre inconnu en `400
+/// VALIDATION_ERROR` JSON, le nomme, et n'écrit rien. Les routes se lisent dans
+/// `lib.rs` : une route neuve qui l'oublie rougit ici. Une lecture qui a ses
+/// paramètres est jouée d'abord sans l'inconnu : ce n'est pas un `400`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_routes_de_tva_refusent_un_parametre_inconnu(pool: MySqlPool) {
+    use reqwest::Method;
+    let m = monter(
+        &pool,
+        "2027-09-01T08:00:00Z",
+        &[effective_trimestrielle(2027)],
+    )
+    .await;
+    let compte = m.c.tva_due;
+    let lectures = [
+        "vat-rates?date=2027-01-15".to_string(),
+        "vat-codes?date=2027-01-15".to_string(),
+        format!("vat-codes/proposal?accountId={compte}&date=2027-01-15"),
+        "vat-activities?includeInactive=true".to_string(),
+        "vat-activities/shares?year=2027".to_string(),
+        "vat-settings/status?date=2027-01-15".to_string(),
+        "vat-periods/2027/1/form/export?format=csv".to_string(),
+        "vat-periods/2027/1/xml?submissionType=1".to_string(),
+        "vat-returns?year=2027&period=1".to_string(),
+        "vat-returns/annual-reconciliation?year=2027".to_string(),
+        "vat-returns/999999/settlement?date=2027-01-15".to_string(),
+        "vat-calendar?year=2027".to_string(),
+        "vat-instalments?year=2027".to_string(),
+        "vat-recoding/lines?from=2027-01-01&to=2027-01-31".to_string(),
+        "vat-recoding/pairings?from=2027-01-01&to=2027-01-31".to_string(),
+    ];
+    let inscription = json!({ "registeredFrom": "2030-01-01", "vatNumber": "CHE109322551" });
+    let mut inscription_versionnee = inscription.clone();
+    inscription_versionnee["version"] = json!(0);
+    let annee = json!({ "method": "effective", "periodicity": "quarterly",
+        "consideration": "agreed" });
+    // Les gestes qui lisent leur corps avant leur requête : il doit être bien formé.
+    let gestes = [
+        (
+            Method::POST,
+            "vat-settings/registrations".to_string(),
+            inscription,
+        ),
+        (
+            Method::PUT,
+            "vat-settings/registrations/999999".to_string(),
+            inscription_versionnee,
+        ),
+        (
+            Method::DELETE,
+            "vat-settings/registrations/999999".to_string(),
+            json!({ "version": 0 }),
+        ),
+        (Method::PUT, "vat-settings/years/2027".to_string(), annee),
+        (
+            Method::DELETE,
+            "vat-settings/years/2027".to_string(),
+            json!({ "version": 0 }),
+        ),
+    ];
+    for chemin in &lectures {
+        let (s, b) = get(&m.c, &format!("/api/v1/{chemin}")).await;
+        assert_ne!(s, 400, "témoin {chemin} : {b}");
+    }
+    let traces = "SELECT COUNT(*) FROM audit_log";
+    let avant: i64 = sqlx::query_scalar(traces).fetch_one(&pool).await.unwrap();
+    let routes = routes_de_tva_du_routeur();
+    let connue = |v: &Method, c: &str| routes.iter().any(|(rv, rc)| rv == v && rc == c);
+    for chemin in &lectures {
+        let nu = chemin.split('?').next().unwrap();
+        assert!(connue(&Method::GET, nu), "hors du routeur : {nu}");
+    }
+    for (verbe, chemin, _) in &gestes {
+        assert!(connue(verbe, chemin), "hors du routeur : {verbe} {chemin}");
+    }
+    for (verbe, chemin) in &routes {
+        // La requête connue de la lecture et le corps du geste, s'ils en ont.
+        let requete = lectures
+            .iter()
+            .find(|l| *verbe == Method::GET && l.split('?').next() == Some(chemin))
+            .map_or_else(|| format!("{chemin}?zzz=1"), |l| format!("{l}&zzz=1"));
+        let corps = gestes
+            .iter()
+            .find(|(v, c, _)| v == verbe && c == chemin)
+            .map_or_else(|| json!({}), |(_, _, corps)| corps.clone());
+        let (s, b) = envoyer(&m.c, verbe.clone(), &format!("/api/v1/{requete}"), corps).await;
+        assert_eq!(
+            (s, code_erreur(&b), b["error"]["message"].as_str()),
+            (400, "VALIDATION_ERROR", Some("paramètre « zzz » inconnu")),
+            "{verbe} {requete} : {b}"
+        );
+    }
+    // Le cas qui a motivé la règle : un essai à blanc que la route n'a pas.
+    let chemin = "/api/v1/vat-codes/swiss-set?dryRun=true";
+    let (s, b) = envoyer(&m.c, Method::POST, chemin, json!({})).await;
+    assert_eq!(
+        (s, b["error"]["message"].as_str()),
+        (400, Some("paramètre « dryRun » inconnu")),
+        "{b}"
+    );
+    let apres: i64 = sqlx::query_scalar(traces).fetch_one(&pool).await.unwrap();
+    assert_eq!(apres, avant, "un refus n'écrit rien, pas même une trace");
+}
+
+/// #2019 — les droits passent avant le paramètre : sur une écriture à paramètre
+/// inconnu, un anonyme reçoit `401`, la Consultation `403`, l'Administrateur `400`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_parametre_inconnu_ne_passe_pas_avant_les_droits(pool: MySqlPool) {
+    let m = monter(&pool, "2027-09-01T08:00:00Z", &[]).await;
+    let cid = m.c.seeded.company_id;
+    let lecteur = un_utilisateur(&pool, cid, "lecteur", Role::Consultation).await;
+    let jwt = forge_jwt(lecteur, "Consultation", cid);
+    let demande = || {
+        m.c.client
+            .post(format!("{}/api/v1/vat-rates?zzz=1", m.c.base_url))
+            .json(&json!({}))
+    };
+    for (qui, requete, attendu) in [
+        ("anonyme", demande(), 401),
+        ("Consultation", demande().bearer_auth(&jwt), 403),
+        ("Administrateur", demande().bearer_auth(&m.c.admin), 400),
+    ] {
+        let s = requete.send().await.unwrap().status().as_u16();
+        assert_eq!(s, attendu, "{qui}");
+    }
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

@@ -1173,6 +1173,204 @@ async fn verrou_tenu_la_sauvegarde_saute(pool: MySqlPool) {
 }
 
 // ============================================================================
+// Tour figé, état non enregistré (Story 123-8, #725)
+// ============================================================================
+
+/// Un disque gelé : la première écriture bloque jusqu'à la fermeture du canal, puis
+/// tout s'écrit normalement.
+struct EnvGele {
+    degel: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    delai: Duration,
+}
+
+struct EcrivainGele {
+    fichier: File,
+    degel: Option<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Write for EcrivainGele {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some(degel) = self.degel.take() {
+            let _ = degel.recv();
+        }
+        self.fichier.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.fichier.flush()
+    }
+}
+
+impl Seek for EcrivainGele {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.fichier.seek(pos)
+    }
+}
+
+impl BackupEnv for EnvGele {
+    fn free_bytes(&self, _dir: &Path) -> io::Result<u64> {
+        Ok(u64::MAX)
+    }
+    fn wrap_writer(&self, file: File) -> Box<dyn WriteSeek> {
+        Box::new(EcrivainGele {
+            fichier: file,
+            degel: self.degel.lock().unwrap().take(),
+        })
+    }
+    fn delai_sans_progres(&self) -> Duration {
+        self.delai
+    }
+}
+
+/// #725 (1) — une écriture figée ne tient plus le verrou sans limite : le tour finit
+/// en échec enregistré, l'export passe ; tant que la tâche figée vit, un autre tour
+/// échoue sans rien écrire ; au dégel, son archive, lisible, est gardée et tout repart.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
+    let i = monter(pool.clone()).await;
+    let (degel, attente) = std::sync::mpsc::channel::<()>();
+    let env: Arc<dyn BackupEnv> = Arc::new(EnvGele {
+        degel: Mutex::new(Some(attente)),
+        delai: Duration::from_secs(10),
+    });
+    let echec = RunOutcome::Done(RunStatus::Failure(FailureStatus::Failed));
+
+    let issue = tokio::time::timeout(
+        Duration::from_secs(90),
+        run_once(&i.state, env, instant(0), Trigger::Schedule),
+    )
+    .await
+    .expect("le tour figé doit être abandonné");
+    assert_eq!(issue.unwrap(), echec);
+    assert_eq!(i.schedule().await["lastStatus"], "failed");
+
+    // Le verrou est rendu : l'export manuel aboutit.
+    let export = tokio::time::timeout(Duration::from_secs(90), i.get("/api/v1/admin/full-export"))
+        .await
+        .expect("l'export n'attend plus");
+    assert_eq!(export.status(), 200);
+
+    // La tâche figée vit encore : aucun second fichier ne se commence.
+    let avant = i.noms_auto();
+    assert_eq!(
+        avant.len(),
+        1,
+        "le seul .partial de la tâche figée : {avant:?}"
+    );
+    assert_eq!(
+        run_once(&i.state, TestEnv::large(), instant(1), Trigger::Schedule)
+            .await
+            .unwrap(),
+        echec
+    );
+    assert_eq!(i.noms_auto(), avant);
+
+    // Dégel : la tâche finit, et son archive complète reste.
+    drop(degel);
+    let tardive = avant[0]
+        .strip_suffix(".partial")
+        .expect("montage : écriture en cours")
+        .to_string();
+    for _ in 0..200 {
+        if i.noms_auto() == std::slice::from_ref(&tardive) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(i.noms_auto(), std::slice::from_ref(&tardive));
+    let mut dernier = echec;
+    for k in 2..100 {
+        dernier = run_once(&i.state, TestEnv::large(), instant(k), Trigger::Schedule)
+            .await
+            .unwrap();
+        if dernier == OK {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(dernier, OK, "la sauvegarde suivante réussit");
+    let noms = i.noms_auto();
+    assert_eq!(noms.len(), 2, "{noms:?}");
+    assert!(noms.contains(&tardive), "{noms:?}");
+    let archive = File::open(i.auto().join(&tardive)).unwrap();
+    let mut archive = zip::ZipArchive::new(archive).expect("archive tardive lisible");
+    assert!(archive.by_name("manifest.json").is_ok());
+}
+
+/// #725 (1) — une écriture **lente** mais qui avance n'est jamais abandonnée, même
+/// quand elle dure plusieurs fois le délai.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tour_lent_n_est_pas_abandonne(pool: MySqlPool) {
+    struct EnvLent;
+    struct EcrivainLent(File, u32);
+    impl Write for EcrivainLent {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.1 > 0 {
+                self.1 -= 1;
+                std::thread::sleep(Duration::from_millis(270));
+            }
+            self.0.write(buf)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+    impl Seek for EcrivainLent {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.0.seek(pos)
+        }
+    }
+    impl BackupEnv for EnvLent {
+        fn free_bytes(&self, _dir: &Path) -> io::Result<u64> {
+            Ok(u64::MAX)
+        }
+        fn wrap_writer(&self, file: File) -> Box<dyn WriteSeek> {
+            Box::new(EcrivainLent(file, 80))
+        }
+        fn delai_sans_progres(&self) -> Duration {
+            Duration::from_secs(10)
+        }
+    }
+    let i = monter(pool.clone()).await;
+    let debut = std::time::Instant::now();
+    assert_eq!(
+        run_once(&i.state, Arc::new(EnvLent), instant(0), Trigger::Manual)
+            .await
+            .unwrap(),
+        OK
+    );
+    assert!(
+        debut.elapsed() > Duration::from_secs(20),
+        "montage : l'écriture doit durer plus de deux délais"
+    );
+    assert_eq!(i.noms_auto().len(), 1);
+}
+
+/// #725 (2) — l'archive est écrite, son état ne s'enregistre pas : l'erreur remonte,
+/// l'archive reste, et aucune ancienne n'est effacée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etat_non_enregistre_n_efface_aucune_archive(pool: MySqlPool) {
+    let i = monter(pool.clone()).await;
+    let deposees = i.deposer(5);
+    i.retention(2).await;
+    sqlx::raw_sql(
+        "CREATE TRIGGER t_123_8_succes BEFORE UPDATE ON _kesh_backup_schedule FOR EACH ROW \
+         BEGIN IF NOT (NEW.last_success_file <=> OLD.last_success_file) THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refus de test'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let now = instant(0);
+    let issue = run_once(&i.state, TestEnv::large(), now, Trigger::Schedule).await;
+    assert!(issue.is_err(), "{issue:?}");
+    let mut attendu = deposees;
+    attendu.push(nom_de_sauvegarde(now));
+    attendu.sort();
+    assert_eq!(i.noms_auto(), attendu);
+    assert_eq!(reglage(&pool).await.last_success_file, None);
+}
+
+// ============================================================================
 // Routes (AC32)
 // ============================================================================
 

@@ -3711,10 +3711,10 @@ async fn s2302_cout_de_l_acceptation_de_500_regles(pool: MySqlPool) {
     eprintln!("#2302, acceptation de 500 règles face à 600 ventes : {duree:?}");
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
     assert_eq!(b["accepted"].as_array().unwrap().len(), 500);
-    // Mesuré : 5 à 6 s seul, 12 s au plus avec d'autres tests. 30 s laissent de
-    // la marge à une machine chargée, et arrêtent une lecture dix fois plus
-    // lente (66 s, vues en développement sans le filtre SQL).
-    assert!(duree < std::time::Duration::from_secs(30), "{duree:?}");
+    // Mesuré : 5 à 6 s sur un poste rapide, 29 à 42 s sur un processeur de
+    // serveur ancien. 60 s laissent passer le second, et arrêtent une lecture dix
+    // fois plus lente (66 s sur le poste rapide, sans le filtre SQL).
+    assert!(duree < std::time::Duration::from_secs(60), "{duree:?}");
 }
 
 // ============================================================
@@ -4416,4 +4416,168 @@ async fn s1477_cout_de_500_rattachements(pool: MySqlPool) {
     // Mesuré : 19 s avec une lecture des ventes par rattachement, 14 s avec une
     // seule pour le lot ; le reste est le coût, antérieur, du rattachement.
     assert!(duree < std::time::Duration::from_secs(40), "{duree:?}");
+}
+
+// ============================================================
+// #1572, #1574 — « écrite une seule fois », en devise et à deux écritures
+// ============================================================
+
+/// #1574 — une conversion à **deux** écritures n'a pas d'autre côté : annuler
+/// une moitié contre-passe son écriture. La moitié annulée n'est donc pas déjà
+/// comptabilisée ; sans sa partenaire, encore rapprochée, elle est à examiner
+/// et l'ancienne proposition n'écrit rien. Les deux moitiés annulées, la
+/// conversion est proposée de nouveau et s'accepte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1574_conversion_a_deux_ecritures_un_cote_annule(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let debit = ctx.tx("0TEST00000000004D").await;
+    let credit = ctx.tx("0TEST00000000005E").await;
+    let conv = proposition(&ctx.revue().await, debit);
+    assert_eq!(conv["type"], "conversion", "{conv}");
+    let (s, b) = ctx.accepter(vec![conv.clone()]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let e_debit = ctx.etat(debit).await.1.unwrap();
+    let e_credit = ctx.etat(credit).await.1.unwrap();
+    assert_ne!(e_debit, e_credit, "deux écritures");
+
+    let (s, b) = ctx.annuler(debit).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        ctx.count(&format!(
+            "SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = {e_debit}"
+        ))
+        .await,
+        1,
+        "l'écriture de la moitié annulée est contre-passée"
+    );
+    assert_eq!(ctx.etat(debit).await, ("pending".into(), None));
+    assert_eq!(
+        ctx.etat(credit).await,
+        ("reconciled".into(), Some(e_credit))
+    );
+    let revue = ctx.revue().await;
+    assert_eq!(deja_comptabilisee(&revue, debit), None, "{revue}");
+    assert!(!proposee(&revue, debit), "{revue}");
+    assert!(
+        codes(&revue["toReview"]).contains(&(
+            "conversion_unpaired".into(),
+            Some("0TEST00000000004D".into())
+        )),
+        "{revue}"
+    );
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![conv]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+        "{b}"
+    );
+    assert_eq!(
+        b["failed"][0]["details"]["reason"], "transaction_not_pending",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "aucune écriture de plus");
+
+    let (s, b) = ctx.annuler(credit).await;
+    assert_eq!(s, 200, "{b}");
+    ctx.proposee_et_acceptee(debit, "conversion").await;
+    assert_eq!(ctx.etat(credit).await.0, "reconciled");
+}
+
+/// #1572 — la branche en devise de la présélection, contre la base : un
+/// paiement en EUR passé par une règle vers le compte de la banque, sa
+/// réception en CHF rattachée, puis son côté PayPal annulé seul. La lecture par
+/// page rend ce que rendent les fonctions par transaction, et la transaction
+/// n'est ni proposée ni écrite deux fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1572_paiement_en_devise_detache_jamais_reecrit(pool: MySqlPool) {
+    use kesh_db::repositories::{reconciliation, reconciliation_link};
+    let ctx = monter(&pool).await;
+    ctx.regle_2302(ctx.banque).await;
+    let t = ctx
+        .transaction_en(
+            "EUR",
+            ctx.ba_eur,
+            "-100.00",
+            "2020-03-10",
+            GENERAL,
+            Some("0TESTDEVISE15721"),
+        )
+        .await;
+    let temoin = ctx
+        .transaction_en(
+            "EUR",
+            ctx.ba_eur,
+            "-95.00",
+            "2020-03-10",
+            GENERAL,
+            Some("0TESTDEVISE15722"),
+        )
+        .await;
+    let v = proposition(&ctx.revue().await, t);
+    assert_eq!(v["type"], "rule", "{v}");
+    let (s, b) = ctx.accepter(vec![v.clone()]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ctx.etat(t).await.1.unwrap();
+    let reception = ctx
+        .autre_cote(ctx.ba_banque().await, "95.00", "2020-03-11")
+        .await;
+    let (s, b) = ctx.rattacher(reception, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.annuler(t).await.0, 200);
+
+    // Égalité page / fonction en EUR. Le témoin (−95.00 EUR, le montant de
+    // l'écriture en CHF) ne trouve rien : le mouvement se compte en devise.
+    let c = ctx.seeded.company_id;
+    let mut page = Vec::new();
+    for id in [t, temoin] {
+        page.push(
+            reconciliation::find_pending_by_id_for_account(&pool, c, ctx.ba_eur, id)
+                .await
+                .unwrap()
+                .expect("transaction"),
+        );
+    }
+    let comptes = reconciliation_link::count_already_booked_for_page(
+        &pool,
+        c,
+        ctx.ba_eur,
+        ctx.eur,
+        "EUR",
+        &page,
+        dec!(0.05),
+    )
+    .await
+    .unwrap();
+    let deja =
+        reconciliation_link::posted_elsewhere_for_page(&pool, c, ctx.ba_eur, ctx.eur, "EUR", &page)
+            .await
+            .unwrap();
+    for (tx, attendu) in page.iter().zip([vec![ecriture], Vec::new()]) {
+        let ids = |l: Vec<reconciliation_link::EntryCandidate>| -> Vec<i64> {
+            l.iter().map(|e| e.journal_entry_id).collect()
+        };
+        let candidates = ids(reconciliation_link::find_entry_candidates(
+            &pool, c, tx, ctx.eur, "EUR",
+        )
+        .await
+        .unwrap());
+        let ailleurs = ids(reconciliation_link::find_matched_elsewhere(
+            &pool, c, tx, ctx.eur, "EUR",
+        )
+        .await
+        .unwrap());
+        assert_eq!(ailleurs, attendu, "{}", tx.amount);
+        assert_eq!(comptes[&tx.id].entry_count, candidates.len());
+        assert_eq!(comptes[&tx.id].matched_elsewhere_count, ailleurs.len());
+        let lues: Vec<i64> = deja
+            .elsewhere
+            .get(&tx.id)
+            .map(|l| l.iter().map(|e| e.journal_entry_id).collect())
+            .unwrap_or_default();
+        assert_eq!(lues, attendu, "{}", tx.amount);
+    }
+    assert_eq!(ctx.rattacher(t, ecriture).await.0, 200);
+    detache_ni_propose_ni_ecrit_deux_fois(&ctx, t, v, ecriture, reception).await;
 }

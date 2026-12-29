@@ -47,8 +47,8 @@ use rust_decimal::Decimal;
 use sqlx::{Connection, MySqlConnection};
 
 use super::{
-    DocumentsAndPeriods, Origin, code_of, letterable_account, lines_documents_and_periods,
-    open_period_rule, owned_by_document, with_placeholders,
+    DocumentsAndPeriods, Origin, code_of, fully_frozen_entries, letterable_account,
+    lines_documents_and_periods, open_period_rule, owned_by_document, with_placeholders,
 };
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::invoice_settlements::{amount_due_scalar_sql, amount_due_to_centime};
@@ -403,6 +403,10 @@ pub async fn open_items(
         .filter_map(client_invoice_of)
         .collect();
     let states = invoice_states(&mut tx, company_id, &invoice_ids).await?;
+    // #2018 — un gel complet refuserait le lettrage à la main.
+    let ecritures: Vec<(i64, NaiveDate)> =
+        rows.iter().map(|r| (r.entry_id, r.entry_date)).collect();
+    let gelees = fully_frozen_entries(&mut tx, company_id, &ecritures).await?;
     tx.rollback().await.map_err(map_db_error)?;
 
     let mut items = Vec::with_capacity(rows.len());
@@ -442,7 +446,9 @@ pub async fn open_items(
             } else {
                 OpenReason::Unlettered
             },
-            manually_letterable: r.lettering_key.is_none() && !owned_by_document(entry_owners),
+            manually_letterable: r.lettering_key.is_none()
+                && !owned_by_document(entry_owners)
+                && !gelees.contains(&r.entry_id),
             in_open_period: *periodes.get(&r.id).ok_or_else(|| {
                 DbError::Invariant(format!(
                     "postes ouverts : période de la ligne {} non lue",
@@ -533,7 +539,8 @@ struct CandidateRow {
 ///   (R5, par [`journal_entries::document_owners`], découpé par 500 écritures :
 ///   coût linéaire en lignes ouvertes, **sans plafond propre**) ; au-delà de
 ///   [`MAX_PROPOSAL_CANDIDATES`] candidates → [`DbError::LetteringProposalsTooManyLines`]
-///   (jamais une troncature muette).
+///   (jamais une troncature muette). Une écriture gelée complètement n'est pas
+///   proposée (#2018).
 /// - `limit` effectif (l'appelant l'écrête dans `1..=500`) ; **pas d'`offset`** :
 ///   les paires suivantes se lisent après avoir accepté les premières.
 /// - Refus du compte : comme [`open_items`] (404, 409).
@@ -565,6 +572,14 @@ pub async fn lettering_proposals(
             max: MAX_PROPOSAL_CANDIDATES,
         });
     }
+    // #2018 — une écriture gelée complètement ne se lettre pas à la main.
+    let ecritures: Vec<(i64, NaiveDate)> =
+        rows.iter().map(|r| (r.entry_id, r.entry_date)).collect();
+    let gelees = fully_frozen_entries(&mut tx, company_id, &ecritures).await?;
+    let rows: Vec<CandidateRow> = rows
+        .into_iter()
+        .filter(|r| !gelees.contains(&r.entry_id))
+        .collect();
     let fiscal_years: Vec<i64> = rows.iter().map(|r| r.fiscal_year_id).collect();
     let regle = open_period_rule(&mut tx, company_id, &fiscal_years).await?;
     tx.rollback().await.map_err(map_db_error)?;

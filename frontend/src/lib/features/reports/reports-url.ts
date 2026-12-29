@@ -14,12 +14,12 @@
 import { estDateStockable } from '$lib/shared/utils/date-filtre';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
-import { groupingFromParams } from './reports-grouping';
+import { GROUPED_REPORTS, groupingFromParams, type GroupedReport } from './reports-grouping';
 import type { GroupingParams } from './reports.types';
 
 /**
  * Les huit onglets de la page des Rapports, dans l'ordre de l'écran (Story 83-6 : l'onglet TVA est retiré, le
- * décompte vit sur `/vat`).
+ * décompte vit sur `/vat`). La seule liste : la page en tire ses onglets (#1734).
  */
 export const REPORT_TABS = [
 	'balance-sheet',
@@ -36,12 +36,9 @@ export const REPORT_TABS = [
 export type TabId = (typeof REPORT_TABS)[number];
 
 /** Les onglets « classiques » : une période dans un seul exercice (`fiscalYearId` exigé par l'API). */
-export type ClassicTab = 'balance-sheet' | 'income-statement' | 'trial-balance' | 'journals';
+export type ClassicTab = GroupedReport | 'journals';
 
-const CLASSIC: readonly TabId[] = ['balance-sheet', 'income-statement', 'trial-balance', 'journals'];
-
-/** Les onglets qui ont une présentation groupée (Epic 46) : le bilan, le compte de résultat, la balance. */
-const GROUPED: readonly TabId[] = ['balance-sheet', 'income-statement', 'trial-balance'];
+const CLASSIC: readonly TabId[] = [...GROUPED_REPORTS, 'journals'];
 
 /**
  * Story 55-1b (D4) — la présentation d'un rapport groupé dans l'URL : les paramètres de regroupement
@@ -52,9 +49,9 @@ export type Presentation = GroupingParams | 'flat';
 /** Les paramètres de présentation, dans leur ordre canonique. */
 export const PRESENTATION_PARAMS = ['view', 'level', 'subtotals', 'open', 'closed'] as const;
 
-/** Vrai pour un onglet qui a une présentation groupée. */
-export function isGroupedTab(tab: TabId): boolean {
-	return GROUPED.includes(tab);
+/** Vrai pour un onglet qui a une présentation groupée (Epic 46, {@link GROUPED_REPORTS}). */
+export function isGroupedReport(tab: TabId): tab is GroupedReport {
+	return (GROUPED_REPORTS as readonly TabId[]).includes(tab);
 }
 
 /** Vrai pour un identifiant d'onglet connu. */
@@ -133,7 +130,7 @@ export function parseReportUrl(
 		to,
 		accountId,
 		includeZero: ledger && search.get('includeZero') === '1',
-		presentation: tab !== null && isGroupedTab(tab) ? presentationOf(search) : null,
+		presentation: tab !== null && isGroupedReport(tab) ? presentationOf(search) : null,
 		// Story 56-1 (AC-1) — `get` rend la première valeur d'un paramètre répété.
 		entryId: accountId !== null && from !== null && to !== null ? entier(search.get('entryId')) : null,
 	};
@@ -170,7 +167,7 @@ export function buildReportSearch(p: Partial<ReportUrlParams> & { tab: TabId }):
 	if ((classic || ledger) && p.from) qs.set('from', p.from);
 	if ((classic || ledger) && p.to) qs.set('to', p.to);
 	if (ledger && p.includeZero) qs.set('includeZero', '1');
-	if (isGroupedTab(p.tab) && p.presentation != null) {
+	if (isGroupedReport(p.tab) && p.presentation != null) {
 		if (p.presentation === 'flat') {
 			qs.set('view', 'flat');
 		} else {

@@ -220,11 +220,12 @@ function parseBankAccount(raw: BankAccountSummaryRaw): BankAccountSummary {
  * Par défaut, ni archivés ni clos : c'est la liste des comptes où l'on peut
  * **écrire** (sélecteurs d'import, de règlement, de lot ; tuile de l'accueil).
  *
- * @param includeArchived Si `true`, inclut aussi les comptes archivés (toggle UI).
+ * @param includeArchived Si `true`, inclut aussi les comptes archivés (bascule de
+ *   l'écran *Comptes bancaires* ; réglages de facturation, #1695).
  * @param includeClosed Story 28-4b (#642, C-28-4-20) — si `true`, inclut aussi
  *   les comptes clos (bascule de l'écran *Comptes bancaires* ; réglages de
- *   facturation, alignés sur le serveur qui compte un compte clos comme lié à
- *   son compte comptable, C-28-4-7). Second booléen et non objet d'options :
+ *   facturation, alignés sur le serveur qui compte un compte clos ou archivé
+ *   comme lié à son compte comptable, C-28-4-7). Second booléen et non objet d'options :
  *   les appelants existants (`listBankAccounts()`, `listBankAccounts(false)`)
  *   gardent leur sens et leur code.
  */

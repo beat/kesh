@@ -1688,7 +1688,7 @@ async fn seed_demo_refuses_a_passed_step_under_lock(pool: MySqlPool, step: i32) 
     let result = kesh_seed::seed_demo(
         &pool,
         &kesh_i18n::Locale::FrCh,
-        (admin_user_id(&pool).await, None),
+        kesh_db::entities::Acteur::utilisateur(admin_user_id(&pool).await),
         common::jour::aujourd_hui_test(),
     )
     .await;
@@ -2950,7 +2950,7 @@ async fn reset_guards_are_evaluated_under_the_erasing_lock(pool: MySqlPool) {
     ] {
         assert!(before[t] > 0, "montage : {t}");
     }
-    let actor = (admin_user_id(&pool).await, None);
+    let actor = kesh_db::entities::Acteur::utilisateur(admin_user_id(&pool).await);
 
     let mut a = sqlx::MySqlConnection::connect_with(&pool.connect_options())
         .await
@@ -2995,7 +2995,12 @@ async fn reset_without_state_row_is_an_invariant(pool: MySqlPool) {
         .await
         .unwrap();
     let before = table_counts(&pool).await;
-    let result = kesh_seed::reset_demo(&pool, (admin_user_id(&pool).await, None), true).await;
+    let result = kesh_seed::reset_demo(
+        &pool,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id(&pool).await),
+        true,
+    )
+    .await;
     assert!(
         matches!(
             result,
@@ -3039,7 +3044,7 @@ async fn reset_failure_erases_nothing_and_never_returns_its_connection(pool: MyS
     let before = table_counts(&pool).await;
     let company_before = snapshot(&pool, "companies").await;
     let state_before = snapshot(&pool, "onboarding_state").await;
-    let actor = (admin_user_id(&pool).await, None);
+    let actor = kesh_db::entities::Acteur::utilisateur(admin_user_id(&pool).await);
 
     let result = kesh_seed::reset_demo(&pool1, actor, true).await;
     assert!(result.is_err(), "{result:?}");
@@ -3096,9 +3101,13 @@ async fn reset_keeps_the_backup_schedule(pool: MySqlPool) {
         .unwrap()
     };
     let avant = ligne().await;
-    let outcome = kesh_seed::reset_demo(&pool, (admin_user_id(&pool).await, None), true)
-        .await
-        .expect("réinitialisation");
+    let outcome = kesh_seed::reset_demo(
+        &pool,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id(&pool).await),
+        true,
+    )
+    .await
+    .expect("réinitialisation");
     assert!(
         outcome.audit_entries_erased > 0,
         "montage : la réinitialisation a effacé la piste"

@@ -688,7 +688,8 @@ SQL
 \begin{itemize}
     \item Utilisez le jeu de caractères \texttt{utf8mb4} et l'interclassement \texttt{utf8mb4\_unicode\_ci}.
     \item \texttt{'kesh'@'\%'} ouvre le compte à tout hôte. Restreignez l'hôte si la base est sur la même machine. % R1092
-    \item Laissez le mode SQL strict de MariaDB, actif par défaut. Kesh ne le pose pas lui-même. % R1090
+    \item Laissez le mode SQL strict de MariaDB, actif par défaut. Kesh ne le pose pas lui-même~; s'il manque, le journal du serveur en avertit au démarrage. % R1090
+    \item Laissez \texttt{innodb\_snapshot\_isolation} à \texttt{OFF}. Cette valeur est celle par défaut jusqu'à MariaDB~11.5~; à partir de la 11.6, posez-la au serveur. Le journal avertit au démarrage si le réglage est actif.
     \item Laissez le niveau d'isolation par défaut de MariaDB, \texttt{REPEATABLE READ}. Le code de Kesh en dépend. % R1090
     \item Kesh protège ses opérations critiques par des verrous. Il reprend, jusqu'à trois fois, une opération interrompue par un interblocage~: laissez \texttt{innodb\_deadlock\_detect} à \texttt{ON}. % R1091
     \item Une base créée à la main, vide, n'a pas besoin de dump de sécurité avant un rechargement (\S\ref{sec:backup-dsm-recovery}). % R1102

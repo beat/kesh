@@ -1872,3 +1872,55 @@ async fn ac5_compte_de_piece_en_devise_refuse(pool: MySqlPool) {
     .await
     .expect("comptes CHF");
 }
+
+/// #2014 — **sous gel des montants**, un `PUT` du seul libellé d'une écriture en
+/// devise passe, même si le cours retenu du mois a changé depuis : une ligne
+/// identique garde son cours et sa provenance, donc aucun montant ne change.
+/// Les trois formes du corps : provenance `afc`, provenance absente, cours
+/// déduit du CHF. Un cours changé reste refusé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn sous_gel_des_montants_le_libelle_d_une_ecriture_en_devise_passe(pool: MySqlPool) {
+    let dec = decor(&pool).await;
+    let mars = d(2026, 3, 1);
+    cours(&pool, dec.s.company_id, "USD", mars, dec!(0.91193), "afc").await;
+    let mut je = creer(
+        &pool,
+        &dec,
+        usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
+    )
+    .await
+    .unwrap();
+    cours(&pool, dec.s.company_id, "USD", mars, dec!(0.95), "afc").await;
+    sqlx::query("UPDATE accounts SET frozen_amounts_through = '2026-12-31' WHERE id IN (?, ?)")
+        .bind(dec.usd)
+        .bind(dec.ventes)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for (libelle, source, deduit) in [
+        ("Provenance dite", Some(RateProvenance::Afc), false),
+        ("Provenance absente", None, false),
+        ("Cours déduit", None, true),
+    ] {
+        let mut corps = usd_afc(&dec, dec!(0.91193), source);
+        corps.description = libelle.into();
+        let f = corps.lines[0].foreign.as_mut().unwrap();
+        f.rate_derived = deduit;
+        if deduit {
+            // Le cours que la route déduit du CHF n'est pas celui enregistré.
+            f.rate = dec!(0.911928);
+        }
+        je = modifier(&pool, &dec, &je, corps)
+            .await
+            .unwrap_or_else(|e| panic!("{libelle} : {e:?}"));
+        assert_eq!(je.entry.description, libelle);
+        let f = je.lines[0].foreign().unwrap();
+        assert_eq!((f.rate, f.source), (dec!(0.91193), RateProvenance::Afc));
+    }
+
+    // Un cours changé (même CHF au centime) reste refusé.
+    let montant = usd_afc(&dec, dec!(0.911931), Some(RateProvenance::Manual));
+    let e = modifier(&pool, &dec, &je, montant).await.unwrap_err();
+    assert!(format!("{e:?}").contains("AccountFrozen"), "{e:?}");
+}

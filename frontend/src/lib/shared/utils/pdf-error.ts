@@ -39,6 +39,8 @@ const PDF_ERROR_KEYS: Record<string, string> = {
 const SERVER_RESOLVED_CODES = new Set([
 	'INVOICE_TOO_MANY_LINES_FOR_PDF',
 	'INVOICE_PDF_GONE',
+	// #2313 — le fichier altéré : même variable, et le remède selon la facture.
+	'INVOICE_PDF_INTEGRITY',
 	// Story 115-2b (#1609) — la facture émise hors de Kesh n'a pas (ou plus) son original.
 	'INVOICE_ORIGINAL_PDF_MISSING',
 ]);

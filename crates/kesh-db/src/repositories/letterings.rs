@@ -950,6 +950,37 @@ async fn group_full_freeze(
     lines: &[(i64, NaiveDate)],
     lecture: Lecture,
 ) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    let ecritures = entries_with_accounts(conn, lines).await?;
+    super::accounts::first_full_freeze_in_tx(conn, company_id, &ecritures, lecture).await
+}
+
+/// Les écritures de `lines` gelées complètement à leur date (#2018), en lecture
+/// de conseil : celles dont un lettrage manuel serait refusé au rang 4 ter, par
+/// les fonctions mêmes de ce refus. Découpé par 500 écritures.
+async fn fully_frozen_entries(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    lines: &[(i64, NaiveDate)],
+) -> Result<BTreeSet<i64>, DbError> {
+    let mut gelees = BTreeSet::new();
+    for lot in lines.chunks(500) {
+        let ecritures = entries_with_accounts(conn, lot).await?;
+        gelees.extend(
+            super::accounts::full_freezes_in_tx(conn, company_id, &ecritures, Lecture::Conseil)
+                .await?
+                .into_iter()
+                .map(|(entry_id, _, _)| entry_id),
+        );
+    }
+    Ok(gelees)
+}
+
+/// Les écritures distinctes de `lines` = `(écriture, date)`, dans l'ordre reçu,
+/// avec les comptes de **toutes** leurs lignes, lus ordinairement.
+async fn entries_with_accounts(
+    conn: &mut MySqlConnection,
+    lines: &[(i64, NaiveDate)],
+) -> Result<Vec<(i64, NaiveDate, Vec<i64>)>, DbError> {
     let mut ordre: Vec<(i64, NaiveDate)> = Vec::new();
     for l in lines {
         if !ordre.iter().any(|(e, _)| *e == l.0) {
@@ -957,7 +988,7 @@ async fn group_full_freeze(
         }
     }
     if ordre.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let sql = with_placeholders(
         "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({ids})",
@@ -968,7 +999,7 @@ async fn group_full_freeze(
         q = q.bind(*e);
     }
     let comptes: Vec<(i64, i64)> = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
-    let ecritures: Vec<(i64, NaiveDate, Vec<i64>)> = ordre
+    Ok(ordre
         .into_iter()
         .map(|(e, date)| {
             let c = comptes
@@ -978,8 +1009,7 @@ async fn group_full_freeze(
                 .collect();
             (e, date, c)
         })
-        .collect();
-    super::accounts::first_full_freeze_in_tx(conn, company_id, &ecritures, lecture).await
+        .collect())
 }
 
 /// R5 sur le lot de [`journal_entries::document_owners`] : l'écriture est-elle

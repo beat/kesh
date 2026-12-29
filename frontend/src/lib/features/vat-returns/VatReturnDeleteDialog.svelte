@@ -48,7 +48,12 @@
 </script>
 
 <Dialog.Root open={true} onOpenChange={(o) => !o && onCancel()}>
-	<Dialog.Content data-testid="vat-returns-delete-dialog">
+	<Dialog.Content
+		data-testid="vat-returns-delete-dialog"
+		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
+		interactOutsideBehavior={busy ? 'ignore' : 'close'}
+		showCloseButton={!busy}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('vat-returns-delete-title', 'Supprimer le brouillon')}</Dialog.Title>
 		</Dialog.Header>
@@ -66,7 +71,7 @@
 			<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-delete-error">{error}</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={onCancel} data-testid="vat-returns-delete-cancel">
+			<Button variant="outline" onclick={onCancel} disabled={busy} data-testid="vat-returns-delete-cancel">
 				{i18nMsg('vat-returns-cancel', 'Annuler')}
 			</Button>
 			<Button variant="destructive" onclick={supprimer} disabled={busy} data-testid="vat-returns-delete-confirm">

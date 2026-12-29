@@ -98,7 +98,7 @@ fn poser(f: &mut FormulaireTva, chiffre: u16, montant: Decimal) {
 
 fn ligne(rate: Decimal, base: Decimal) -> LigneParTaux {
     LigneParTaux {
-        chiffre: 0,
+        chiffre: 303,
         category: "normal".into(),
         rate,
         base,
@@ -348,7 +348,7 @@ fn les_milliemes_sont_refuses_tous_reunis() {
     assert!(elements.contains(&"totalConsideration"), "{elements:?}");
     assert!(elements.contains(&"inputTaxMaterialAndServices"));
     assert!(elements.iter().any(|e| e.starts_with("suppliesPerTaxRate")));
-    // Revue P1 (M2) : le chiffre nommé, ou le taux de la ligne — jamais les deux.
+    // Revue P1 (M2) : le chiffre nommé ; pour une ligne, son chiffre et son taux (#2004).
     let valeur = |c: &ConstatKesh, nom: &str| {
         c.params
             .iter()
@@ -371,12 +371,28 @@ fn les_milliemes_sont_refuses_tous_reunis() {
         .iter()
         .find(|c| valeur(c, "element") == "suppliesPerTaxRate")
         .unwrap();
-    assert_eq!(valeur(de_la_ligne, "box"), SANS_VALEUR);
+    assert_eq!(valeur(de_la_ligne, "box"), "303");
     assert_eq!(valeur(de_la_ligne, "rate"), "8.1");
     assert!(
-        de_la_ligne.message.contains("taux de 8.1 %"),
+        de_la_ligne
+            .message
+            .contains("chiffre 303, ligne au taux de 8.1 %"),
         "{de_la_ligne:?}"
     );
+    // #2004 — deux chiffres cumulés au même taux : les deux sont nommés ; une
+    // acquisition nomme le sien.
+    let mut cumul = formulaire();
+    let mut second = ligne(dec!(8.1), dec!(1));
+    second.chiffre = 313;
+    let mut acquisition = ligne(dec!(8.1), dec!(0.005));
+    acquisition.chiffre = 383;
+    cumul.supplies_per_rate = vec![second, ligne(dec!(8.1), dec!(100.005))];
+    cumul.acquisitions = vec![acquisition];
+    let boites: Vec<String> = refus_de(&cumul, &entete())
+        .iter()
+        .map(|c| valeur(c, "box"))
+        .collect();
+    assert_eq!(boites, vec!["303, 313", "383"]);
 
     let mut admis = formulaire();
     poser(&mut admis, CHIFFRE_CONTRE_PRESTATIONS, dec!(100.01));

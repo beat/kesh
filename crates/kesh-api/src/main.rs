@@ -158,6 +158,17 @@ async fn main() {
         );
     }
 
+    // 3a-ter. Story 123-8 (#669) — un serveur sans mode strict, ou à l'instantané
+    // strict, se dit au journal, sans arrêter le démarrage. Rien n'est réglé ici.
+    match kesh_db::pool::ecarts_de_reglages(&pool).await {
+        Ok(ecarts) => {
+            for ecart in ecarts {
+                tracing::warn!("Réglage du serveur MariaDB : {ecart}");
+            }
+        }
+        Err(e) => tracing::warn!("Réglages du serveur MariaDB illisibles : {e}"),
+    }
+
     // 3b. Downgrade protection (story 10-2)
     //
     // Hypothèse mono-instance v0.1 : Kesh tourne en single-process sur NAS

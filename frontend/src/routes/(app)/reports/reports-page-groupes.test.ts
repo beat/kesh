@@ -34,7 +34,7 @@ vi.mock('$app/state', () => ({
 	// Story 56-1 (AC-5) — la vue du grand livre lit `navigating.type`.
 	navigating: { type: null },
 }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, k) => String(args[k])) : fallback,
@@ -195,6 +195,21 @@ describe('page des rapports — vue groupée du bilan (Story 46-2)', () => {
 		resoudre(bilan(getBalanceSheetMock.mock.calls[1][1], false, { closed: [90] }));
 		await waitFor(() => expect(r.queryByTestId('grouped-account-1000')).toBeNull());
 		expect(r.getByRole('tabpanel').getAttribute('aria-busy')).toBe('false');
+	});
+
+	it('#1643 — groupe à sous-total nul ouvert à la main au niveau 1, refermé d’un clic : demandé dans closed, il reste affiché', async () => {
+		localStorage.setItem(KEY, JSON.stringify({ shown: true, detailLevel: 1, subtotalPosition: 'header', open: [90], closed: [] }));
+		getBalanceSheetMock.mockImplementation(async (_q, p) => {
+			const dto = bilan(p, true, { open: [90] });
+			for (const l of dto.groupedRows!.assets) l.balance = '0';
+			return dto;
+		});
+		const r = render(Page, { data });
+		await generer(r);
+		await r.findByTestId('grouped-group-10');
+		await fireEvent.click(r.getByTestId('group-toggle-10'));
+		await waitFor(() => expect(getBalanceSheetMock).toHaveBeenCalledTimes(2));
+		expect(getBalanceSheetMock.mock.calls[1][1]).toMatchObject({ detailLevel: 1, open: [], closed: [90] });
 	});
 
 	it('requêtes concurrentes : seule la dernière réponse s’affiche (AC-3)', async () => {

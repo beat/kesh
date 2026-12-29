@@ -1343,6 +1343,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::CreditNoteRevenueAccountsArchived(_)
         | DbError::CreditNoteBlockedBySettlement { .. }
         | DbError::SaleVatNotFound { .. }
+        | DbError::WriteOffShareWithoutBase { .. }
         // Story 87-1a — refus de la validation d'une pièce en reçu, jamais
         // rendus par le recodage (qui écarte les années en reçu).
         | DbError::VatDeferredAccountMissing { .. }

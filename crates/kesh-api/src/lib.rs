@@ -1527,7 +1527,7 @@ pub fn build_router_avec_registre(
             "/api/v1/settings/api-keys/{id}",
             delete(routes::api_keys::revoke),
         )
-        // Story 19-1 (Epic 19) : CRUD projets analytiques (Comptable+ mutations).
+        // Story 19-1 (Epic 19) : CRUD comptes analytiques (Comptable+ mutations).
         .route("/api/v1/projects", post(routes::projects::create_project))
         .route(
             "/api/v1/projects/{id}",
@@ -1931,7 +1931,7 @@ pub fn build_router_avec_registre(
             "/api/v1/bank-accounts",
             get(routes::bank_accounts::list_bank_accounts),
         )
-        // Story 19-1 : lecture projets analytiques (tous rôles authentifiés).
+        // Story 19-1 : lecture comptes analytiques (tous rôles authentifiés).
         .route("/api/v1/projects", get(routes::projects::list_projects))
         .route("/api/v1/projects/{id}", get(routes::projects::get_project))
         // Story 8-5b : lecture règles d'affectation (tous rôles authentifiés).

@@ -35,6 +35,7 @@ vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
 	resetVatRatesCache: () => resetCacheMock(),
 }));
 
+import { toast } from 'svelte-sonner';
 import Page from './+page.svelte';
 
 afterEach(() => {
@@ -323,5 +324,45 @@ describe('taux de TVA — vidage du cache des taux (89-7, #1933)', () => {
 		// (89-7) et la fin de la tentative de mutation (tva1-2b) ; la relecture vide avant de lire.
 		await waitFor(() => expect(resetCacheMock).toHaveBeenCalledTimes(3));
 		expect(resetCacheMock.mock.invocationCallOrder[1]).toBeLessThan(listMock.mock.invocationCallOrder[1]);
+	});
+});
+
+// #1373 — une version périmée ne se corrige qu'en relisant : sans cela, *Désactiver* était refusé en boucle.
+describe('taux de TVA — désactivation refusée (#1373)', () => {
+	async function desactiver(rejet: unknown) {
+		listMock.mockResolvedValueOnce([ACTIVE]).mockResolvedValue([{ ...ACTIVE, version: 4 }]);
+		deactivateMock.mockRejectedValueOnce(rejet).mockResolvedValue({});
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('vat-rate-deactivate'));
+		await fireEvent.click(r.getByTestId('vat-deactivate-confirm'));
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		return r;
+	}
+
+	it.each([
+		['409 de version', { code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit.' }],
+		['réponse perdue', { code: 'NETWORK_ERROR', status: 0, message: 'Réseau.' }],
+		['réponse illisible', new SyntaxError('JSON')],
+	])('%s : la liste se relit, la confirmation se ferme, le geste suivant part à la version 4 (mutation : relecture retirée)', async (_nom, rejet) => {
+		const r = await desactiver(rejet);
+		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+		expect(r.queryByTestId('vat-deactivate-confirm')).toBeNull();
+		await fireEvent.click(await r.findByTestId('vat-rate-deactivate'));
+		await fireEvent.click(r.getByTestId('vat-deactivate-confirm'));
+		await waitFor(() => expect(deactivateMock).toHaveBeenLastCalledWith(2, 4));
+	});
+
+	it.each([
+		['réponse perdue', { code: 'NETWORK_ERROR', status: 0, message: 'Réseau.' }],
+		['réponse illisible', new SyntaxError('JSON')],
+	])('%s : l’avis ne dit pas que la désactivation a échoué (mutation : échec affirmé)', async (_nom, rejet) => {
+		await desactiver(rejet);
+		expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('Kesh n’a pas confirmé l’enregistrement');
+	});
+
+	it('refus certain (400) : le message, la confirmation reste, sans relecture', async () => {
+		const r = await desactiver({ code: 'VALIDATION_ERROR', status: 400, message: 'Refusé.' });
+		expect(r.getByTestId('vat-deactivate-confirm')).toBeTruthy();
+		expect(listMock).toHaveBeenCalledTimes(1);
 	});
 });

@@ -12,13 +12,12 @@
 	import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { creditNoteRevenueAccountLabel } from '$lib/features/accounts/account-label';
 	// Story 56-2 (F2, AC-3) — le compte de produit ouvre son grand livre, l'écriture surlignée.
@@ -68,7 +67,7 @@
 		try {
 			creditNote = await getCreditNote(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -105,6 +104,7 @@
 		}
 	});
 
+	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	let accounts = $state<AccountResponse[]>([]);
 
 	/**

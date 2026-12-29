@@ -431,8 +431,8 @@ mod tests {
     ///
     /// `vat-xml-finding-kesh-amount-not-in-cents` (Story 83-5b, revue P1 M2) l'est par
     /// `rendre_kesh` de `kesh-api/src/services/vat_xml.rs`, via `traduire_par_l_installation`
-    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
-    /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
+    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `rate` (`none`
+    /// pour un chiffre sans taux, #2004). L'écran affiche le `message` rendu par le serveur et ne lit
     /// jamais cette clé dans son dictionnaire.
     ///
     /// `error-vat-activity-invalid` et `error-vat-net-rate-invalid` (Story 86-1b) le
@@ -1383,7 +1383,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 49] = [
+        const EXEMPTEES: [&str; 51] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1452,6 +1452,10 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
+            "accounts-archive-usages-closed-banks",
+            // Story 123-7 : rouvrir une RÈGLE d'affectation, non un exercice.
+            "reconciliation-rules-error-stale",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1551,7 +1555,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 49] = [
+        const EXEMPTEES: [&str; 51] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1616,6 +1620,10 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
+            "accounts-archive-usages-closed-banks",
+            // Story 123-7 : rouvrir une RÈGLE d'affectation, non un exercice.
+            "reconciliation-rules-error-stale",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

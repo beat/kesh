@@ -331,7 +331,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
 		const { r } = monter();
 		await r.findAllByTestId('group-result-row');
-		expect(mockApi.getGroupCandidates).toHaveBeenCalledWith(TX, { q: 'Exemple SA', exclude: [] });
+		expect(mockApi.getGroupCandidates).toHaveBeenCalledWith(TX, { q: 'Exemple SA', exclude: [] }, expect.any(AbortSignal));
 		expect(r.getByTestId('group-imputed-empty')).toBeTruthy();
 		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
 		expect(submit(r).disabled).toBe(true);
@@ -370,7 +370,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		const { r } = monter();
 		await ajouter(r, 12);
 		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'Exemple SA', exclude: [12] }),
+			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'Exemple SA', exclude: [12] }, expect.any(AbortSignal)),
 		);
 		await waitFor(() =>
 			expect(r.getAllByTestId('group-result-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual([
@@ -379,7 +379,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		);
 		await fireEvent.click(r.getByTestId('group-remove'));
 		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'Exemple SA', exclude: [] }),
+			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'Exemple SA', exclude: [] }, expect.any(AbortSignal)),
 		);
 		await waitFor(() => expect(r.getAllByTestId('group-result-row')).toHaveLength(2));
 		expect(r.getByTestId('group-imputed-empty')).toBeTruthy();
@@ -391,7 +391,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		await r.findAllByTestId('group-result-row');
 		await fireEvent.input(r.getByTestId('group-search-input'), { target: { value: 'F-12' } });
 		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'F-12', exclude: [] }),
+			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(TX, { q: 'F-12', exclude: [] }, expect.any(AbortSignal)),
 		);
 	});
 
@@ -1246,7 +1246,7 @@ describe('GroupSettlementModal — gardes de concurrence (D4, AC3)', () => {
 		await r.rerender({ open: false });
 		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
 		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
+			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }, expect.any(AbortSignal)),
 		);
 		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
 		resolveAccept({
@@ -1295,7 +1295,7 @@ describe('GroupSettlementModal — gardes de concurrence (D4, AC3)', () => {
 		await r.rerender({ open: false });
 		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
 		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
+			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }, expect.any(AbortSignal)),
 		);
 		await ajouter(r, 31);
 		await fireEvent.input(r.getByTestId('group-search-input'), { target: { value: 'Tiers' } });
@@ -1834,6 +1834,19 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(submit(r).disabled).toBe(false);
 			await fireEvent.click(r.getByTestId('group-cancel'));
 			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+		});
+
+		it('délai dépassé, puis facture retirée : la fermeture fait tout de même relire la liste (mutation : issue inconnue non retenue)', async () => {
+			mockInvoice.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 } as never);
+			mockInvoice.settleInvoice.mockRejectedValue({ status: 0, code: 'TIMEOUT', message: 'délai' });
+			const { r, cb } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			await fireEvent.click(r.getByTestId('group-remove'));
+			await waitFor(() => expect(r.queryByTestId('group-loss-outcome')).toBeNull());
+			await fireEvent.click(r.getByTestId('group-cancel'));
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
 		});
 	});
 });

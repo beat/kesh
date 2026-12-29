@@ -122,8 +122,9 @@ where
 }
 
 /// L'activité, verrouillée (`FOR UPDATE`) dans la transaction. Absente ou d'une
-/// autre société → `NotFound`.
-pub(crate) async fn lock_for_company_in_tx(
+/// autre société → `NotFound`. Un `PUT` la prend avant de compter ses emplois
+/// (#2021, comme `vat_codes::lock_for_company_in_tx`).
+pub async fn lock_for_company_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     id: i64,

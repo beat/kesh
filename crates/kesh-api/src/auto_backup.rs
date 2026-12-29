@@ -18,8 +18,31 @@
 //! partageant une base l'un de l'autre — Kesh se déploie à une instance par
 //! base (angle mort écrit au manuel).
 //!
+//! # Un tour figé rend le verrou (Story 123-8, #725)
+//!
+//! Une écriture qui ne rend jamais la main (partage réseau gelé) ne s'annule pas :
+//! elle vit dans un `spawn_blocking`. [`run_once`] surveille donc son **progrès**,
+//! non sa durée : sans lecture finie ni octet écrit pendant
+//! [`DELAI_SANS_PROGRES`], il abandonne le tour, l'enregistre `failed` et rend
+//! `backup_lock`. Une écriture lente mais qui avance n'est jamais coupée ; elle se
+//! synchronise tous les [`PAS_DE_SYNCHRONISATION`] octets, pour que la
+//! synchronisation finale, qui ne montre aucun progrès, reste courte. La tâche
+//! abandonnée, si elle se réveille, finit : l'archive relue avec succès est
+//! **gardée**, avec un avertissement ; seule l'illisible est supprimée. Tant qu'elle
+//! vit, aucun autre tour n'écrit dans ce dossier ([`EcritureEnCours`]). La rétention
+//! est bornée par le même délai.
+//!
 //! # Angles morts assumés
 //!
+//! - Un export manuel ou un import figés tiennent, eux, `backup_lock` sans limite :
+//!   les tours sont alors sautés, avec une ligne au journal.
+//! - La lecture de la base compte pour **un seul** pas : au-delà de
+//!   [`DELAI_SANS_PROGRES`], elle est abandonnée même si elle avance.
+//! - Une archive dont l'état n'a pas été enregistré (tour abandonné puis fini, base
+//!   en erreur) n'est connue que par son fichier : la rétention la compte comme les
+//!   autres et ne la protège pas aux tours suivants. Un tour abandonné ou dont l'état
+//!   n'est pas noté n'applique aucune rétention : si cela se répète, les archives
+//!   s'ajoutent jusqu'au seuil d'espace libre.
 //! - La sauvegarde ne tourne que si Kesh tourne ; une tâche morte se voit au
 //!   bandeau « aucune sauvegarde réussie depuis … » ([`is_overdue`]), pas
 //!   autrement. La cadence (5 min, `Skip`) et l'isolation d'une panique dans
@@ -38,10 +61,12 @@
 //! - Horloge déréglée vers le futur : un nom daté du futur passe pour le plus
 //!   récent et survit à la rétention (qui trie par nom).
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use chrono::{NaiveDateTime, TimeDelta, Utc};
 use regex::Regex;
@@ -51,7 +76,9 @@ use kesh_db::errors::DbError;
 use kesh_db::repositories::backup_schedule::{self, BackupSchedule, BackupStatus, BackupSuccess};
 
 use crate::AppState;
-use crate::admin_backup::export::{KeshBackupMeta, build_keshbackup, write_keshbackup};
+use crate::admin_backup::export::{
+    BackupWriteError, KeshBackupMeta, build_keshbackup, write_keshbackup,
+};
 use crate::routes::admin::write_backup_file;
 
 /// Sous-dossier de `KESH_ADMIN_BACKUP_DIR` qui reçoit les sauvegardes
@@ -63,6 +90,11 @@ const CADENCE: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// Marge fixe du seuil d'espace libre (256 Mio).
 const MARGE_FIXE: u64 = 256 * 1024 * 1024;
+
+/// Durée sans le moindre progrès au bout de laquelle un tour est tenu pour figé
+/// (#725). Large : la lecture de la base, l'assemblage d'une grosse table et la
+/// synchronisation finale d'un disque lent n'écrivent rien pendant un moment.
+pub const DELAI_SANS_PROGRES: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 /// Nom d'une sauvegarde automatique (UTC, millisecondes comprises).
 /// `[0-9]` et non `\d`, qui est Unicode dans le crate `regex`.
@@ -103,6 +135,11 @@ pub trait BackupEnv: Send + Sync {
     /// (montage qui refuse `fsync` sur un dossier).
     fn sync_dir(&self, dir: &Path) -> io::Result<()> {
         File::open(dir)?.sync_all()
+    }
+    /// Durée sans progrès au bout de laquelle [`run_once`] abandonne le tour
+    /// ([`DELAI_SANS_PROGRES`]) ; les tests la raccourcissent.
+    fn delai_sans_progres(&self) -> std::time::Duration {
+        DELAI_SANS_PROGRES
     }
 }
 
@@ -617,6 +654,184 @@ fn relire(path: &Path) -> Result<(), String> {
 // Une sauvegarde
 // ---------------------------------------------------------------------------
 
+/// Suivi d'un tour, partagé entre [`run_once`] et la tâche d'écriture (#725).
+#[derive(Default)]
+struct Suivi {
+    /// Compteur de progrès : chaque octet écrit, chaque étape franchie.
+    progres: AtomicU64,
+    /// `EN_COURS`, puis `TERMINE` ou `ABANDONNE`, une seule fois.
+    etat: AtomicU8,
+    /// Première erreur d'une synchronisation en cours d'écriture.
+    erreur: Mutex<Option<io::Error>>,
+}
+
+impl Suivi {
+    const EN_COURS: u8 = 0;
+    const TERMINE: u8 = 1;
+    const ABANDONNE: u8 = 2;
+
+    fn avancer(&self) {
+        self.progres.fetch_add(1, Ordering::SeqCst);
+    }
+    fn progres(&self) -> u64 {
+        self.progres.load(Ordering::SeqCst)
+    }
+    fn conclure(&self, etat: u8) -> bool {
+        self.etat
+            .compare_exchange(Self::EN_COURS, etat, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+    /// La tâche a fini. `false` : le tour avait été abandonné avant.
+    fn terminer(&self) -> bool {
+        self.conclure(Self::TERMINE)
+    }
+    /// Le tour renonce. `false` : la tâche venait de finir, son résultat compte.
+    fn abandonner(&self) -> bool {
+        self.conclure(Self::ABANDONNE)
+    }
+    fn noter_l_erreur(&self, e: io::Error) {
+        let mut erreur = self.erreur.lock().unwrap_or_else(PoisonError::into_inner);
+        erreur.get_or_insert(e);
+    }
+    fn prendre_l_erreur(&self) -> Option<io::Error> {
+        self.erreur
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+    fn est_abandonne(&self) -> bool {
+        self.etat.load(Ordering::SeqCst) == Self::ABANDONNE
+    }
+}
+
+/// Octets écrits entre deux synchronisations de l'archive en cours : assez peu pour
+/// qu'un support très lent les écrive bien avant [`DELAI_SANS_PROGRES`].
+const PAS_DE_SYNCHRONISATION: u64 = 64 * 1024 * 1024;
+
+/// L'écrivain de l'archive, qui signale chaque écriture au [`Suivi`] et synchronise le
+/// fichier tous les [`PAS_DE_SYNCHRONISATION`] octets. Il n'interrompt rien : une
+/// erreur rendue au milieu d'une archive ferait paniquer la fermeture du `ZipWriter`
+/// en débogage (KF-063). Une synchronisation en erreur est donc **notée** au
+/// [`Suivi`], et [`ecrire`] refuse l'archive : le noyau ne la redirait pas à la
+/// synchronisation finale.
+struct EcrivainSuivi {
+    dedans: Box<dyn WriteSeek>,
+    suivi: Arc<Suivi>,
+    synchroniser: Box<dyn FnMut() -> io::Result<()> + Send>,
+    pas: u64,
+    depuis: u64,
+}
+
+impl EcrivainSuivi {
+    fn new(
+        dedans: Box<dyn WriteSeek>,
+        suivi: Arc<Suivi>,
+        synchroniser: Box<dyn FnMut() -> io::Result<()> + Send>,
+        pas: u64,
+    ) -> Self {
+        Self {
+            dedans,
+            suivi,
+            synchroniser,
+            pas,
+            depuis: 0,
+        }
+    }
+}
+
+impl Write for EcrivainSuivi {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.dedans.write(buf)?;
+        self.suivi.avancer();
+        self.depuis = self.depuis.saturating_add(n as u64);
+        if self.depuis >= self.pas {
+            self.depuis = 0;
+            if let Err(e) = (self.synchroniser)() {
+                self.suivi.noter_l_erreur(e);
+            }
+            self.suivi.avancer();
+        }
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.dedans.flush()
+    }
+}
+
+impl Seek for EcrivainSuivi {
+    fn seek(&mut self, pos: io::SeekFrom) -> io::Result<u64> {
+        self.dedans.seek(pos)
+    }
+}
+
+/// Les dossiers `auto/` où une tâche, écriture ou rétention, vit encore.
+static ECRITURES: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+
+/// Présence d'une tâche, écriture ou rétention, dans un dossier, rendue à sa fin, panique
+/// comprise. `backup_lock` interdit deux tours à la fois : quand [`run_once`] le
+/// tient et trouve le dossier occupé, c'est par une tâche d'un tour précédent, écriture ou
+/// rétention, que ce tour n'a plus attendue.
+/// Créée **avant** la tâche et déplacée dedans : une tâche encore en attente d'un fil
+/// d'exécution compte déjà.
+struct EcritureEnCours(PathBuf);
+
+impl EcritureEnCours {
+    fn dossiers() -> std::sync::MutexGuard<'static, HashSet<PathBuf>> {
+        ECRITURES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn debuter(dir: &Path) -> Self {
+        Self::dossiers().insert(dir.to_path_buf());
+        Self(dir.to_path_buf())
+    }
+    fn existe(dir: &Path) -> bool {
+        Self::dossiers().contains(dir)
+    }
+}
+
+impl Drop for EcritureEnCours {
+    fn drop(&mut self) {
+        Self::dossiers().remove(&self.0);
+    }
+}
+
+/// Attend `travail` tant qu'il progresse. `None` : aucun progrès pendant `delai`, le
+/// tour est abandonné — ce que `travail` avait confié à un `spawn_blocking` continue
+/// sans lui. L'abandon tombe entre un et deux `delai` après le dernier progrès.
+async fn attendre_le_progres<T>(
+    suivi: &Suivi,
+    delai: std::time::Duration,
+    travail: impl Future<Output = T>,
+) -> Option<T> {
+    let mut travail = std::pin::pin!(travail);
+    let mut vu = suivi.progres();
+    loop {
+        if let Ok(resultat) = tokio::time::timeout(delai, &mut travail).await {
+            return Some(resultat);
+        }
+        let progres = suivi.progres();
+        if progres != vu {
+            vu = progres;
+        } else if suivi.abandonner() {
+            return None;
+        } else {
+            return Some(travail.await);
+        }
+    }
+}
+
+/// Rejoue `geste` une fois s'il échoue ; rend l'issue du dernier essai.
+async fn en_deux_essais<T, F: Future<Output = Result<T, DbError>>>(
+    geste: impl Fn() -> F,
+) -> Result<T, DbError> {
+    match geste().await {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            tracing::warn!("état de la sauvegarde automatique non enregistré, second essai : {e}");
+            geste().await
+        }
+    }
+}
+
 /// L'issue de l'écriture, rendue par la fermeture du `spawn_blocking`.
 enum Ecriture {
     Ecrite { nom: String, meta: KeshBackupMeta },
@@ -632,15 +847,23 @@ pub fn nom_de_sauvegarde(now: NaiveDateTime) -> String {
 /// seul `spawn_blocking` de `build_keshbackup` : dossier `0700` (qui doit se
 /// lister, sans quoi la rétention n'y tournerait pas), `.partial`
 /// résiduels, seuil d'espace, écriture par `write_backup_file` (`0600`,
-/// renommage, jamais d'écrasement), relecture.
+/// renommage, jamais d'écrasement), relecture. Si le tour a été abandonné entre
+/// temps (`suivi`), l'archive relue avec succès reste, avec un avertissement.
+#[allow(clippy::too_many_arguments)]
 fn ecrire(
+    _presence: EcritureEnCours,
     export: InstallationExport,
     documents_dir: PathBuf,
     auto_dir: PathBuf,
     nom: String,
     derniere_taille: u64,
     environnement: Arc<dyn BackupEnv>,
+    suivi: Arc<Suivi>,
 ) -> Ecriture {
+    if suivi.est_abandonne() {
+        return Ecriture::Refusee(FailureStatus::Failed);
+    }
+    suivi.avancer();
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -679,8 +902,23 @@ fn ecrire(
 
     let chemin = auto_dir.join(&nom);
     let ecrit = write_backup_file(&chemin, |fichier| {
-        let ecrivain = environnement.wrap_writer(fichier);
-        write_keshbackup(&export, &documents_dir, ecrivain).map(|(_, meta)| meta)
+        let a_synchroniser = fichier
+            .try_clone()
+            .map_err(|e| BackupWriteError::new(format!("descripteur '{}'", chemin.display()), e))?;
+        let ecrivain = EcrivainSuivi::new(
+            environnement.wrap_writer(fichier),
+            suivi.clone(),
+            Box::new(move || a_synchroniser.sync_data()),
+            PAS_DE_SYNCHRONISATION,
+        );
+        let (_, meta) = write_keshbackup(&export, &documents_dir, ecrivain)?;
+        match suivi.prendre_l_erreur() {
+            Some(e) => Err(BackupWriteError::new(
+                format!("synchronisation en cours d'écriture '{}'", chemin.display()),
+                e,
+            )),
+            None => Ok(meta),
+        }
     });
     let meta = match ecrit {
         Ok(meta) => meta,
@@ -690,12 +928,23 @@ fn ecrire(
             return Ecriture::Refusee(statut);
         }
     };
+    suivi.avancer();
     if let Err(e) = relire(&chemin) {
         tracing::error!(path = %chemin.display(), "sauvegarde automatique illisible, supprimée : {e}");
         if let Err(e) = std::fs::remove_file(&chemin) {
             tracing::warn!(path = %chemin.display(), "sauvegarde illisible non supprimée : {e}");
         }
         return Ecriture::Refusee(FailureStatus::Failed);
+    }
+    // Une archive complète et relue ne se supprime jamais : son tour est enregistré
+    // en échec, mais elle reste une bonne sauvegarde.
+    if !suivi.terminer() {
+        tracing::warn!(
+            path = %chemin.display(),
+            pieces_non_incluses = meta.files_not_included,
+            "sauvegarde automatique finie après l'abandon de son tour : elle est lisible et \
+             gardée, bien que le tour soit noté en échec"
+        );
     }
     Ecriture::Ecrite { nom, meta }
 }
@@ -712,9 +961,14 @@ fn ecrire(
 /// 4. enregistre le statut ; après un succès (`ok` ou `partial`) seulement,
 ///    applique la rétention.
 ///
-/// Le garde du verrou est tenu jusqu'à la fin, rétention comprise. Erreur :
-/// seule une lecture ou une écriture de l'état en base échoue en `Err` ; toute
-/// autre défaillance est un statut enregistré.
+/// Le garde du verrou est tenu jusqu'à la fin, rétention comprise, sauf tour figé
+/// (#725, en tête du module). Erreur : seule une lecture ou une écriture de l'état
+/// en base échoue en `Err` ; toute autre défaillance est un statut enregistré.
+///
+/// Si l'archive est écrite et relue mais que son état ne s'enregistre pas (deux essais), elle est
+/// **gardée** et la rétention s'applique (elle et la dernière complète connue
+/// protégées), puis l'erreur est rendue ; la reprise, une heure plus tard, en écrit
+/// une autre.
 pub async fn run_once(
     state: &AppState,
     environnement: Arc<dyn BackupEnv>,
@@ -736,30 +990,57 @@ pub async fn run_once(
     let backup_dir = PathBuf::from(&state.config.admin_backup_dir);
     let auto_dir = backup_dir.join(AUTO_SUBDIR);
     let nom = nom_de_sauvegarde(now);
+    if EcritureEnCours::existe(&auto_dir) {
+        tracing::error!(
+            ?trigger,
+            dir = %auto_dir.display(),
+            "sauvegarde automatique en échec : une tâche d'un tour précédent, écriture ou \
+             rétention, n'est toujours pas finie ; rétablissez le disque de sauvegarde, elle \
+             finira seule ; si elle reste bloquée une fois le disque rétabli, redémarrez Kesh"
+        );
+        let statut = RunStatus::Failure(FailureStatus::Failed);
+        backup_schedule::record_failure(&state.pool, statut.as_backup_status()).await?;
+        return Ok(RunOutcome::Done(statut));
+    }
+    let delai = environnement.delai_sans_progres();
+    let suivi = Arc::new(Suivi::default());
+    let suivi_ecriture = suivi.clone();
     let derniere_taille = reglage
         .last_success_bytes
         .and_then(|b| u64::try_from(b).ok())
         .unwrap_or(0);
     let documents_dir = PathBuf::from(&state.config.documents_dir);
     let (auto, nom_ecrit) = (auto_dir.clone(), nom.clone());
+    let presence = EcritureEnCours::debuter(&auto_dir);
     let remplir = move |export: InstallationExport, documents: PathBuf| {
         Ok(ecrire(
+            presence,
             export,
             documents,
             auto,
             nom_ecrit,
             derniere_taille,
             environnement,
+            suivi_ecriture,
         ))
     };
-    let ecriture =
-        match build_keshbackup(&state.pool, Inventaire::Binaire, documents_dir, remplir).await {
-            Ok(e) => e,
-            Err(e) => {
-                tracing::error!(?trigger, "sauvegarde automatique : {e:?}");
-                Ecriture::Refusee(FailureStatus::Failed)
-            }
-        };
+    let sauvegarde = build_keshbackup(&state.pool, Inventaire::Binaire, documents_dir, remplir);
+    let ecriture = match attendre_le_progres(&suivi, delai, sauvegarde).await {
+        Some(Ok(e)) => e,
+        Some(Err(e)) => {
+            tracing::error!(?trigger, "sauvegarde automatique : {e:?}");
+            Ecriture::Refusee(FailureStatus::Failed)
+        }
+        None => {
+            tracing::error!(
+                ?trigger,
+                delai_en_secondes = delai.as_secs(),
+                "sauvegarde automatique abandonnée : aucun progrès pendant ce délai (disque ou \
+                 partage réseau figé ?)"
+            );
+            Ecriture::Refusee(FailureStatus::Failed)
+        }
+    };
 
     let statut = match ecriture {
         Ecriture::Refusee(echec) => {
@@ -770,16 +1051,25 @@ pub async fn run_once(
         }
         Ecriture::Ecrite { nom, meta } => {
             let manquantes = i32::try_from(meta.files_not_included).unwrap_or(i32::MAX);
-            backup_schedule::record_success(
-                &state.pool,
-                &BackupSuccess {
-                    at: now,
-                    file: nom.clone(),
-                    bytes: i64::try_from(meta.byte_size).unwrap_or(i64::MAX),
-                    files_not_included: manquantes,
-                },
-            )
-            .await?;
+            let succes = BackupSuccess {
+                at: now,
+                file: nom.clone(),
+                bytes: i64::try_from(meta.byte_size).unwrap_or(i64::MAX),
+                files_not_included: manquantes,
+            };
+            let enregistrement =
+                en_deux_essais(|| backup_schedule::record_success(&state.pool, &succes)).await;
+            // État non noté : aucun ménage. La base ne connaît pas cette archive, et des
+            // échecs répétés remplaceraient les anciennes au rythme des reprises.
+            if let Err(e) = enregistrement {
+                tracing::error!(
+                    ?trigger,
+                    file = %nom,
+                    "sauvegarde automatique écrite et gardée, mais son état n'a pas pu être \
+                     enregistré ; aucune ancienne archive n'est effacée : {e}"
+                );
+                return Err(e);
+            }
             let statut = if manquantes == 0 {
                 tracing::info!(?trigger, file = %nom, bytes = meta.byte_size, "sauvegarde automatique écrite");
                 SuccessStatus::Ok
@@ -797,18 +1087,30 @@ pub async fn run_once(
                 SuccessStatus::Partial => reglage.last_complete_file.clone(),
             };
             let garder = usize::try_from(reglage.retention_count).unwrap_or(1).max(1);
-            let supprimees = tokio::task::spawn_blocking(move || {
+            // Bornée elle aussi : un disque qui gèle ici ne tient pas le verrou. La
+            // présence, déplacée dans la tâche, arrête les tours suivants.
+            let presence = EcritureEnCours::debuter(&auto_dir);
+            let retention = tokio::task::spawn_blocking(move || {
+                let _presence = presence;
                 let mut proteges = vec![nom.as_str()];
-                if let Some(c) = complete.as_deref() {
-                    proteges.push(c);
-                }
+                proteges.extend(complete.as_deref());
                 appliquer_la_retention(&auto_dir, garder, &proteges)
-            })
-            .await
-            .unwrap_or_else(|e| {
-                tracing::warn!("rétention interrompue : {e}");
-                0
             });
+            let supprimees = match tokio::time::timeout(delai, retention).await {
+                Ok(Ok(n)) => n,
+                Ok(Err(e)) => {
+                    tracing::warn!("rétention interrompue : {e}");
+                    0
+                }
+                Err(_) => {
+                    tracing::error!(
+                        delai_en_secondes = delai.as_secs(),
+                        "rétention toujours pas finie après ce délai (disque ou partage réseau \
+                         figé ?) : elle continue sans tenir le verrou"
+                    );
+                    0
+                }
+            };
             if supprimees > 0 {
                 tracing::info!(supprimees, "rétention des sauvegardes automatiques");
             }
@@ -908,6 +1210,72 @@ mod tests {
             last_files_not_included: None,
             last_complete_file: None,
             version: 1,
+        }
+    }
+
+    // --- Tour figé (Story 123-8, #725) --------------------------------------
+
+    /// L'écrivain synchronise à chaque pas, le signale comme un progrès, et note une
+    /// erreur de synchronisation sans interrompre l'écriture.
+    #[test]
+    fn ecrivain_suivi_synchronise_au_fil_de_l_ecriture() {
+        let suivi = Arc::new(Suivi::default());
+        let appels = Arc::new(AtomicU64::new(0));
+        let compte = appels.clone();
+        let mut ecrivain = EcrivainSuivi::new(
+            Box::new(io::Cursor::new(Vec::new())),
+            suivi.clone(),
+            Box::new(move || match compte.fetch_add(1, Ordering::SeqCst) {
+                1 => Err(io::Error::from(io::ErrorKind::StorageFull)),
+                _ => Ok(()),
+            }),
+            10,
+        );
+        for _ in 0..7 {
+            ecrivain.write_all(&[0; 5]).expect("écriture");
+        }
+        assert_eq!(appels.load(Ordering::SeqCst), 3, "35 octets, un pas de 10");
+        assert_eq!(suivi.progres(), 7 + 3);
+        let erreur = suivi.prendre_l_erreur().expect("erreur notée");
+        assert_eq!(classify_write_error(&erreur), FailureStatus::DiskFull);
+    }
+
+    /// Un travail qui n'avance jamais (lecture de la base bloquée, par exemple) est
+    /// abandonné, et sa présence dans le dossier rendue avec lui.
+    #[tokio::test]
+    async fn travail_fige_avant_la_tache_rend_la_presence() {
+        let dir = PathBuf::from("/essai-123-8/avant-la-tache");
+        let presence = EcritureEnCours::debuter(&dir);
+        assert!(EcritureEnCours::existe(&dir));
+        let suivi = Suivi::default();
+        let travail = async move {
+            let _presence = presence;
+            std::future::pending::<()>().await;
+        };
+        let issue = attendre_le_progres(&suivi, std::time::Duration::from_millis(20), travail);
+        assert!(issue.await.is_none());
+        assert!(suivi.est_abandonne());
+        assert!(!EcritureEnCours::existe(&dir));
+    }
+
+    /// L'enregistrement de l'état se rejoue une fois, pas plus.
+    #[tokio::test]
+    async fn enregistrement_en_deux_essais() {
+        for (echecs, reussit) in [(0, true), (1, true), (2, false)] {
+            let n = AtomicU64::new(0);
+            let issue = en_deux_essais(|| {
+                let essai = n.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if essai < echecs {
+                        Err(DbError::Invariant("essai".into()))
+                    } else {
+                        Ok(())
+                    }
+                }
+            })
+            .await;
+            assert_eq!(issue.is_ok(), reussit, "{echecs} échec(s)");
+            assert_eq!(n.load(Ordering::SeqCst), echecs.min(1) + 1);
         }
     }
 

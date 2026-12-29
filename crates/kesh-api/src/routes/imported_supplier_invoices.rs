@@ -65,8 +65,7 @@ pub async fn post_inbox_import(
         &state.pool,
         &state.config,
         company.id,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
     )
     .await?;
     Ok(Json(report))

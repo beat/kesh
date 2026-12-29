@@ -31,7 +31,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kesh_db::entities::{Company, Invoice, Language, PdfOrigin};
+use kesh_db::entities::{Acteur, Company, Invoice, Language, PdfOrigin};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, invoices};
 use sha2::{Digest, Sha256};
@@ -51,8 +51,7 @@ pub struct PdfContext<'a> {
     /// Société **déjà autorisée** pour l'acteur (`get_company_for`) : le
     /// service ne re-vérifie pas ce droit, il scope chaque lecture par elle.
     pub company: &'a Company,
-    pub user_id: i64,
-    pub actor_api_key_id: Option<i64>,
+    pub acteur: Acteur,
 }
 
 /// Le PDF émis d'une facture.
@@ -98,8 +97,10 @@ pub enum Usage {
 /// - les erreurs de rendu inchangées (`InvoiceNotValidated` pour un brouillon
 ///   ou une facture annulée **jamais** figée, préconditions du PDF, …) ;
 /// - [`AppError::InvoicePdfGone`] (410) si le fichier figé manque ;
-/// - `Internal` (500) si son empreinte ne correspond plus, ou si le fichier
-///   ne peut pas être écrit — jamais un rendu non figé présenté comme émis ;
+/// - [`AppError::InvoicePdfIntegrity`] (409) si son empreinte ne correspond
+///   plus ;
+/// - `Internal` (500) si le fichier ne peut pas être écrit — jamais un rendu
+///   non figé présenté comme émis ;
 /// - [`AppError::InvoiceChanged`] (409) si la facture change deux fois de
 ///   suite pendant le rendu ; [`AppError::InvoiceCancelled`] si un avoir
 ///   l'annule pendant le rendu ;
@@ -218,8 +219,7 @@ pub async fn pose(
         invoice_id,
         rendered_version,
         &frozen,
-        ctx.user_id,
-        ctx.actor_api_key_id,
+        ctx.acteur,
     )
     .await?;
     if applied {
@@ -269,7 +269,12 @@ pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf
     };
     match read_checked(ctx.documents_dir, storage_path, &old_sha256).await? {
         FrozenFile::Intact(_) => return Err(AppError::InvoicePdfPresent),
-        FrozenFile::Altered => return Err(AppError::InvoicePdfIntegrity),
+        FrozenFile::Altered => {
+            return Err(AppError::InvoicePdfIntegrity {
+                sha256: old_sha256,
+                motif: motif(&invoice),
+            });
+        }
         FrozenFile::Missing => {}
     }
     exiger_rendue_par_kesh(&invoice)?;
@@ -302,8 +307,7 @@ pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf
         invoice_id,
         &old_sha256,
         &frozen,
-        ctx.user_id,
-        ctx.actor_api_key_id,
+        ctx.acteur,
     )
     .await?;
     if applied {
@@ -403,13 +407,7 @@ async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedP
         }),
         FrozenFile::Missing => Err(AppError::InvoicePdfGone {
             sha256: sha256.to_string(),
-            motif: match (invoice.pdf_origin, invoice.status.as_str()) {
-                // Un original se restaure ou se rejoint, annulée ou non.
-                (PdfOrigin::External, _) => MotifPdfDisparu::Original,
-                (PdfOrigin::Kesh, "validated") => MotifPdfDisparu::Refigeable,
-                // Une facture annulée ne se refige pas (`refreeze`).
-                (PdfOrigin::Kesh, _) => MotifPdfDisparu::Annulee,
-            },
+            motif: motif(invoice),
         }),
         FrozenFile::Altered => {
             tracing::error!(
@@ -419,11 +417,22 @@ async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedP
                 expected_sha256 = sha256,
                 "PDF de facture figé ALTÉRÉ — empreinte différente, document non servi"
             );
-            Err(AppError::Internal(format!(
-                "facture {} : le PDF figé ne correspond plus à son empreinte",
-                invoice.id
-            )))
+            Err(AppError::InvoicePdfIntegrity {
+                sha256: sha256.to_string(),
+                motif: motif(invoice),
+            })
         }
+    }
+}
+
+/// Comment se répare le PDF perdu ou altéré de cette facture.
+fn motif(invoice: &Invoice) -> MotifPdfDisparu {
+    match (invoice.pdf_origin, invoice.status.as_str()) {
+        // Un original se restaure ou se rejoint, annulée ou non.
+        (PdfOrigin::External, _) => MotifPdfDisparu::Original,
+        (PdfOrigin::Kesh, "validated") => MotifPdfDisparu::Refigeable,
+        // Une facture annulée ne se refige pas (`refreeze`).
+        (PdfOrigin::Kesh, _) => MotifPdfDisparu::Annulee,
     }
 }
 

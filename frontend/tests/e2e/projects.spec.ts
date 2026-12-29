@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage } from './helpers/test-state';
 
 /**
- * Tests E2E — Gestion des projets analytiques (Epic 19, Story 19-1).
+ * Tests E2E — Gestion des comptes analytiques (Epic 19, Story 19-1).
  * Valide le câblage réel formulaire → API → arbre (create racine + sous-projet).
  */
 
@@ -23,7 +23,7 @@ async function login(page: import('@playwright/test').Page) {
 	await expect(page).toHaveURL('/');
 }
 
-test.describe('Projets analytiques', () => {
+test.describe('Comptes analytiques', () => {
 	test('créer un projet racine puis un sous-projet → arbre 2 niveaux', async ({ page }) => {
 		const uniq = `${Date.now()}`;
 		await login(page);

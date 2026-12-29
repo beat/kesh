@@ -92,6 +92,16 @@ describe("la période de TVA déposée (Story 85-5)", () => {
   });
 });
 
+// #2016 — l'écriture d'achat touche un compte gelé à sa date.
+describe("le compte gelé (#2016)", () => {
+  it("le motif a son texte, mot pour mot le FTL fr-CH, et le numéro du compte", () => {
+    const attendu = valeurFr("supplier-invoices-cancel-blocked-account-frozen");
+    expect(attendu).toBeDefined();
+    expect(supplierInvoiceCancelMessage("ACCOUNT_FROZEN", null)).toBe(attendu);
+    expect(supplierInvoiceCancelMessage("ACCOUNT_FROZEN", "2000")).toBe(`${attendu} (2000)`);
+  });
+});
+
 // Story 87-2b (AC-9, AC-15) — la facture payée en contre-prestations reçues : son paiement a
 // déduit l'impôt préalable, il s'annule d'abord. Mutation : `case` renvoyé vers un autre texte,
 // repli divergent du catalogue, ou code retiré de l'union (le `never` du `switch` rougit).

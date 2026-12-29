@@ -2192,6 +2192,80 @@ async fn groupe_refuse_sans_compte_de_frais(pool: MySqlPool) {
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
 }
 
+/// #1673 — le compte de frais du solde est réglé, mais inutilisable (archivé,
+/// non imputable, d'un autre type, compte du plan du solde lui-même) : la revue
+/// range le groupe « à examiner » sous le même motif, au lieu de le proposer ;
+/// l'acceptation, elle, le refuse comme avant, sans rien écrire. Le compte de
+/// frais du solde CHF, sans frais dans ce paiement, ne compte pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1673_groupe_a_compte_de_frais_inutilisable_a_examiner(pool: MySqlPool) {
+    let (ctx, regle, ids) = monter_partielle(&pool).await;
+    let ba_usd = ctx
+        .count(&format!(
+            "SELECT id FROM bank_accounts WHERE journal_account_id = {}",
+            ctx.usd
+        ))
+        .await;
+    let sql = |requete: String| {
+        let pool = ctx.pool.clone();
+        async move {
+            sqlx::query(&requete).execute(&pool).await.unwrap();
+        }
+    };
+    let frais = compte(&pool, ctx.seeded.company_id, "6942", "Expense", None).await;
+    let regler = |compte: i64| {
+        format!(
+            "UPDATE bank_accounts SET fee_account_id = {compte} WHERE journal_account_id = {}",
+            ctx.usd
+        )
+    };
+    let bon = format!("UPDATE accounts SET active = 1, postable = 1 WHERE id = {frais}");
+    sql(regler(frais)).await;
+    let revue = ctx.revue().await;
+    assert_eq!(
+        de_groupe(&revue["proposals"]).len(),
+        1,
+        "sonde positive : {revue}"
+    );
+    let avant = ctx.count("SELECT COUNT(*) FROM journal_entries").await;
+    for (cas, mal) in [
+        (
+            "archivé",
+            format!("UPDATE accounts SET active = 0 WHERE id = {frais}"),
+        ),
+        (
+            "non imputable",
+            format!("UPDATE accounts SET postable = 0 WHERE id = {frais}"),
+        ),
+        ("autre type", regler(ctx.transit)),
+        ("compte du solde", regler(ctx.usd)),
+    ] {
+        sql(mal).await;
+        let revue = ctx.revue().await;
+        assert_eq!(
+            de_groupe(&revue["proposals"]),
+            Vec::<Value>::new(),
+            "{cas} : {revue}"
+        );
+        let m = motif(&revue, ids[0]).unwrap_or_else(|| panic!("{cas} : {revue}"));
+        assert_eq!(m["code"], "fee_account_missing", "{cas} : {m}");
+        assert_eq!(m["details"]["bankAccountIds"], json!([ba_usd]), "{cas}");
+        assert_eq!(m["details"]["bankTransactionIds"], json!(ids), "{cas}");
+        let (s, b) = ctx.accepter(vec![groupe(&ids, regle, ctx.charge)]).await;
+        assert_eq!(s, 200, "{cas} : {b}");
+        assert_eq!(b["accepted"], json!([]), "{cas} : {b}");
+        sql(bon.clone()).await;
+        sql(regler(frais)).await;
+    }
+    assert_eq!(
+        ctx.count("SELECT COUNT(*) FROM journal_entries").await,
+        avant,
+        "rien d'écrit"
+    );
+    let revue = ctx.revue().await;
+    assert_eq!(de_groupe(&revue["proposals"]).len(), 1, "{revue}");
+}
+
 /// PayPal, Stripe et Wise peuvent partager **un même** compte de frais :
 /// aucune garde ne l'interdit (ni contrainte d'unicité, ni CHECK, ni la garde
 /// des réglages de prestataire) ; le frais du paiement groupé Wise y va.

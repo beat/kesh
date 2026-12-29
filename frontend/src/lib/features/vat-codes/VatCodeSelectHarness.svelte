@@ -6,6 +6,7 @@
 	 * le choix à la souris. Non utilisé en production.
 	 */
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { FormField, type Controle } from '$lib/components/ui/form-field';
 	import VatCodeSelect from './VatCodeSelect.svelte';
 	import type { AccountType } from '$lib/features/accounts/accounts.types';
 	import type { ProvenanceDuCode } from './vat-code-select';
@@ -25,6 +26,7 @@
 		disabled = false,
 		hint = undefined,
 		dansUnDialogue = false,
+		erreur = undefined,
 	}: {
 		codes: VatCodeResponse[];
 		initial?: number | null;
@@ -39,6 +41,8 @@
 		disabled?: boolean;
 		hint?: string;
 		dansUnDialogue?: boolean;
+		/** Posée : le sélecteur est rendu dans un `FormField` obligatoire, avec cette erreur. */
+		erreur?: string;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -47,7 +51,7 @@
 	let ouvert = $state(true);
 </script>
 
-{#snippet selecteur()}
+{#snippet selecteur(control: Partial<Controle> = {})}
 	<VatCodeSelect
 		bind:value
 		{codes}
@@ -61,6 +65,7 @@
 		{exclude}
 		{disabled}
 		{hint}
+		{...control}
 		idPrefix="h"
 		label="Code TVA"
 		onchoose={(id) => (choix = [...choix, id])}
@@ -76,6 +81,10 @@
 		</Dialog.Content>
 	</Dialog.Root>
 	<output data-testid="h-dialog-open">{ouvert}</output>
+{:else if erreur !== undefined}
+	<FormField label="Code TVA" required error={erreur}>
+		{#snippet children(control)}{@render selecteur(control)}{/snippet}
+	</FormField>
 {:else}
 	{@render selecteur()}
 {/if}

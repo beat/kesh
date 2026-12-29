@@ -1,4 +1,4 @@
-//! Endpoints CRUD des projets analytiques (Epic 19, Story 19-1).
+//! Endpoints CRUD des comptes analytiques (Epic 19, Story 19-1).
 //!
 //! - `GET    /api/v1/projects`             liste (tout rôle) — `?includeArchived`
 //! - `GET    /api/v1/projects/{id}`        détail (tout rôle)

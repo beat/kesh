@@ -45,11 +45,7 @@ const LECTURES: [(&str, usize, Option<&str>); 7] = [
     ("routes/bank_imports.rs", 1, None),
     ("routes/journal_entry_documents.rs", 1, None),
     ("routes/provider_imports.rs", 1, None),
-    (
-        "routes/vat_return_documents.rs",
-        1,
-        Some("dépôt de TVA, laissé au contributeur (#2284, #2287)"),
-    ),
+    ("routes/vat_return_documents.rs", 1, None),
     ("routes/wise_imports.rs", 1, None),
 ];
 
@@ -59,7 +55,7 @@ const CAPTURES_DE_L_IMPORT: [(&str, usize, &str); 5] = [
     (
         "e",
         12,
-        "une erreur ; `errors.rs` journalise le détail en `{:?}`",
+        "une erreur : détail journalisé en `{:?}`, ou lecture du schéma, sans valeur de l'archive",
     ),
     (
         "nom",

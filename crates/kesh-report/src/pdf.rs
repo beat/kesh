@@ -506,25 +506,32 @@ const ECART_NOM_MONTANT_MM: f32 = 1.0;
 /// Où un nom écrit à gauche d'une colonne de montant doit finir (#1637) : son départ `x_mm` (retrait
 /// compris) et le bord droit `bord_mm` de la **première** colonne de montant qui le suit, en mm
 /// depuis le bord gauche de la page ; `devise`, le code que porte le montant de cette colonne
-/// (« USD -12'345'678.90 »), `None` s'il n'en porte pas.
+/// (« USD -12'345'678.90 »), `None` s'il n'en porte pas ; `montant`, ce que cette ligne y écrit,
+/// `None` si elle n'y écrit rien.
 #[derive(Debug, Clone, Copy)]
 struct PlaceDuNom<'a> {
     x_mm: f32,
     bord_mm: f32,
     devise: Option<&'a str>,
+    montant: Option<Decimal>,
 }
 
 impl PlaceDuNom<'_> {
     /// La largeur disponible, en mm : jusqu'à [`ECART_NOM_MONTANT_MM`] avant [`PLUS_LONG_MONTANT`],
-    /// dans la graisse de la ligne.
+    /// ou avant le montant de la ligne s'il est plus large encore, dans la graisse de la ligne.
     fn largeur(self, gras: bool) -> f32 {
-        let montant = match self.devise {
-            Some(code) => format!("{code} {PLUS_LONG_MONTANT}"),
-            None => PLUS_LONG_MONTANT.to_string(),
+        let debut = |montant: &str| {
+            let texte = match self.devise {
+                Some(code) => format!("{code} {montant}"),
+                None => montant.to_string(),
+            };
+            right_aligned_x(&texte, FONT_SIZE_PT, gras, self.bord_mm)
         };
-        right_aligned_x(&montant, FONT_SIZE_PT, gras, self.bord_mm)
-            - ECART_NOM_MONTANT_MM
-            - self.x_mm
+        let reserve = debut(PLUS_LONG_MONTANT);
+        let debut = self
+            .montant
+            .map_or(reserve, |m| reserve.min(debut(&format_swiss_amount(m))));
+        debut - ECART_NOM_MONTANT_MM - self.x_mm
     }
 }
 
@@ -991,6 +998,11 @@ fn draw_account_row(builder: &mut PdfBuilder, ab: &AccountBalance) {
                 AMOUNT_RIGHT_MM
             },
             devise: ab.currency.as_deref(),
+            montant: if ab.currency.is_some() {
+                ab.balance_currency
+            } else {
+                Some(ab.balance)
+            },
         },
     );
     layer.use_text(&name, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
@@ -1369,6 +1381,10 @@ struct Gabarit {
     /// au bilan et au compte de résultat, non à la balance, dont la devise est
     /// sur la seconde ligne.
     code_de_devise: bool,
+    /// La ligne « solde propre » n'est bornée que par sa largeur mesurée, non en
+    /// caractères (#1644) : à la balance, la borne de 22 caractères, suffixe
+    /// compris, ne laissait que 6 ou 4 caractères au nom.
+    propre_a_la_largeur: bool,
 }
 
 impl Gabarit {
@@ -1392,6 +1408,7 @@ impl Gabarit {
                 AMOUNT_RIGHT_MM
             },
             code_de_devise: en_devise,
+            propre_a_la_largeur: false,
         }
     }
 
@@ -1406,6 +1423,7 @@ impl Gabarit {
         nom_max_sans_numero: TB_NAME_MAX_CHARS_SANS_NUMERO,
         bord_mm: TB_AMOUNT_RIGHT_MM[0],
         code_de_devise: false,
+        propre_a_la_largeur: true,
     };
 
     /// Le plus long libellé qu'une ligne de profondeur `depth`, avec ou sans
@@ -1448,8 +1466,9 @@ pub fn limite_nom_groupe(depth: u32, en_devise: bool) -> usize {
 /// [`limite_nom_groupe`] pour la balance (Story 46-6b) : [`TB_NAME_MAX_CHARS`]
 /// pour une ligne qui porte un numéro (`avec_numero`), sinon — le sous-total
 /// « Total <nom> » — [`TB_NAME_MAX_CHARS_SANS_NUMERO`], moins un caractère par
-/// 2,5 mm de retrait. Publique pour le test de fidélité de la balance, qui en
-/// tronque ses libellés attendus.
+/// 2,5 mm de retrait. La ligne « solde propre » n'a pas cette borne : elle
+/// s'abrège à sa largeur mesurée (#1644). Publique pour le test de fidélité de la
+/// balance, qui en tronque ses libellés attendus.
 pub fn limite_nom_groupe_balance(depth: u32, avec_numero: bool) -> usize {
     Gabarit::BALANCE.limite(depth, avec_numero)
 }
@@ -1517,7 +1536,8 @@ impl LibelleGroupe {
     /// propre) ».
     ///
     /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]), et
-    /// plus tôt s'il touchait le montant ([`nom_qui_tient`], #1637) ;
+    /// plus tôt s'il touchait le montant ([`nom_qui_tient`], #1637) ; à la
+    /// balance, une ligne « solde propre » ne suit que cette largeur (#1644) ;
     /// une ligne sans numéro — un sous-total, ou un numéro vide — prend le
     /// départ et la longueur des lignes sans numéro du gabarit.
     fn de(
@@ -1554,22 +1574,35 @@ impl LibelleGroupe {
         let retrait_mm = retrait_groupe_mm(depth);
         let x_nom_mm = gabarit.x(avec_numero);
         let devise = l.devise().filter(|_| gabarit.code_de_devise);
+        let max = if gabarit.propre_a_la_largeur && l.genre() == GenreLigne::Propre {
+            None
+        } else {
+            Some(gabarit.limite(depth, avec_numero))
+        };
+        let montant = l.porte_montant(position);
+        // La première colonne de montant : le solde en devise s'il y est écrit, sinon le premier
+        // montant en devise principale.
+        let premier = devise.as_ref().map_or_else(
+            || l.montants().first().copied(),
+            |(_, montants)| montants.first().copied(),
+        );
         let texte = nom_qui_tient(
             &texte,
             suffixe,
-            Some(gabarit.limite(depth, avec_numero)),
+            max,
             gras,
             PlaceDuNom {
                 x_mm: MARGIN_LEFT_MM + x_nom_mm + retrait_mm,
                 bord_mm: gabarit.bord_mm,
                 devise: devise.as_ref().map(|(code, _)| *code),
+                montant: premier.filter(|_| montant),
             },
         );
         Self {
             numero: numero.map(String::from),
             texte,
             gras,
-            montant: l.porte_montant(position),
+            montant,
             retrait_mm,
             x_nom_mm,
         }
@@ -1888,6 +1921,7 @@ fn draw_tb_flat_rows(
                 x_mm: MARGIN_LEFT_MM + TB_COL_X[1],
                 bord_mm: TB_AMOUNT_RIGHT_MM[0],
                 devise: None,
+                montant: Some(row.opening_balance),
             },
         );
         let (opening, debit, credit, closing) = (
@@ -2183,6 +2217,7 @@ fn draw_expense_row(builder: &mut PdfBuilder, row: &crate::project_report::Expen
             x_mm: x_nom,
             bord_mm: AMOUNT_RIGHT_MM,
             devise: None,
+            montant: Some(row.amount),
         },
     );
     layer.use_text(&nom, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
@@ -2338,6 +2373,7 @@ fn draw_return_row(
             x_mm: RET_COL_LABEL_X,
             bord_mm: RET_COUT_RIGHT_MM,
             devise: None,
+            montant: Some(cout),
         },
     );
     builder.write_inline(&label, FONT_SIZE_PT, bold, RET_COL_LABEL_X);
@@ -3352,8 +3388,8 @@ mod tests {
     }
 
     /// Story 46-7 — au rendu, une ligne « solde propre » à nom long garde son
-    /// suffixe entier, au bilan comme à la balance, à tout retrait, dans la
-    /// limite du gabarit ; une ligne de compte au même nom reste tronquée comme
+    /// suffixe entier au bilan, à tout retrait, dans la limite du gabarit (la
+    /// balance : `a_la_balance_un_solde_propre_garde_un_nom_lisible`) ; une ligne de compte au même nom reste tronquée comme
     /// un tout.
     #[test]
     fn ligne_solde_propre_a_nom_long_garde_son_suffixe() {
@@ -3374,11 +3410,7 @@ mod tests {
             role: None,
             mirror_of: Vec::new(),
         };
-        for gabarit in [
-            Gabarit::bilan(false),
-            Gabarit::bilan(true),
-            Gabarit::BALANCE,
-        ] {
+        for gabarit in [Gabarit::bilan(false), Gabarit::bilan(true)] {
             for depth in 1..=6 {
                 let limite = gabarit.limite(depth, true);
                 let propre = LibelleGroupe::de(
@@ -3389,17 +3421,11 @@ mod tests {
                     false,
                 );
                 assert_eq!(propre.texte.chars().count(), limite, "{}", propre.texte);
-                if limite > "(solde propre)".len() + 1 {
-                    assert!(
-                        propre.texte.ends_with("… (solde propre)"),
-                        "profondeur {depth} : {}",
-                        propre.texte
-                    );
-                } else {
-                    // Colonne plus étroite que le suffixe (balance, retrait maximal).
-                    let complet = format!("{nom} (solde propre)");
-                    assert_eq!(propre.texte, truncate_with_ellipsis(&complet, limite));
-                }
+                assert!(
+                    propre.texte.ends_with("… (solde propre)"),
+                    "profondeur {depth} : {}",
+                    propre.texte
+                );
                 let compte = LibelleGroupe::de(
                     &ligne(GenreLigne::Compte, depth),
                     PositionSousTotal::Titre,
@@ -6166,17 +6192,50 @@ mod tests {
             let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
             let site = format!("balance par groupes, {position:?}");
             let noms = assert_noms_avant_le_montant(&site, &bytes, None, TB_AMOUNT_RIGHT_MM[0]);
-            // Le suffixe reste entier là où la limite en caractères le laisse entier : jusqu'au
-            // cinquième niveau. La ligne de solde propre est un niveau sous son groupe : quatre
-            // lignes, aux niveaux 2 à 5.
-            for depth in 1..=5 {
-                assert!(limite_nom_groupe_balance(depth, true) > "(solde propre)".len() + 1);
-            }
+            // Le suffixe reste entier à tous les niveaux : la ligne de solde propre n'est bornée
+            // que par sa largeur (#1644).
             let propres = pdf_poses(&bytes)
                 .iter()
                 .filter(|p| relu_winansi(&p.text).ends_with("… (solde propre)"))
                 .count();
-            assert_eq!(propres, 4, "{site} : {noms:?}");
+            assert_eq!(propres, 7, "{site} : {noms:?}");
+        }
+    }
+
+    /// #1644 — à la balance par groupes, la ligne « solde propre » suit sa largeur mesurée : un nom
+    /// ordinaire s'y lit entier aux niveaux 2 et 3, là où 22 caractères, suffixe compris, n'en
+    /// laissaient que 6 et 4 ; au retrait maximal, il en reste assez pour le reconnaître.
+    #[test]
+    fn a_la_balance_un_solde_propre_garde_un_nom_lisible() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let nom = "Actifs circulants";
+        let arbre = chaine_large(nom);
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        let tb = balance(
+            (1..=8)
+                .map(|i| tb_ligne(i, nom, AccountType::Asset, m))
+                .collect(),
+        );
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        let env = AvecGroupes::balance(tb, &arbre, &o);
+        let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
+        let propres: Vec<String> = crate::texte_pdf::lignes(&bytes)
+            .into_iter()
+            .filter(|l| l.contains("(solde propre)"))
+            .collect();
+        assert_eq!(propres.len(), 7, "{propres:?}");
+        // Le groupe `i`, de profondeur `i`, a sa ligne de solde propre au niveau `i + 1`.
+        assert_eq!(
+            propres[0],
+            "1 Actifs circulants (solde propre) 1.00 0.00 0.00 1.00"
+        );
+        assert_eq!(
+            propres[1],
+            "2 Actifs circulants (solde propre) 1.00 0.00 0.00 1.00"
+        );
+        for l in &propres[2..] {
+            assert!(l.contains(" Actif"), "{propres:?}");
         }
     }
 
@@ -6247,6 +6306,66 @@ mod tests {
         let t = pdf_text(&rendement_de("Rénovation du toit"));
         for attendu in ["P2 Rénovation du toit", "  > P2 Rénovation du toit"] {
             assert!(t.iter().any(|l| l == attendu), "{t:?}");
+        }
+    }
+
+    /// #1644 — un montant plus large que la réserve (dix chiffres, neuf en négatif, et le plus grand
+    /// qu'un compte puisse porter) n'est pas recouvert : c'est lui qui borne alors le nom. À la balance,
+    /// à plat et par groupes, et au bilan, en CHF comme en devise.
+    #[test]
+    fn un_montant_plus_large_que_la_reserve_n_est_pas_recouvert() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let nom = "Participations à long terme et titres du groupe";
+        let arbre = chaine_large(nom);
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        for montant in [
+            dec!(-123456789),
+            dec!(1234567890),
+            dec!(-999999999999999.99),
+        ] {
+            let m = [montant, dec!(0), dec!(0), montant];
+            let lignes = || (1..=8).map(|i| tb_ligne(i, nom, AccountType::Asset, m));
+            let a_plat = balance(lignes().collect());
+            let groupee = AvecGroupes::balance(balance(lignes().collect()), &arbre, &o);
+            let comptes = bilan(vec![
+                ab(1000, &"W".repeat(255), montant, AccountType::Asset),
+                usd(1020, &"W".repeat(255), dec!(1), montant),
+            ]);
+            for (site, bytes) in [
+                (
+                    "balance à plat",
+                    render_trial_balance_pdf(&a_plat, &ctx).unwrap(),
+                ),
+                (
+                    "balance par groupes",
+                    render_grouped_trial_balance_pdf(&groupee, &ctx).unwrap(),
+                ),
+                ("bilan", render_balance_sheet_pdf(&comptes, &ctx).unwrap()),
+            ] {
+                let poses: Vec<Pose> = pdf_poses(&bytes)
+                    .into_iter()
+                    .filter(|p| p.size == FONT_SIZE_PT)
+                    .collect();
+                let mut vus = 0;
+                // Le premier montant d'une ligne s'écrit juste après son nom.
+                for paire in poses.windows(2) {
+                    let texte = relu_winansi(&paire[0].text);
+                    if !(texte.starts_with("Participations") || texte.contains('…')) {
+                        continue;
+                    }
+                    let fin = paire[0].x_mm + largeur_mm(&texte, FONT_SIZE_PT, paire[0].bold);
+                    assert!(
+                        fin < paire[1].x_mm,
+                        "{site}, {montant} : « {texte} » finit à {fin:.1} mm, « {} » commence à \
+                         {:.1} mm",
+                        paire[1].text,
+                        paire[1].x_mm
+                    );
+                    vus += 1;
+                }
+                assert!(vus >= 2, "{site} : {vus} noms lus");
+            }
         }
     }
 
@@ -6521,6 +6640,23 @@ mod tests {
         assert!(rangees.last().unwrap().0 * 25.4 / 72.0 >= MARGIN_BOTTOM_MM - 0.01);
     }
 
+    /// Chaque « À reporter » garde sa ligne au-dessus de la marge du bas : le mouvement qui le
+    /// précède la lui a réservée, seconde ligne en devise et rupture d'exercice comprises.
+    fn assert_a_reporter_dans_la_page(poses: &[(f32, String)], cas: &str) -> usize {
+        let y_mm: Vec<f32> = poses
+            .iter()
+            .filter(|(_, s)| s == "À reporter")
+            .map(|(y, _)| y * 25.4 / 72.0)
+            .collect();
+        for y in &y_mm {
+            assert!(
+                *y >= MARGIN_BOTTOM_MM + LINE_HEIGHT_MM - 0.01,
+                "{cas} : « À reporter » à {y:.1} mm du bas"
+            );
+        }
+        y_mm.len()
+    }
+
     /// Un mouvement de plusieurs rangées amené au bas de la page par un nombre variable de
     /// mouvements : il ne se coupe pas, et s'il part sur la page suivante, « À reporter » et
     /// « Report » portent le solde du mouvement précédent.
@@ -6543,6 +6679,7 @@ mod tests {
                 lignes.last_mut().unwrap().description = "W".repeat(60);
                 let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
                 let t = pdf_text_y(&bytes);
+                assert_a_reporter_dans_la_page(&t, &format!("n = {n}, devise {devise}"));
                 let i = t.iter().position(|(_, s)| s.starts_with('W')).unwrap();
                 let j = t.iter().rposition(|(_, s)| s.starts_with('W')).unwrap();
                 assert_eq!(
@@ -6582,15 +6719,16 @@ mod tests {
             for libelle in ["WWW".to_string(), "W".repeat(60)] {
                 for rupture in [false, true] {
                     let mut change_de_page = false;
+                    let mut reports = 0;
                     for n in 0..70 {
                         let mut gl = ledger_with(n);
                         for l in gl.sections[0].lines.iter_mut() {
                             l.description = "Court".into();
                         }
                         let mut autre = if devise {
-                            ledger_usd(1)
+                            ledger_usd(2)
                         } else {
-                            ledger_with(1)
+                            ledger_with(2)
                         }
                         .sections
                         .remove(0);
@@ -6598,6 +6736,9 @@ mod tests {
                         autre.account_number = "1030".into();
                         autre.account_name = "Second".into();
                         autre.lines[0].description = libelle.clone();
+                        // Un second mouvement : la page peut finir sur « À reporter » après le
+                        // premier, dont la réserve d'ouverture doit compter la ligne.
+                        autre.lines[1].description = "Court".into();
                         if rupture {
                             autre.fiscal_year_breaks = vec![FiscalYearBreak {
                                 date: autre.lines[0].entry_date,
@@ -6627,8 +6768,13 @@ mod tests {
                         // descend pas sous la marge du bas.
                         let bas = t[j].0 * 25.4 / 72.0;
                         assert!(bas >= MARGIN_BOTTOM_MM, "{cas} : finit à {bas:.1} mm");
+                        reports += assert_a_reporter_dans_la_page(&t[j..], &cas);
                         change_de_page |= i > 0 && t[i].0 > 700.0;
                     }
+                    assert!(
+                        reports > 0,
+                        "aucun report éprouvé après le premier mouvement"
+                    );
                     assert!(change_de_page, "aucun saut de page éprouvé");
                 }
             }

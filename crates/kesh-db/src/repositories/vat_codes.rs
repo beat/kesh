@@ -7,7 +7,10 @@
 //! **Concurrence** : les mutations s'appellent sous le verrou de société
 //! (`bank_accounts::acquire_company_sentinel_lock`), pris par le handler —
 //! l'unicité d'un code et la règle des codes employés sont des contrôles
-//! inter-lignes. [`install_swiss_set_in_tx`] le prend lui-même.
+//! inter-lignes. [`install_swiss_set_in_tx`] le prend lui-même. Un `PUT` prend
+//! ensuite le code lui-même ([`lock_for_company_in_tx`]) avant de compter ses
+//! emplois, et une écriture revérifie ses codes après l'insertion de ses lignes
+//! ([`verifier_codes_inchanges_in_tx`]) : #2021.
 //!
 //! **Collation** : `code` est en `utf8mb4_unicode_ci` ; l'existence d'un code se
 //! décide **par la base** ([`code_exists_in_tx`]), jamais par une comparaison de
@@ -31,7 +34,8 @@ use sqlx::{MySql, Transaction};
 
 use super::{audit_log, bank_accounts, vat_rates};
 use crate::entities::{
-    AUDIT_ENTITY_ID_NONE, NewAuditLogEntry, NewVatRate, VatCode, VatCodeEquivalence, VatCodeFields,
+    AUDIT_ENTITY_ID_NONE, Acteur, NewAuditLogEntry, NewVatRate, VatCode, VatCodeEquivalence,
+    VatCodeFields,
 };
 use crate::errors::{DbError, map_db_error};
 
@@ -428,6 +432,74 @@ pub async fn replace_equivalences_in_tx(
     Ok(())
 }
 
+/// Le code, verrouillé (`FOR UPDATE`) dans la transaction ; `None` s'il est absent
+/// ou d'une autre société. **Sous le verrou de société, et avant toute lecture
+/// ordinaire** (#2021) : un geste qui a posé ce code tient sa ligne en partage
+/// (clé étrangère) jusqu'à son `COMMIT` ; l'attendre ici fait voir cet emploi au
+/// décompte qui suit ([`references_of_in_tx`]).
+pub async fn lock_for_company_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<VatCode>, DbError> {
+    sqlx::query_as::<_, VatCode>(&format!(
+        "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE id = ? AND company_id = ? FOR UPDATE"
+    ))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Vérifie que les codes `ids`, que la transaction vient de poser sur des
+/// lignes, ont gardé leurs champs structurants (genre, chiffre, catégorie,
+/// méthodes, activité) depuis l'instantané où ils ont été jugés — #2021. Un
+/// `PUT` du code validé entre-temps fait **rejouer** la transaction entière
+/// ([`crate::retry::abandonner_pour_rejeu`]) : au second passage, le code est
+/// jugé dans son état neuf, et l'écriture passe ou reçoit son refus `VAT_*`.
+///
+/// ⚠️ **À appeler après l'insertion des lignes** : leur clé étrangère tient déjà
+/// chaque code en partage, si bien que la lecture verrouillante n'ajoute aucun
+/// verrou. Un code par requête, par sa clé primaire : une liste pourrait faire
+/// parcourir, donc verrouiller, toute la table.
+pub(crate) async fn verifier_codes_inchanges_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    ids: &std::collections::BTreeSet<i64>,
+) -> Result<(), DbError> {
+    fn structure(c: &VatCode) -> impl PartialEq + use<> {
+        (
+            c.kind.clone(),
+            c.form_box,
+            c.rate_category.clone(),
+            c.methods(),
+            c.activity_id,
+        )
+    }
+    let lire = format!("SELECT {VAT_CODE_COLS} FROM vat_codes WHERE id = ?");
+    let lire_a_jour = format!("{lire} LOCK IN SHARE MODE");
+    for id in ids {
+        let juge = sqlx::query_as::<_, VatCode>(&lire)
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+        let present = sqlx::query_as::<_, VatCode>(&lire_a_jour)
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+        if juge.as_ref().map(structure) != present.as_ref().map(structure) {
+            tracing::info!(
+                vat_code_id = id,
+                "code TVA changé pendant l'enregistrement d'une écriture : transaction à rejouer"
+            );
+            return Err(crate::retry::abandonner_pour_rejeu(tx).await);
+        }
+    }
+    Ok(())
+}
+
 /// Story 86-1b (AC-7) — **ajoute** au code `code_id` de la société les
 /// équivalences `equivalences` (méthode, code cible), validées par l'appelant
 /// (méthodes absentes du code, cibles de la société) : aucun autre champ du code
@@ -796,12 +868,11 @@ pub async fn install_swiss_set_in_tx(
 /// **Le seul écrivain** de l'entrée `vat_code.swiss_set_installed` (AC-9) :
 /// appelé par `finalize`, `seed_demo` et `POST /vat-codes/swiss-set`. N'écrit
 /// rien si le compte rendu n'installe rien (choix C-1-19). Composée par
-/// `NewAuditLogEntry::for_actor` : attribuée à la clé d'API quand elle agit
+/// `NewAuditLogEntry::par` : attribuée à la clé d'API quand elle agit
 /// (#431). Détail en `snake_case`.
 pub async fn trace_swiss_set_in_tx(
     tx: &mut Transaction<'_, MySql>,
-    user_id: i64,
-    api_key_id: Option<i64>,
+    acteur: Acteur,
     report: &SwissSetReport,
 ) -> Result<(), DbError> {
     if !report.installed_anything() {
@@ -809,9 +880,8 @@ pub async fn trace_swiss_set_in_tx(
     }
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "vat_code.swiss_set_installed",
             "vat_code",
             AUDIT_ENTITY_ID_NONE,

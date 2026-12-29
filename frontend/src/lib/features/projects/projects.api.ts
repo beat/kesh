@@ -1,5 +1,5 @@
 /**
- * Client API des projets analytiques (Epic 19, Story 19-1).
+ * Client API des comptes analytiques (Epic 19, Story 19-1).
  *
  * - `GET /api/v1/projects` (tous rôles) — `?includeArchived=true` inclut les archivés.
  * - `POST`/`PUT`/`archive`/`unarchive` : Comptable+ (guard backend `require_comptable_role`).

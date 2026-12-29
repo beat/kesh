@@ -67,13 +67,13 @@ test('reconciliation-rules create rule end-to-end', async ({ page }) => {
 	).toBeVisible();
 });
 
-// Story 19-5 (AC22) — créer une règle avec un projet analytique par défaut via
+// Story 19-5 (AC22) — créer une règle avec un compte analytique par défaut via
 // l'UI, puis vérifier ground-truth API que le tag est persisté. Le sélecteur
 // n'apparaît que si des projets existent → on en crée un via l'API d'abord.
 test('reconciliation-rules create rule with default analytic project', async ({ page }) => {
 	await login(page);
 
-	// Créer un projet analytique via l'API (ground-truth setup).
+	// Créer un compte analytique via l'API (ground-truth setup).
 	const api = await authedApiContext(page);
 	const uniqueCode = `E2E-${Date.now().toString().slice(-6)}`;
 	const projRes = await api.post('/api/v1/projects', {

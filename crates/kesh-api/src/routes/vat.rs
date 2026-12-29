@@ -33,8 +33,10 @@ use kesh_db::repositories::{audit_log, bank_accounts, onboarding, vat_rates};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
+use crate::services::parametres::parametre_inconnu;
 
 use super::tx::{begin, commit};
 
@@ -42,6 +44,7 @@ use super::tx::{begin, commit};
 /// (actifs + inactifs/expirés) pour la vue admin ; défaut = actifs **non échus**
 /// (Story tva1-1a, AC-12) ; `?date=AAAA-MM-JJ` → actifs valides à cette date.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ListVatRatesQuery {
     pub history: Option<bool>,
     /// Story tva1-1a (AC-12) — les taux actifs valides à cette date
@@ -66,13 +69,21 @@ pub(crate) fn requete<T>(brut: Result<Query<T>, QueryRejection>) -> Result<T, Ap
 
 /// Traduit le détail (anglais) de la désérialisation d'une requête en une phrase
 /// française fixe qui nomme le paramètre : « paramètre « x » répété » pour une clé
-/// répétée (`duplicate field `x``), « paramètre « x » invalide » pour une valeur
+/// répétée (`duplicate field `x``), « paramètre « x » inconnu » pour une clé que la
+/// route ne lit pas (#2019), « paramètre « x » invalide » pour une valeur
 /// mal formée (`x: …`), une phrase générique sinon. Le texte de serde ne passe
 /// jamais tel quel au client (revue de code P3, L-1). Le refus de plage d'une
 /// date (`dates_recues::date_opt`) garde son texte français, que la garde
 /// `dates_bornes_e2e.rs` exige : « paramètre « date » invalide (année hors de
 /// 1000 à 9999) ».
 fn message_requete_invalide(detail: &str) -> String {
+    // #2019 — `deny_unknown_fields` : « unknown field `x`, expected … », précédé
+    // ou non du chemin du champ.
+    if let Some((_, reste)) = detail.split_once("unknown field `")
+        && let Some((champ, _)) = reste.split_once('`')
+    {
+        return parametre_inconnu(champ);
+    }
     if let Some(champ) = detail
         .strip_prefix("duplicate field `")
         .and_then(|reste| reste.split('`').next())
@@ -495,6 +506,7 @@ async fn modifier_dans(
 pub async fn create_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Json(body): Json<CreateVatRateBody>,
 ) -> Result<(StatusCode, Json<VatRateResponse>), AppError> {
     borner(body.valid_from, "validFrom")?;
@@ -520,6 +532,7 @@ pub async fn create_vat_rate(
 pub async fn update_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     Json(body): Json<UpdateVatRateBody>,
 ) -> Result<Json<VatRateResponse>, AppError> {
@@ -558,6 +571,7 @@ pub async fn update_vat_rate(
 pub async fn change_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     Json(body): Json<ChangeVatRateBody>,
 ) -> Result<(StatusCode, Json<ChangeVatRateResponse>), AppError> {
@@ -592,6 +606,7 @@ pub async fn change_vat_rate(
 pub async fn deactivate_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     Json(body): Json<DeactivateVatRateBody>,
 ) -> Result<Json<VatRateResponse>, AppError> {

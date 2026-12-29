@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage } from './helpers/test-state';
 
@@ -117,6 +117,118 @@ test.describe('Login', () => {
 			() => (window as unknown as Record<string, boolean>).__keshSaveFired,
 		);
 		expect(eventFired).toBe(true);
+	});
+});
+
+// Story 123-1 (#2321) — « Se déconnecter » et le serveur qui se tait.
+test.describe('Déconnexion', () => {
+	async function connexion(page: Page) {
+		await page.goto('/login');
+		await page.fill('#username', 'admin');
+		await page.fill('#password', 'admin123');
+		await page.click('button[type="submit"]');
+		await expect(page).toHaveURL('/');
+	}
+	async function seDeconnecter(page: Page) {
+		await page.getByTestId('user-menu-trigger').click();
+		await page.getByTestId('user-menu-logout').click();
+	}
+
+	for (const [nom, motif] of [
+		['déconnexion muette', '**/api/v1/auth/logout'],
+		['serveur entièrement muet', '**/*'],
+	]) {
+		test(`${nom} → avis sur place, sans aucune donnée ; le serveur répond enfin, départ pour la connexion`, async ({
+			page,
+		}) => {
+			test.setTimeout(60_000);
+			await connexion(page);
+			await page.goto('/accounts');
+			await expect(page.getByTestId('account-table')).toBeVisible();
+
+			let repondre = () => {};
+			const muet = new Promise<void>((r) => (repondre = r));
+			await page.route(motif, async (route) => {
+				await muet;
+				await route.continue().catch(() => {});
+			});
+			await seDeconnecter(page);
+
+			// Dès le clic, l'écran d'attente remplace la page.
+			await expect(page.getByTestId('logout-screen')).toBeVisible();
+			await expect(page.getByTestId('account-table')).toHaveCount(0);
+			await expect(page.getByTestId('user-menu-trigger')).toHaveCount(0);
+
+			await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible({ timeout: 15_000 });
+			await expect(page).toHaveURL('/login?reason=logout_unconfirmed');
+			if (process.env.KESH_CAPTURES_DIR) {
+				await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/deconnexion-non-confirmee.png` });
+			}
+
+			// La requête gardée en vol aboutit : Kesh va seul à la connexion, session fermée.
+			repondre();
+			await expect(page).toHaveURL('/login');
+			await page.goto('/accounts');
+			await expect(page).toHaveURL(/\/login\?next=/);
+		});
+	}
+
+	test('serveur en échec, puis revenu : « Réessayer » ferme la session', async ({ page }) => {
+		await connexion(page);
+		await page.route('**/api/v1/auth/logout', (route) => route.abort());
+		await seDeconnecter(page);
+		await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible();
+		await page.unrouteAll({ behavior: 'wait' });
+		await page.getByTestId('logout-screen-retry').click();
+		await expect(page).toHaveURL('/login');
+		await page.goto('/accounts');
+		await expect(page).toHaveURL(/\/login\?next=/);
+	});
+
+	test('recharger l’avis le garde, sans ramener les comptes', async ({ page }) => {
+		await connexion(page);
+		await page.goto('/accounts');
+		await page.route('**/api/v1/auth/logout', (route) => route.abort());
+		await seDeconnecter(page);
+		await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible();
+		await page.reload();
+		await expect(page).toHaveURL('/login?reason=logout_unconfirmed');
+		await expect(page.getByTestId('login-logout-unconfirmed')).toBeVisible();
+		await expect(page.getByTestId('account-table')).toHaveCount(0);
+	});
+
+	test('l’autre onglet quitte aussi ses données', async ({ page, context }) => {
+		await connexion(page);
+		const autre = await context.newPage();
+		await autre.goto('/accounts');
+		await expect(autre.getByTestId('account-table')).toBeVisible();
+		await seDeconnecter(page);
+		await expect(page).toHaveURL('/login');
+		await expect(autre).toHaveURL('/login');
+		await expect(autre.getByTestId('account-table')).toHaveCount(0);
+	});
+
+	test('connexion dans un autre onglet pendant l’avis → la session neuve reste', async ({
+		page,
+		context,
+	}) => {
+		test.setTimeout(60_000);
+		await connexion(page);
+		await page.route('**/api/v1/auth/logout', () => {});
+		await seDeconnecter(page);
+		await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible({ timeout: 15_000 });
+
+		const autre = await context.newPage();
+		await autre.goto('/login?reason=logout_unconfirmed');
+		await autre.fill('#username', 'admin');
+		await autre.fill('#password', 'admin123');
+		await autre.click('button[type="submit"]');
+		await expect(autre).toHaveURL('/');
+		await expect(page.getByTestId('logout-screen-retry')).toHaveCount(0);
+
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await autre.goto('/accounts');
+		await expect(autre.getByTestId('account-table')).toBeVisible();
 	});
 });
 

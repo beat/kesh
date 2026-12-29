@@ -177,6 +177,8 @@ describe('lecture des montants (AC-2, 36-3)', () => {
 		['1.234', 'ambiguous'],
 		["12'34", 'unreadable'],
 		['0.004', 'below-centime'],
+		['1000000000000.01', 'too-large'],
+		['1000000000000', null],
 		['', null],
 		["1'234.50", null]
 	])('problème du montant %s → %s', (raw, attendu) => {
@@ -187,9 +189,10 @@ describe('lecture des montants (AC-2, 36-3)', () => {
 		expect(readInvoicedVat('0.00')).toEqual({ kind: 'clear', payload: '0.00' });
 		expect(readInvoicedVat('8,15')).toEqual({ kind: 'clear', payload: '8.15' });
 		expect(readInvoicedVat('')).toEqual({ kind: 'empty', payload: null });
-		expect(invoicedVatProblem(readInvoicedVat('1.234').kind)).toBe('ambiguous');
-		expect(invoicedVatProblem(readInvoicedVat('x').kind)).toBe('unreadable');
-		expect(invoicedVatProblem(readInvoicedVat('').kind)).toBeNull();
+		expect(invoicedVatProblem(readInvoicedVat('1.234'))).toBe('ambiguous');
+		expect(invoicedVatProblem(readInvoicedVat('x'))).toBe('unreadable');
+		expect(invoicedVatProblem(readInvoicedVat(''))).toBeNull();
+		expect(invoicedVatProblem(readInvoicedVat('1000000000000.01'))).toBe('too-large');
 	});
 });
 

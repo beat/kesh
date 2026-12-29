@@ -1277,6 +1277,41 @@ async fn an_entry_blocker_refuses_and_names_the_first_invoice(pool: MySqlPool) {
     assert_eq!(empreinte(&pool).await, avant);
 }
 
+/// #2016 — côté fournisseur, un groupe dont l'écriture touche un compte
+/// **gelé** : la vue nomme le compte et la première facture ; le geste laisse le
+/// socle refuser, avec ses `details`, et n'écrit rien.
+#[sqlx::test(migrations = "./test-schema")]
+async fn supplier_group_unreconciliation_announces_a_frozen_account(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "G-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "G-2", dec!(50.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(-150.00), jour(6, 15)).await;
+    payer(&pool, &m, bt, &[a, b], None).await.expect("payé");
+    sqlx::query("UPDATE accounts SET frozen_amounts_through = ? WHERE id = ?")
+        .bind(jour(6, 15))
+        .bind(m.payable)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, bt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        vue.cancel_blocker.map(|(b, _, l)| (b.code(), l)),
+        Some(("ACCOUNT_FROZEN", Some("2010".to_string())))
+    );
+    let piece = vue.cancel_blocked_invoice.expect("facture nommée");
+    assert_eq!(piece.document, GroupedDocument::SupplierInvoice(a));
+    let avant = empreinte(&pool).await;
+    let refus = reconciliation_cancel::cancel(&pool, m.s.company_id, bt, acteur(&m)).await;
+    assert!(
+        matches!(&refus, Err(DbError::AccountFrozen { account_id, .. }) if *account_id == m.payable),
+        "{refus:?}"
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+}
+
 /// Pose la borne du verrou de période (SQL : l'état seul compte ici).
 async fn verrouiller(pool: &MySqlPool, m: &Montage, through: NaiveDate) {
     sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")

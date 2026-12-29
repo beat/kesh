@@ -56,9 +56,15 @@ pub async fn societe_piegee(pool: &MySqlPool, nom: &str, marque: char) -> Societ
         .expect("société");
     let u = administrateur(pool, c, &format!("admin-329-{marque}")).await;
     activer(pool, c).await;
-    let p = pieges::semer(pool, (u, None), c, marque, jour)
-        .await
-        .expect("pièges semés");
+    let p = pieges::semer(
+        pool,
+        kesh_db::entities::Acteur::utilisateur(u),
+        c,
+        marque,
+        jour,
+    )
+    .await
+    .expect("pièges semés");
     Societe { c, u, p }
 }
 

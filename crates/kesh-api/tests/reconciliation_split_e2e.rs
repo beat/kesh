@@ -240,7 +240,7 @@ async fn link_bank_account_to_journal(
     tx.commit().await.unwrap();
 }
 
-/// Crée un projet analytique (Story 19-5) et retourne son id.
+/// Crée un compte analytique (Story 19-5) et retourne son id.
 async fn create_project(pool: &MySqlPool, company_id: i64, code: &str) -> i64 {
     let result = sqlx::query(
         "INSERT INTO projects (company_id, parent_id, code, name, archived) \

@@ -219,6 +219,19 @@ describe('panneau et libellé du montant (AC-1, AC-2)', () => {
 	});
 });
 
+describe('taux du sélecteur à une autre date (#2261)', () => {
+	it('liste des codes d’une autre date : le code reste choisi, sans taux', async () => {
+		const { rerender } = mount();
+		await ouvrir();
+		await choisirCode(ACHAT.code);
+		expect(champCode()!.value).toContain('%');
+		await rerender({ entryDate: '2026-03-16', vatStatus: { ...status(), date: '2026-03-16' } });
+		await tick();
+		expect(champCode()!.value).toContain(ACHAT.code);
+		expect(champCode()!.value).not.toContain('%');
+	});
+});
+
 describe('insertion (AC-3)', () => {
 	it('corps envoyé, lignes codées « choisies » sans `uid`, journal Achats, libellé proposé', async () => {
 		const { onApply } = mount();
@@ -305,6 +318,20 @@ describe('insertion (AC-3)', () => {
 		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(sousCentime.id);
 		await fireEvent.input(montant(), { target: { value: '100' } });
 		expect(insert().getAttribute('aria-describedby')).toBeNull();
+	});
+
+	it('montant ou TVA facturée au-delà de la borne du serveur : refus sous le champ, aucun appel (#2027)', async () => {
+		mount();
+		await achat('1000000000001');
+		const refus = screen.getByTestId('vat-assistant-amount-too-large');
+		expect(montant().getAttribute('aria-describedby')).toContain(refus.id);
+		expect(insert().disabled).toBe(true);
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		expect(insert().disabled).toBe(false);
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '1000000000001' } });
+		expect(screen.getByTestId('vat-assistant-invoiced-vat-too-large')).toBeTruthy();
+		expect(insert().disabled).toBe(true);
+		expect(postMock).not.toHaveBeenCalled();
 	});
 
 	it('aria-busy pendant l’appel', async () => {

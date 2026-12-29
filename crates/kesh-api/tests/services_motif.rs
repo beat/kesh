@@ -2793,6 +2793,12 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
         "main.rs",
         "let pool = match kesh_db::pool::avec_remise_a_zero_de_session(MySqlPoolOptions::new())",
     ),
+    // Story 123-8 (#669) — le même faux rouge : le chemin du module `kesh_db::pool`
+    // (la lecture des réglages du serveur, au démarrage), non l'accesseur `pool` d'une poignée.
+    (
+        "main.rs",
+        "match kesh_db::pool::ecarts_de_reglages(&pool).await {",
+    ),
     // Story 82-3a, revue de code P1 (M-2) — le même faux rouge : le chemin du
     // module `kesh_db::pool` (la transaction `READ COMMITTED` du lot des codes
     // TVA par défaut), non l'accesseur `pool` d'une poignée.

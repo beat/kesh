@@ -373,7 +373,7 @@ pub async fn claim_accounts_in_share_mode(
 }
 
 /// Refuse de désigner `requested` comme compte de créance `claim` s'il **change**
-/// (≠ `current`, lu sous verrou) et qu'il est lié à un compte bancaire non
+/// (≠ `current`, lu sous verrou) et qu'il est lié à un compte bancaire, même
 /// archivé (Story 15-6c, AC5) — [`DbError::ClaimAccountLinkedToBankAccount`],
 /// nommant le premier compte bancaire par `id`.
 ///
@@ -515,8 +515,10 @@ fn designated_changes(
 /// `DbError::OptimisticLockConflict` (version périmée, jugée contre `before`
 /// lu en `FOR UPDATE`) → `DbError::ClaimAccountLinkedToBankAccount` (compte
 /// débiteurs, puis compte créanciers, **changé** vers un compte lié à un compte
-/// bancaire non archivé) → court-circuit no-op. Le 409 d'abord : l'exemption
-/// « inchangé » se calcule contre `before`, que le client doit avoir vu.
+/// bancaire, même archivé) → `DbError::InactiveOrInvalidAccounts` (compte **changé**
+/// vers un compte archivé entre le contrôle de la route et ce verrou, #954) →
+/// court-circuit no-op. Le 409 d'abord : l'exemption « inchangé » se calcule contre
+/// `before`, que le client doit avoir vu.
 pub async fn update(
     pool: &MySqlPool,
     company_id: i64,
@@ -560,8 +562,8 @@ pub async fn update(
 
     // Story 15-6c (AC5, AC6) — après le 409 (le client voit l'état courant
     // avant qu'on juge son changement), avant le court-circuit no-op : un compte
-    // de créance qui CHANGE ne peut pas être lié à un compte bancaire non
-    // archivé. Le compte débiteurs d'abord, puis le compte créanciers.
+    // de créance qui CHANGE ne peut pas être lié à un compte bancaire, même
+    // archivé (#1695). Le compte débiteurs d'abord, puis le compte créanciers.
     for (requested, current, claim) in [
         (
             changes.default_receivable_account_id,
@@ -595,6 +597,20 @@ pub async fn update(
         };
         if requested == current {
             continue;
+        }
+        // #954 : la route a lu le compte actif avant ce verrou ; un archivage a pu
+        // passer entre les deux.
+        let active: Option<bool> = sqlx::query_scalar(
+            "SELECT active FROM accounts WHERE id = ? AND company_id = ? LOCK IN SHARE MODE",
+        )
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        if active == Some(false) {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::InactiveOrInvalidAccounts);
         }
         accounts::refuse_designation_in_tx(
             &mut tx,
@@ -1624,7 +1640,7 @@ fn is_blank(s: &CompanyInvoiceSettings) -> bool {
 /// entre ce cliché et le verrou laisserait le candidat lu imputable.
 ///
 /// `bank_guard` : le compte débiteurs et le compte créanciers ne peuvent pas être
-/// le compte du grand livre d'un compte bancaire non archivé (Story 15-6c ; refs
+/// le compte du grand livre d'un compte bancaire, même archivé (Story 15-6c ; refs
 /// #987) — lu par `bank_accounts::first_active_bank_account_linked_to`, verrou
 /// partagé, **après** la ligne des réglages (ordre réglages → `bank_accounts`).
 ///

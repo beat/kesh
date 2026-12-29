@@ -8,48 +8,63 @@ use sqlx::{Executor, MySql};
 
 use crate::errors::{DbError, map_db_error};
 
-/// Crée un pool SQLx connecté à MariaDB.
+/// Les réglages de la session qui s'écartent de ce que Kesh suppose, un message
+/// par écart (vide : rien à dire) — Story 123-8 (#669). `main.rs` les écrit au
+/// journal au démarrage ; **aucun réglage n'est modifié**.
 ///
-/// Chaque nouvelle connexion applique automatiquement :
-/// - `sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'`
-///   pour rejeter les troncations silencieuses et les dates invalides
-/// - `time_zone = '+00:00'` pour garantir la cohérence UTC avec `NaiveDateTime`
+/// Ce que porte la session d'une connexion de Kesh, et qui le pose :
 ///
-/// L'isolation reste celle par défaut de MariaDB (`REPEATABLE READ`), qui est
-/// appropriée pour les transactions d'optimistic locking utilisées dans ce crate.
-/// Passer à `READ COMMITTED` pourrait être envisagé ultérieurement si le volume
-/// de lectures concurrentes pose problème, mais introduirait des phantoms dans
-/// les lectures adjacentes aux updates.
+/// - `time_zone = '+00:00'` et `NAMES utf8mb4` : **sqlx**, à chaque connexion
+///   (sqlx-mysql 0.8.6, `options/connect.rs`), quel que soit le serveur. `NOW()` et
+///   `CURRENT_TIMESTAMP` sont donc en UTC, comme les horodatages de Rust ;
+/// - `sql_mode` : celui **du serveur**, auquel sqlx ajoute `PIPES_AS_CONCAT` et
+///   `NO_ENGINE_SUBSTITUTION`. Le mode strict vient donc du serveur (défaut de
+///   MariaDB depuis la 10.2). Sans lui, MariaDB coupe en silence une valeur trop
+///   longue au lieu de la refuser : c'est un écart ;
+/// - `innodb_snapshot_isolation` : celui **du serveur** — `OFF` par défaut jusqu'à la
+///   11.5, `ON` à partir de la 11.6, absent des serveurs plus anciens. Activé, une
+///   lecture verrouillante d'une ligne changée depuis la vue rend l'erreur 1020 (un
+///   500, rien d'écrit) là où Kesh attend le dernier état validé : c'est un écart.
 ///
-/// # Arguments
-///
-/// - `database_url` : URL de connexion (`mysql://user:pass@host:port/db`)
-/// - `max_connections` : taille maximale du pool (recommandé : 5 pour le MVP)
-/// - `connect_timeout` : timeout d'acquisition d'une connexion (recommandé : 10 secondes)
-///
-/// La session de chaque connexion est remise à zéro à son retour au pool
-/// ([`avec_remise_a_zero_de_session`], #842, #540).
-pub async fn create_pool(
-    database_url: &str,
-    max_connections: u32,
-    connect_timeout: Duration,
-) -> Result<MySqlPool, DbError> {
-    avec_remise_a_zero_de_session(MySqlPoolOptions::new())
-        .max_connections(max_connections)
-        .acquire_timeout(connect_timeout)
-        .after_connect(|conn, _meta| {
-            Box::pin(async move {
-                conn.execute(
-                    "SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION', \
-                         time_zone = '+00:00'",
-                )
-                .await?;
-                Ok(())
-            })
-        })
-        .connect(database_url)
+/// Jusqu'à cette story, une fonction `create_pool` prétendait poser `sql_mode` ;
+/// rien ne l'appelait. Elle est retirée plutôt que branchée : elle aurait
+/// **remplacé** le `sql_mode` au lieu de le compléter.
+pub async fn ecarts_de_reglages(pool: &MySqlPool) -> Result<Vec<String>, DbError> {
+    let sql_mode: String = sqlx::query_scalar("SELECT CAST(@@SESSION.sql_mode AS CHAR)")
+        .fetch_one(pool)
         .await
-        .map_err(map_db_error)
+        .map_err(map_db_error)?;
+    let instantane: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(VARIABLE_VALUE AS CHAR) FROM information_schema.SESSION_VARIABLES \
+         WHERE VARIABLE_NAME = 'INNODB_SNAPSHOT_ISOLATION'",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)?;
+    Ok(messages_d_ecart(&sql_mode, instantane.as_deref()))
+}
+
+/// Partie pure d'[`ecarts_de_reglages`]. `instantane` : `None` quand le serveur ne
+/// connaît pas `innodb_snapshot_isolation`.
+fn messages_d_ecart(sql_mode: &str, instantane: Option<&str>) -> Vec<String> {
+    let mut ecarts = Vec::new();
+    if !sql_mode
+        .split(',')
+        .any(|m| matches!(m.trim(), "STRICT_TRANS_TABLES" | "STRICT_ALL_TABLES"))
+    {
+        ecarts.push(format!(
+            "MariaDB n'est pas en mode strict (sql_mode = « {sql_mode} ») : une valeur trop longue \
+             serait coupée sans erreur. Ajoutez STRICT_TRANS_TABLES au sql_mode du serveur."
+        ));
+    }
+    if instantane.is_some_and(|v| v.eq_ignore_ascii_case("ON") || v == "1") {
+        ecarts.push(
+            "innodb_snapshot_isolation est actif : deux gestes simultanés sur la même donnée \
+             peuvent finir en erreur 500, sans rien écrire. Réglez-le sur OFF au serveur MariaDB."
+                .to_string(),
+        );
+    }
+    ecarts
 }
 
 /// Pose sur les options d'un pool un crochet `after_release` qui **remet à zéro
@@ -63,7 +78,7 @@ pub async fn create_pool(
 /// pool garde la session — la « fin de session » qui les libérerait n'arrive
 /// pas. Une requête interrompue (client déconnecté : Axum abandonne la future
 /// du gestionnaire) pendant qu'elle tenait le verrou d'un compte bancaire
-/// (`kesh_reconciliation::mutex::with_account_lock`) laissait ce compte bloqué
+/// (`kesh_reconciliation::mutex`, toutes ses fonctions) laissait ce compte bloqué
 /// jusqu'à ce que la connexion soit fermée (jusqu'à une demi-heure, la durée de
 /// vie maximale) ; une restauration interrompue rendait sa connexion avec
 /// `FOREIGN_KEY_CHECKS = 0`.
@@ -326,6 +341,46 @@ pub(crate) async fn begin_avec_niveau(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #669 : le mode strict absent et l'instantané strict actif se disent ; un
+    /// serveur aux réglages attendus ne dit rien.
+    #[test]
+    fn les_ecarts_de_reglages_se_disent() {
+        let strict = "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,PIPES_AS_CONCAT";
+        assert!(messages_d_ecart(strict, Some("OFF")).is_empty());
+        assert!(messages_d_ecart("STRICT_ALL_TABLES", None).is_empty());
+        let laxiste = messages_d_ecart("PIPES_AS_CONCAT,NO_ENGINE_SUBSTITUTION", Some("OFF"));
+        assert_eq!(laxiste.len(), 1);
+        assert!(laxiste[0].contains("mode strict"), "{laxiste:?}");
+        let instantane = messages_d_ecart(strict, Some("ON"));
+        assert_eq!(instantane.len(), 1);
+        assert!(instantane[0].contains("innodb_snapshot_isolation"));
+    }
+
+    /// #669 : la requête s'exécute sur le serveur réel, et le fuseau de la session
+    /// est UTC **sans** aucun réglage de Kesh (sqlx le pose).
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn les_reglages_se_lisent_et_le_fuseau_est_utc(pool: MySqlPool) {
+        let ecarts = ecarts_de_reglages(&pool).await.expect("lecture");
+        assert!(ecarts.is_empty(), "serveur de test : {ecarts:?}");
+        let fuseau: String = sqlx::query_scalar("SELECT CAST(@@SESSION.time_zone AS CHAR)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(fuseau, "+00:00");
+        // Une session sans mode strict se voit (réglage de cette seule connexion).
+        let laxiste = MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect_with((*pool.connect_options()).clone())
+            .await
+            .unwrap();
+        sqlx::query("SET SESSION sql_mode = ''")
+            .execute(&laxiste)
+            .await
+            .unwrap();
+        assert_eq!(ecarts_de_reglages(&laxiste).await.unwrap().len(), 1);
+        laxiste.close().await;
+    }
 
     /// `CONNECTION_ID()` (`BIGINT UNSIGNED`, d'où le `CAST`).
     async fn id_de_connexion(conn: &mut sqlx::MySqlConnection) -> i64 {

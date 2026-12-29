@@ -78,13 +78,13 @@
 //!
 //! # Angles morts, écrits
 //!
-//! 1. Le `None` positionnel passé à une fonction **autre que** `delete_in_tx` qui
-//!    prend `actor_api_key_id: Option<i64>` : relevé à neuf à la Story 110-2 sur les
-//!    fonctions de production à paramètre `*api_key_id: Option<i64>` (hors `for_actor`),
-//!    appels cherchés avec un `None` à une position d'argument : **aucun** en
-//!    production (angle mort 10). Reste `kesh-seed/src/pieges.rs`
-//!    (`invoices::mark_emailed`, fixture). Un `None` à une position d'argument
-//!    de plus ne serait pas vu des cinq premiers motifs.
+//! 1. Le `None` positionnel passé à une fonction qui prendrait la clé à part ne
+//!    serait pas vu des cinq premiers motifs. Ce qui le tient : **aucune fonction
+//!    de production ne prend plus la clé à part** (#1130), sauf `for_actor`
+//!    (motif 4) — inventaire clos [`CLES_A_PART`]. Lui
+//!    échapperaient un paramètre d'un autre nom que `*api_key_id`, ou d'un alias
+//!    d'`Option<i64>`, et un couple écrit sans alias (`acteur: (i64, Option<i64>)`) :
+//!    le chercher donnerait de faux rouges sur les lignes SQL.
 //! 2. Un fichier de `src` **entièrement** sous `#[cfg(test)]` par un `mod x;` ou
 //!    un `#[path]` de son parent (`pre_upgrade_backup/tests.rs`,
 //!    `kesh-core/src/bank_imports/manual_tests.rs`,
@@ -140,7 +140,7 @@
 //!    mutation** (angle mort assumé).
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
-//!    une clé MCP n'est pas une clé REST (#1057).
+//!    une clé MCP n'est pas une clé REST ; la lecture du journal la nomme (#1057).
 //! 10. **Le motif 6 (par signature)** ne voit ni un autre nom que ceux de la
 //!     Story 110-2, ni un autre type (`Option<i64>`, `&i64`, `u64` :
 //!     `invoice_email.rs` porte un `actor_user_id: Option<i64>`), ni un
@@ -149,9 +149,6 @@
 //!     `DemoFacts.actor`), ni un paramètre de closure, ni un appel par un import
 //!     renommé (`E::for_actor`). Une entrée construite par l'appelant et passée
 //!     toute faite est vue là où elle se construit, par les motifs 1 à 5.
-//!     Le `None` positionnel (angle mort 1), relevé à neuf à la Story 110-2 sur
-//!     les fonctions à `*api_key_id: Option<i64>` : aucun en production ;
-//!     `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`, fixture) reste seul.
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;
@@ -191,7 +188,7 @@ enum Raison {
     Restauration,
     /// Ce qui construit un acteur sans être une trace (corps d'un constructeur).
     Definition,
-    /// Le serveur MCP : une clé MCP n'est pas une clé REST (suivi à #1057).
+    /// Le serveur MCP : une clé MCP n'est pas une clé REST (#1057).
     Mcp,
     /// Atteint seulement par `admin_routes` sous `require_not_pat`, ou par un
     /// handler qui refuse une clé (`ensure_not_pat`).
@@ -1350,4 +1347,67 @@ fn sonde_o_la_forme_invisible_aux_cinq_motifs_est_vue_par_la_signature() {
         "les cinq motifs ne voient pas cette forme"
     );
     assert_eq!(ecrivains_a_identifiant_nu(brut), ["ecrit"]);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La clé d'API reçue à part de son utilisateur (#1130)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Un paramètre ou un champ `*api_key_id: Option<i64>`, ou un alias du couple
+/// `(i64, Option<i64>)`.
+static RE_CLE_A_PART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b\w*api_key_id\s*:\s*Option\s*<\s*i64\s*>|\btype\s+\w+\s*=\s*\(\s*i64\s*,\s*Option\s*<\s*i64\s*>",
+    )
+    .expect("regex")
+});
+
+/// **La liste close** des déclarations qui portent la clé à part : `(fichier,
+/// nombre, ce qu'elles sont)`. Partout ailleurs, l'acteur passe entier : un appel
+/// ne peut plus oublier la clé en écrivant `None` à sa place.
+#[rustfmt::skip]
+const CLES_A_PART: &[(&str, usize, &str)] = &[
+    ("crates/kesh-api/src/middleware/auth.rs", 1, "`CurrentUser`, d'où sort l'acteur"),
+    ("crates/kesh-api/src/routes/audit_log.rs", 1, "la réponse de lecture du journal"),
+    ("crates/kesh-db/src/entities/audit_log.rs", 4,
+        "`AuditLogEntry`, `Acteur`, `NewAuditLogEntry` et le paramètre de `for_actor`"),
+];
+
+/// `fichier → nombre` de déclarations de la clé à part.
+fn cles_a_part(sources: &[(String, String)]) -> BTreeMap<String, usize> {
+    sources
+        .iter()
+        .map(|(f, brut)| {
+            let n = RE_CLE_A_PART.find_iter(&source_assainie(brut)).count();
+            (f.clone(), n)
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect()
+}
+
+#[test]
+fn aucune_fonction_ne_recoit_la_cle_a_part_de_son_utilisateur() {
+    let attendu: BTreeMap<String, usize> = CLES_A_PART
+        .iter()
+        .map(|(f, n, _)| (f.to_string(), *n))
+        .collect();
+    assert_eq!(
+        cles_a_part(&sources_du_depot()),
+        attendu,
+        "⛔ Une déclaration de production porte la clé d'API à part de son \
+         utilisateur. Prendre `acteur: Acteur` et écrire la trace par \
+         `NewAuditLogEntry::par` (#1130)."
+    );
+}
+
+/// (r) Un paramètre, un champ et un alias sont vus, même coupés ; un test, non.
+#[test]
+fn sonde_r_la_cle_a_part_est_vue() {
+    let brut = "fn a(user_id: i64, actor_api_key_id: Option<i64>) {}\n\
+                struct B {\n    api_key_id:\n        Option<i64>,\n}\n\
+                type C = (i64, Option<i64>);\n\
+                fn d(acteur: Acteur) {}\n\
+                #[cfg(test)]\nmod tests {\n    fn e(api_key_id: Option<i64>) {}\n}\n";
+    let n = cles_a_part(&[("x.rs".to_string(), brut.to_string())]);
+    assert_eq!(n.get("x.rs"), Some(&3), "{n:?}");
 }

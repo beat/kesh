@@ -38,6 +38,9 @@ semver = "1"
 # stocke que l'empreinte SHA-256 du jeton de renouvellement. Même version que
 # `kesh-api` : crate déjà au graphe, aucune entrée neuve au Cargo.lock.
 sha2 = "0.10"
+# Story 123-8 (#911) : `TryStreamExt::try_next`, pour lire une table ligne à ligne
+# à la sauvegarde. Crate déjà au graphe (sqlx), aucune version neuve au Cargo.lock.
+futures-util = { version = "0.3", default-features = false }
 
 [features]
 # Story tva4b-4 (revue de code P3, L3) — fabrique de `PaymentReadOutsideTx` (`NOT_READ`,

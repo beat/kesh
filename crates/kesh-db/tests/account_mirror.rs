@@ -26,8 +26,9 @@ const ATTENTE: Duration = Duration::from_secs(20);
 /// (`lock_mirror_target_in_tx`) ; la lecture de la source n'a pas `company_id`.
 const CIBLE_DE_LA_POSE: &str = "FROM accounts WHERE id = ? AND company_id = ? FOR UPDATE";
 /// Le texte de la requête par laquelle l'archivage verrouille le compte
-/// (`archive_guarded`).
-const CIBLE_DE_L_ARCHIVAGE: &str = "SELECT company_id FROM accounts WHERE id = ? FOR UPDATE";
+/// (`archive_guarded`, qui lit la ligne entière depuis #954). La pose lit sa source par la même
+/// requête, mais avant d'attendre la cible.
+const CIBLE_DE_L_ARCHIVAGE: &str = "updated_at FROM accounts WHERE id = ? FOR UPDATE";
 
 // ---------------------------------------------------------------------------
 // Montage

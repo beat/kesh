@@ -383,7 +383,9 @@ pub async fn get_invoice_settings(
 /// actif, imputable s'il change), qui ne dépendent que du corps et des comptes
 /// visés — → **409** version (dépôt, `before` lu sous verrou) → **400**
 /// `CLAIM_ACCOUNT_LINKED_TO_BANK_ACCOUNT` (compte débiteurs ou créanciers
-/// **changé** vers un compte lié à un compte bancaire non archivé) →
+/// **changé** vers un compte lié à un compte bancaire, même archivé) → **400**
+/// `INACTIVE_OR_INVALID_ACCOUNTS` (compte **changé**, archivé entre le contrôle du
+/// handler et le verrou, #954 ; hors course, c'est le `VALIDATION_ERROR` ci-dessus) →
 /// court-circuit no-op.
 ///
 /// ⚠️ **Un refus typé et traduit parmi des refus en français en dur** (Story

@@ -1468,143 +1468,249 @@ fn lignes_entre(lignes: &[String], debut: &str, fin: &str) -> Vec<String> {
     lignes[a..b].to_vec()
 }
 
+/// Le compte en dollars du jeu PME (`1025`) devient un **groupe à solde propre en
+/// devise** : un sous-compte en dollars reprend ses mouvements de 2026, le compte
+/// garde ceux de 2025. Au bilan de 2026, le groupe, son solde propre et son
+/// sous-compte sont en dollars (#1639).
+async fn grouper_le_compte_en_dollars(pool: &MySqlPool, jeu: &JeuPme) {
+    let parent = jeu.id("1025");
+    let enfant = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, parent_id, currency) \
+         SELECT company_id, '10251', 'Banque USD bis', account_type, id, currency \
+         FROM accounts WHERE id = ?",
+    )
+    .bind(parent)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let deplacees = sqlx::query(
+        "UPDATE journal_entry_lines l JOIN journal_entries e ON e.id = l.entry_id \
+         SET l.account_id = ? WHERE l.account_id = ? AND e.fiscal_year_id = ?",
+    )
+    .bind(enfant)
+    .bind(parent)
+    .bind(jeu.fy_2026)
+    .execute(pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(deplacees, 1, "une ligne en dollars en 2026");
+}
+
+/// Ce que des comparaisons du PDF au JSON ont rencontré : de quoi affirmer que le
+/// jeu exerce chaque règle de rendu (aucun cas muet).
+#[derive(Debug, Default)]
+struct Vus {
+    /// Lignes « (comptes seuls) » (Story 74-3).
+    comptes_seuls: usize,
+    /// Lignes « (solde propre) ».
+    propres: usize,
+    /// Lignes de groupe en devise.
+    groupes_en_devise: usize,
+}
+
+/// Les sections du bilan : clé du JSON, titre et total au PDF.
+const SECTIONS_BILAN: &[(&str, &str, &str)] = &[
+    ("assets", "Actifs", "Total actifs"),
+    ("liabilities", "Passifs", "Total passifs"),
+    ("equity", "Capitaux propres", "Total capitaux propres"),
+];
+
+/// Les sections du compte de résultat, comme [`SECTIONS_BILAN`].
+const SECTIONS_RESULTAT: &[(&str, &str, &str)] = &[
+    ("revenues", "Produits", "Total produits"),
+    ("expenses", "Charges", "Total charges"),
+];
+
+/// Compare, pour les mêmes paramètres `suite`, le PDF groupé au JSON : la suite
+/// des lignes de chaque section du PDF est exactement celle de
+/// `groupedRows.<section>`, selon la règle de rendu (`pied` : sous-totaux en
+/// pied) ; Capitaux propres : `groupedRows.equity` puis les lignes calculées. La
+/// ligne `entete` dit le niveau. Le CSV groupé a ses deux colonnes de plus et une
+/// ligne par ligne groupée. Aucun libellé du jeu n'atteint la limite de
+/// troncature, ce qui est affirmé d'abord : aucun « … » n'entre dans la
+/// comparaison. Rend le JSON.
+async fn comparer_pdf_au_json(
+    app: &TestApp,
+    jeu: &JeuPme,
+    (route, sections): (&str, &[(&str, &str, &str)]),
+    fy: i64,
+    (suite, pied, entete): (&str, bool, &str),
+    vus: &mut Vus,
+) -> Value {
+    let json: Value = app
+        .client
+        .get(app.url(&format!("/api/v1/reports/{route}?fiscalYearId={fy}{suite}")))
+        .bearer_auth(&jeu.jwt)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let resp = export_pme(app, jeu, route, fy, "pdf", suite).await;
+    assert_eq!(resp.status(), 200, "{route} {fy}{suite}");
+    let pdf = kesh_report::texte_pdf::lignes(&resp.bytes().await.unwrap());
+    assert!(
+        pdf.contains(&entete.to_string()),
+        "{route} {fy}{suite} : en-tête {pdf:?}"
+    );
+    let mut nb_lignes = 0;
+    for (cle, titre, total) in sections {
+        let groupees = json["groupedRows"][cle].as_array().unwrap();
+        let mut attendu: Vec<String> = Vec::new();
+        for l in groupees {
+            let (ligne, libelle) = ligne_attendue(l, pied, *cle == "equity");
+            let depth = l["depth"].as_u64().unwrap() as u32;
+            let en_devise = l["currency"].is_string() && l["balanceCurrency"].is_string();
+            let limite = kesh_report::pdf::limite_nom_groupe(depth, en_devise);
+            assert!(
+                libelle.chars().count() <= limite,
+                "{route} : « {libelle} » dépasse {limite} caractères (jeu à revoir)"
+            );
+            vus.propres += usize::from(l["kind"] == "own");
+            vus.groupes_en_devise += usize::from(l["kind"] == "group" && en_devise);
+            attendu.push(ligne);
+        }
+        nb_lignes += groupees.len();
+        vus.comptes_seuls += attendu
+            .iter()
+            .filter(|l| l.contains("(comptes seuls)"))
+            .count();
+        if *cle == "equity" {
+            let report = json["retainedEarnings"].as_str().unwrap();
+            if montant_suisse(report) != "0.00" {
+                attendu.push(format!(
+                    "Résultat reporté (calculé) {}",
+                    montant_suisse(report)
+                ));
+            }
+            attendu.push(format!(
+                "Résultat de l'exercice {}",
+                montant_suisse(json["equityResult"].as_str().unwrap())
+            ));
+        }
+        assert_eq!(
+            lignes_entre(&pdf, titre, total),
+            attendu,
+            "{route} {fy}{suite} section {cle}"
+        );
+    }
+    assert!(
+        nb_lignes >= 3,
+        "{route} {fy}{suite} : jeu trop maigre ({nb_lignes} lignes)"
+    );
+    assert!(!pdf.iter().any(|l| l.contains('…')), "{pdf:?}");
+
+    // Le CSV groupé, mêmes paramètres : en-tête à deux colonnes de plus,
+    // une ligne par ligne groupée.
+    let resp = export_pme(app, jeu, route, fy, "csv", suite).await;
+    assert_eq!(resp.status(), 200, "{route} {fy}{suite} csv");
+    let corps = resp.text().await.unwrap();
+    let premiere = corps.trim_start_matches('\u{feff}').lines().next().unwrap();
+    assert!(
+        premiere.starts_with("Section;Niveau;TypeLigne;NumeroCompte;NomCompte;Solde"),
+        "{premiere}"
+    );
+    let lignes_groupees = corps
+        .lines()
+        .filter(|l| {
+            let c: Vec<&str> = l.split(';').collect();
+            c.len() > 2 && c[1].parse::<u32>().is_ok()
+        })
+        .count();
+    assert_eq!(lignes_groupees, nb_lignes, "{route} {fy}{suite} csv");
+    json
+}
+
 /// AC-4 (FR-46-3, FR-46-9, remarque 4 du Project Lead) — le PDF est fidèle à
 /// l'écran : avec **les mêmes paramètres** (niveau 2, un groupe ouvert à la
-/// main, un fermé, sous-totaux en pied), la suite des lignes de chaque section
-/// du PDF est exactement celle de `groupedRows.<section>` du JSON (46-1), selon
-/// la règle de rendu ; Capitaux propres : `groupedRows.equity` puis les lignes
-/// calculées. Le CSV groupé a ses deux colonnes de plus et une ligne par ligne
-/// groupée. Aucun libellé du jeu n'atteint la limite de troncature, ce que le
-/// test affirme d'abord : aucun « … » n'entre dans la comparaison.
+/// main, un fermé, sous-totaux en pied), il rend les lignes du JSON (46-1), selon
+/// [`comparer_pdf_au_json`].
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_pdf_groupe_fidele_au_json(pool: MySqlPool) {
     let jeu = jeu_pme(&pool).await;
     let app = spawn_app(pool).await;
     let cas = [
-        (
-            "balance-sheet",
-            format!(
-                "&detailLevel=2&subtotalPosition=footer&open={}&closed={}",
-                jeu.id("10"),
-                jeu.id("20")
-            ),
-            vec![
-                ("assets", "Actifs", "Total actifs"),
-                ("liabilities", "Passifs", "Total passifs"),
-                ("equity", "Capitaux propres", "Total capitaux propres"),
-            ],
-        ),
-        (
-            "income-statement",
-            format!(
-                "&detailLevel=2&subtotalPosition=footer&open={}&closed={}",
-                jeu.id("30"),
-                jeu.id("5")
-            ),
-            vec![
-                ("revenues", "Produits", "Total produits"),
-                ("expenses", "Charges", "Total charges"),
-            ],
-        ),
+        ("balance-sheet", SECTIONS_BILAN, "10", "20"),
+        ("income-statement", SECTIONS_RESULTAT, "30", "5"),
     ];
-    // Story 74-3 : le jeu exerce la règle « (comptes seuls) » (non muet).
-    let mut comptes_seuls_vus = 0;
-    for (route, suite, sections) in &cas {
+    let mut vus = Vus::default();
+    for (route, sections, ouvert, ferme) in cas {
+        let suite = format!(
+            "&detailLevel=2&subtotalPosition=footer&open={}&closed={}",
+            jeu.id(ouvert),
+            jeu.id(ferme)
+        );
         for fy in [jeu.fy_2025, jeu.fy_2026] {
-            let json: Value = app
-                .client
-                .get(app.url(&format!("/api/v1/reports/{route}?fiscalYearId={fy}{suite}")))
-                .bearer_auth(&jeu.jwt)
-                .send()
-                .await
-                .unwrap()
-                .json()
-                .await
-                .unwrap();
+            let json = comparer_pdf_au_json(
+                &app,
+                &jeu,
+                (route, sections),
+                fy,
+                (&suite, true, "Niveau 2, détail ajusté à la main"),
+                &mut vus,
+            )
+            .await;
             assert!(
                 !json["grouping"]["open"].as_array().unwrap().is_empty()
                     || !json["grouping"]["closed"].as_array().unwrap().is_empty(),
                 "{route} {fy} : aucun écart manuel retenu ({})",
                 json["grouping"]
             );
-            let resp = export_pme(&app, &jeu, route, fy, "pdf", suite).await;
-            assert_eq!(resp.status(), 200, "{route} {fy}");
-            let pdf = kesh_report::texte_pdf::lignes(&resp.bytes().await.unwrap());
-            assert!(
-                pdf.contains(&"Niveau 2, détail ajusté à la main".to_string()),
-                "{route} {fy} : en-tête {pdf:?}"
-            );
-            let mut nb_lignes = 0;
-            for (cle, titre, total) in sections {
-                let groupees = json["groupedRows"][cle].as_array().unwrap();
-                let mut attendu: Vec<String> = Vec::new();
-                for l in groupees {
-                    let (ligne, libelle) = ligne_attendue(l, true, *cle == "equity");
-                    let depth = l["depth"].as_u64().unwrap() as u32;
-                    let limite = kesh_report::pdf::limite_nom_groupe(
-                        depth,
-                        l["currency"].is_string() && l["balanceCurrency"].is_string(),
-                    );
-                    assert!(
-                        libelle.chars().count() <= limite,
-                        "{route} : « {libelle} » dépasse {limite} caractères (jeu à revoir)"
-                    );
-                    attendu.push(ligne);
-                }
-                nb_lignes += groupees.len();
-                comptes_seuls_vus += attendu
-                    .iter()
-                    .filter(|l| l.contains("(comptes seuls)"))
-                    .count();
-                if *cle == "equity" {
-                    let report = json["retainedEarnings"].as_str().unwrap();
-                    if montant_suisse(report) != "0.00" {
-                        attendu.push(format!(
-                            "Résultat reporté (calculé) {}",
-                            montant_suisse(report)
-                        ));
-                    }
-                    attendu.push(format!(
-                        "Résultat de l'exercice {}",
-                        montant_suisse(json["equityResult"].as_str().unwrap())
-                    ));
-                }
-                assert_eq!(
-                    lignes_entre(&pdf, titre, total),
-                    attendu,
-                    "{route} {fy} section {cle}"
-                );
-            }
-            assert!(
-                nb_lignes >= 3,
-                "{route} {fy} : jeu trop maigre ({nb_lignes} lignes)"
-            );
-            assert!(!pdf.iter().any(|l| l.contains('…')), "{pdf:?}");
-
-            // Le CSV groupé, mêmes paramètres : en-tête à deux colonnes de plus,
-            // une ligne par ligne groupée.
-            let resp = export_pme(&app, &jeu, route, fy, "csv", suite).await;
-            assert_eq!(resp.status(), 200, "{route} {fy} csv");
-            let corps = resp.text().await.unwrap();
-            let premiere = corps.trim_start_matches('\u{feff}').lines().next().unwrap();
-            assert!(
-                premiere.starts_with("Section;Niveau;TypeLigne;NumeroCompte;NomCompte;Solde"),
-                "{premiere}"
-            );
-            let lignes_groupees = corps
-                .lines()
-                .filter(|l| {
-                    let c: Vec<&str> = l.split(';').collect();
-                    c.len() > 2 && c[1].parse::<u32>().is_ok()
-                })
-                .count();
-            assert_eq!(lignes_groupees, nb_lignes, "{route} {fy} csv");
         }
     }
+    // Story 74-3 : le jeu exerce la règle « (comptes seuls) » (non muet).
     assert!(
-        comptes_seuls_vus > 0,
+        vus.comptes_seuls > 0,
         "le jeu ne porte aucun sous-total des fonds propres (Story 74-3)"
     );
+}
+
+/// #1639 — la même fidélité aux deux places des sous-totaux et aux niveaux 1, 3
+/// et « Tous les comptes », sur un jeu où un groupe entier est en dollars et
+/// porte un solde propre ([`grouper_le_compte_en_dollars`]).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_pdf_groupe_fidele_a_tous_les_niveaux(pool: MySqlPool) {
+    let jeu = jeu_pme(&pool).await;
+    grouper_le_compte_en_dollars(&pool, &jeu).await;
+    let app = spawn_app(pool).await;
+    for (position, pied) in [("header", false), ("footer", true)] {
+        for (niveau, entete) in [
+            ("1", "Niveau 1"),
+            ("3", "Niveau 3"),
+            ("all", "Tous les comptes"),
+        ] {
+            let suite = format!("&detailLevel={niveau}&subtotalPosition={position}");
+            let mut vus = Vus::default();
+            for (route, sections) in [
+                ("balance-sheet", SECTIONS_BILAN),
+                ("income-statement", SECTIONS_RESULTAT),
+            ] {
+                for fy in [jeu.fy_2025, jeu.fy_2026] {
+                    comparer_pdf_au_json(
+                        &app,
+                        &jeu,
+                        (route, sections),
+                        fy,
+                        (&suite, pied, entete),
+                        &mut vus,
+                    )
+                    .await;
+                }
+            }
+            assert!(vus.comptes_seuls > 0, "{suite} : {vus:?}");
+            // Le groupe en dollars est au niveau 3, son solde propre au niveau 4 : fermé au
+            // niveau 3, ouvert à « Tous les comptes ».
+            assert_eq!(
+                vus.groupes_en_devise > 0,
+                niveau != "1",
+                "{suite} : {vus:?}"
+            );
+            assert_eq!(vus.propres > 0, niveau == "all", "{suite} : {vus:?}");
+        }
+    }
 }
 
 /// AC-1, AC-8 — les refus des paramètres de groupes de la 46-1, sur les
@@ -1682,24 +1788,24 @@ fn tronque(texte: &str, max: usize) -> String {
     }
 }
 
-/// Une ligne « solde propre » telle que le PDF l'abrège (Story 46-7) : le nom
-/// seul, le suffixe « (solde propre) » restant entier — écrit ici
-/// indépendamment du rendu.
-fn tronque_propre(nom: &str, max: usize) -> String {
-    let suffixe = " (solde propre)";
-    let complet = format!("{nom}{suffixe}");
-    let place = max.saturating_sub(suffixe.chars().count());
-    if complet.chars().count() <= max {
-        complet
-    } else if place == 0 {
-        tronque(&complet, max)
-    } else {
-        format!("{}{suffixe}", tronque(nom, place))
-    }
+/// Une ligne « solde propre » de la balance telle que le PDF l'abrège : le nom
+/// seul, le suffixe restant entier, tant que le tout dépasse la largeur de la
+/// colonne de l'intitulé (#1644) — de 35 mm, plus 4 mm par niveau (20 au plus),
+/// à 1 mm avant le plus long montant d'ouverture, aligné à droite sur 117 mm.
+/// Écrit ici indépendamment du rendu.
+fn tronque_propre(nom: &str, depth: u32) -> String {
+    let mm = |t: &str| kesh_qrbill::largeur_mm(t, 10.0, false);
+    let retrait = ((depth - 1) as f32 * 4.0).min(20.0);
+    let place = 117.0 - mm("-12'345'678.90") - 1.0 - 35.0 - retrait;
+    (1..=nom.chars().count())
+        .rev()
+        .map(|n| format!("{} (solde propre)", tronque(nom, n)))
+        .find(|t| mm(t) <= place)
+        .unwrap()
 }
 
 /// Story 46-6b, AC-2 — l'export de la balance est **fidèle à l'écran** : avec
-/// les mêmes paramètres (niveau 2, un groupe ouvert et un fermé à la main,
+/// les mêmes paramètres (niveau 2, deux groupes ouverts et un fermé à la main,
 /// sous-totaux en pied), la suite des lignes du PDF entre l'en-tête des
 /// colonnes et le résultat reporté est exactement celle de `groupedRows` du
 /// JSON (46-6a), selon la règle de rendu — quatre colonnes arrondies au
@@ -1711,13 +1817,16 @@ fn tronque_propre(nom: &str, max: usize) -> String {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_balance_groupee_fidele_au_json(pool: MySqlPool) {
     let jeu = jeu_pme(&pool).await;
+    grouper_le_compte_en_dollars(&pool, &jeu).await;
     let app = spawn_app(pool).await;
     let suite = format!(
-        "&detailLevel=2&subtotalPosition=footer&open={}&closed={}",
+        "&detailLevel=2&subtotalPosition=footer&open={},{}&closed={}",
         jeu.id("10"),
+        jeu.id("1025"),
         jeu.id("20")
     );
     let mut vu_devise = false;
+    let mut vu_propre = false;
     for fy in [jeu.fy_2025, jeu.fy_2026] {
         let json: Value = app
             .client
@@ -1783,7 +1892,8 @@ async fn export_balance_groupee_fidele_au_json(pool: MySqlPool) {
             }
             let limite = kesh_report::pdf::limite_nom_groupe_balance(depth, kind != "subtotal");
             morceaux.push(if kind == "own" {
-                tronque_propre(nom, limite)
+                vu_propre = true;
+                tronque_propre(nom, depth)
             } else {
                 tronque(&libelle, limite)
             });
@@ -1861,6 +1971,7 @@ async fn export_balance_groupee_fidele_au_json(pool: MySqlPool) {
         );
     }
     assert!(vu_devise, "le jeu PME doit porter une ligne en devise");
+    assert!(vu_propre, "le jeu doit porter un solde propre (#1644)");
 }
 
 /// `TypeLigne` du CSV pour un `kind` du JSON.

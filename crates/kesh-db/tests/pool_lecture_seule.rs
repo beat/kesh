@@ -260,3 +260,34 @@ async fn g_une_instruction_trop_longue_est_interrompue_par_le_serveur(pool: MySq
     let mut c = ro.acquire().await.unwrap();
     assert_ne!(id_connexion(&mut c).await, premier, "connexion neuve");
 }
+
+/// (h) #759, point 3 : `max_statement_time` compte aussi l'attente d'un verrou de
+/// métadonnées. Une lecture retenue par un `LOCK TABLES … WRITE` est interrompue à
+/// la borne ; elle n'attend pas `lock_wait_timeout` (un jour par défaut).
+#[sqlx::test(migrations = "./test-schema")]
+async fn h_l_attente_d_un_verrou_de_table_est_interrompue_par_la_borne(pool: MySqlPool) {
+    table(&pool).await;
+    let ro = pool_lecture_seule(&pool, 1, Duration::from_millis(500));
+    let mut verrou = pool.acquire().await.unwrap();
+    verrou.execute("LOCK TABLES t326 WRITE").await.unwrap();
+
+    let mut c = ro.acquire().await.unwrap();
+    let lecture = tokio::time::timeout(
+        Duration::from_secs(10),
+        sqlx::query("SELECT v FROM t326").fetch_one(&mut *c),
+    )
+    .await
+    .expect("l'attente du verrou doit être bornée");
+    let e = lecture.expect_err("la lecture ne passe pas le verrou");
+    assert_eq!(code_mariadb(&e), Some(1969), "{e}");
+    drop(c);
+
+    // Témoin : le verrou levé, la même lecture passe.
+    verrou.execute("UNLOCK TABLES").await.unwrap();
+    let mut c = ro.acquire().await.unwrap();
+    let v: i32 = sqlx::query_scalar("SELECT v FROM t326")
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(v, 10);
+}

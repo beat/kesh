@@ -53,8 +53,13 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 
 // Story 56-4 (AC-9) — l'icône « Grand livre » des comptes de TVA (exercice du jour) et la garde des
 // modifications non enregistrées (`beforeNavigate` capturé).
-const fy = vi.hoisted(() => ({ years: [] as unknown[] }));
-vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => fy.years }));
+const fy = vi.hoisted(() => ({ years: [] as unknown[], failed: false }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ 
+	listFiscalYears: async () => {
+		if (fy.failed) throw new Error('réseau');
+		return fy.years;
+	},
+}));
 const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
 	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
@@ -562,14 +567,14 @@ describe('Administration → Facturation — comptes liés à un compte bancaire
 		expect(optionValues(vatPayable)).toContain('11');
 	});
 
-	// Story 28-4b (#642, AC12, T-b10, C-28-4-7) — le serveur compte un compte bancaire
-	// CLOS comme lié à son compte comptable (`first_active_bank_account_linked_to`) :
-	// l'écran demande donc aussi les clos (second paramètre), sans les archivés.
-	it('demande les comptes bancaires clos, non les archivés (includeClosed = true)', async () => {
+	// Story 28-4b (#642), puis #1695 — le serveur compte un compte bancaire clos ou
+	// archivé comme lié à son compte comptable (`first_active_bank_account_linked_to`) :
+	// l'écran les demande donc tous.
+	it('demande aussi les comptes bancaires archivés et clos', async () => {
 		const { findByTestId } = render(Page);
 		await findByTestId('settings-payable-account');
 		expect(listBankAccountsMock).toHaveBeenCalledTimes(1);
-		expect(listBankAccountsMock).toHaveBeenCalledWith(false, true);
+		expect(listBankAccountsMock).toHaveBeenCalledWith(true, true);
 	});
 
 	it('comptes bancaires illisibles : pas de filtre, page affichée', async () => {
@@ -1077,6 +1082,61 @@ describe('Administration → Facturation — l’icône « Grand livre » des co
 		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
 		await waitFor(() => expect(select(r.container, 'vat-payable').value).toBe('2'));
 		expect(retenue()).toBe(false);
+	});
+});
+
+// #1058, #1121 — un format admis mais qui répétera un numéro : l'avis paraît, l'enregistrement reste permis.
+describe('avis d’un format de numérotation', () => {
+	beforeEach(() => {
+		fy.years = [];
+		fy.failed = false;
+	});
+
+	it('sans année ni exercice : avis aux factures et aux avoirs, et l’enregistrement part', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		const s = settings({ invoiceNumberFormat: 'FACT{SEQ}', creditNoteNumberFormat: 'AV{SEQ}' });
+		getInvoiceSettingsMock.mockResolvedValue(s);
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		updateInvoiceSettingsMock.mockReset().mockResolvedValue(s);
+		const { findByTestId, container } = render(Page);
+		expect((await findByTestId('settings-format-warning')).textContent).toContain('à chaque exercice');
+		expect((await findByTestId('settings-credit-note-format-warning')).textContent).toContain('à chaque exercice');
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('exercices illisibles : l’écran le dit', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fy.failed = true;
+		getInvoiceSettingsMock.mockResolvedValue(settings({}));
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('settings-format-years-unknown')).textContent).toContain('Rechargez la page');
+	});
+
+	it('exercices illisibles, mais aucun format ne les emploie : rien', async () => {
+		fy.failed = true;
+		getInvoiceSettingsMock.mockResolvedValue(
+			settings({ invoiceNumberFormat: 'FACT{SEQ}', creditNoteNumberFormat: 'AV{SEQ}' }),
+		);
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('settings-format-warning');
+		expect(queryByTestId('settings-format-years-unknown')).toBeNull();
+	});
+
+	it('{FY} et un exercice au nom trop long : l’exercice est nommé', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		const nom = 'é'.repeat(40);
+		fy.years = [{ id: 1, name: nom, startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' }];
+		getInvoiceSettingsMock.mockResolvedValue(settings({ invoiceNumberFormat: 'F-{FY}-{SEQ:04}' }));
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('settings-format-warning')).textContent).toContain(nom);
 	});
 });
 
