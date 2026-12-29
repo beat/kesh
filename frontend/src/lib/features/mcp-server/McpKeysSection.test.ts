@@ -352,7 +352,7 @@ describe('le secret, une seule fois (AC-11)', () => {
 		expect(vue.getByTestId('mcp-server-secret-value').getAttribute('translate')).toBe('no');
 		expect(notice.textContent).toContain('Clé « agent » créée');
 		expect(notice.textContent).toContain('Copiez-la maintenant : elle ne sera plus jamais affichée');
-		expect(notice.textContent).toContain('jamais dans un .mcp.json versionné');
+		expect(notice.textContent).toContain('jamais dans un fichier versionné ou partagé');
 		const valeur = vue.getByTestId('mcp-server-secret-value');
 		expect(valeur.tagName).toBe('CODE');
 		expect(valeur.textContent).toBe(SECRET);

@@ -276,7 +276,7 @@ pub(crate) fn texte_erreur_outil(e: ErreurOutil) -> Option<&'static str> {
 /// La traduction d'un refus de proposition (`proposer_prompt`, Story
 /// 32-10a-iii, AC-iii2 point 1) en erreur d'outil — un `match`
 /// **exhaustif** : une variante ajoutée à `RefusProposition` sans bras ne
-/// compile pas. Aucune `AppError` n'arrive par ce chemin :
+/// compile pas. Aucune erreur de service n'arrive par ce chemin :
 /// [`depuis_app_error`] et sa liste blanche ne changent pas. Public pour le
 /// test `traduction_des_refus_de_proposition` (`tests/mcp_traduction.rs`).
 #[doc(hidden)]

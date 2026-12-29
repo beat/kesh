@@ -25,10 +25,10 @@
 //! | G20 | #616, #617, #619 | ni case « Compte de banque » au plan comptable, ni CAMT.053 présenté comme universel ; l'écran d'import dit « CAMT.053 ou CSV » dans les quatre langues |
 //! | G21 | #697 | le `FROM rust:` du `Dockerfile` et le `channel` de `rust-toolchain.toml` désignent la même chaîne (même mineure, même patch si les deux en portent un) ; le `ARG REGISTRY` du `Dockerfile` vaut `docker.io/library` par défaut, avant le premier `FROM`, et `release.yml` ne le remplace pas |
 //! | G22 | #503 | la sauvegarde automatique : le manuel dit la reprise au bout d'une heure et le bandeau à partir d'au moins deux intervalles ; le rappel de l'écran dit le volume (nombre conservé plus une, une par import jamais purgée) dans les quatre langues |
-//! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Traefik et Docker, dans les quatre langues |
+//! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Docker, dans les quatre langues, et aucun de ses textes ne nomme un client, un mandataire ou un VPN du commerce (#2323) |
 //! | G24 | #816 | la table des libellés de `reason` de l'écran de saisie d'un relevé (`manual-statement-reason-label.ts`) a exactement les clés de `ManualStatementReason::ALL`, dans les deux sens |
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) ; ni « projet analytique », commentaires compris, dans les sources Rust et du frontend (#1868) |
-//! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
+//! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne ; un nom de trois lettres se cherche dans les quatre catalogues seulement (#2222) |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
@@ -3469,6 +3469,64 @@ fn g23_les_fonctions_pures() {
     );
 }
 
+/// Les mots à majuscule que l'écran du serveur MCP peut porter au milieu d'une phrase
+/// (#2323) : Kesh, Docker, des sigles, et les titres d'écran cités. Tout autre est lu
+/// comme le nom d'un programme.
+const NOMS_ADMIS_MCP: [&str; 22] = [
+    "Kesh",
+    "Docker",
+    "MCP",
+    "VPN",
+    "VPNs",
+    "NAS",
+    "Internet",
+    "IBAN",
+    "QR",
+    "QR-IBAN",
+    "QR-code",
+    "IPv4",
+    "IPv6",
+    "Origin",
+    "X-Forwarded-For",
+    "Envois",
+    "Configurer",
+    "Configurare",
+    "Configuring",
+    "Activer",
+    "Attivare",
+    "Enabling",
+];
+
+/// Les mots de `texte` qui ont l'air d'un nom propre hors de [`NOMS_ADMIS_MCP`] : une
+/// majuscule ailleurs qu'en début de phrase, ou un fichier au nom en `.xxx`.
+fn noms_non_admis(texte: &str) -> Vec<String> {
+    let mut hits = Vec::new();
+    let mut debut = true;
+    for brut in texte.split_whitespace() {
+        let mot = brut.trim_matches(|c: char| !c.is_alphanumeric());
+        let fichier = brut.trim_start_matches(['«', '(', '"']).starts_with('.');
+        let ouvrant = brut.starts_with(['«', '“', '"']);
+        if mot.chars().any(char::is_uppercase) && !debut && !ouvrant || fichier && !mot.is_empty() {
+            // `d’Internet`, `l'IBAN` : l'élision n'est pas dans le nom.
+            let nom = mot.rsplit(['’', '\'']).next().unwrap_or(mot);
+            if !NOMS_ADMIS_MCP.contains(&nom) {
+                hits.push(brut.to_string());
+            }
+        }
+        debut = brut.ends_with(['.', '!', '?', ':', '«', '“']);
+    }
+    hits
+}
+
+#[test]
+fn g23_la_sonde_voit_un_nom_de_programme() {
+    assert_eq!(
+        noms_non_admis("Un client comme Exemplia, ou exempliaBot. Dans un .exemple.json."),
+        ["Exemplia,", "exempliaBot.", ".exemple.json."]
+    );
+    assert!(noms_non_admis("Le NAS et l’IBAN. Kesh : Docker « Ouvrir » MCP.").is_empty());
+}
+
 /// **G23** (#723, Story 32-7) — le serveur MCP dit vrai :
 ///
 /// - (a) le bloc `% mcp-reseaux-defaut` du manuel d'administration liste **exactement**
@@ -3477,7 +3535,10 @@ fn g23_les_fonctions_pures() {
 /// - (b) le bloc `% mcp-portees` nomme exactement les cinq `McpScope::ALL`, dans cet
 ///   ordre — le premier `\texttt` de chaque rangée ;
 /// - (c) dans les quatre catalogues, `mcp-server-guarantee-tailscale` contient
-///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Traefik` et `Docker`.
+///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Docker` ;
+/// - (d) aucune clé `mcp-server-*` ne nomme un programme (#2323) : en français, italien
+///   et anglais, aucun nom propre hors de [`NOMS_ADMIS_MCP`]. **Angle mort écrit** :
+///   l'allemand, où tout nom commun prend la majuscule.
 ///
 /// Les blocs s'extraient du source **brut** (`lire`), jamais après `normaliser`.
 /// **Angle mort écrit** : les phrases de portée du manuel et de l'écran sont tenues vraies
@@ -3547,10 +3608,22 @@ fn le_serveur_mcp_dit_vrai() {
             )),
         }
         match cat.get("mcp-server-guarantee-proxy") {
-            Some(v) if v.contains("Traefik") && v.contains("Docker") => {}
+            Some(v) if v.contains("Docker") => {}
             autre => erreurs.push(format!(
-                "(c) {locale} : mcp-server-guarantee-proxy sans Traefik et Docker ({autre:?})"
+                "(c) {locale} : mcp-server-guarantee-proxy sans Docker ({autre:?})"
             )),
+        }
+        let ecran: Vec<_> = cat
+            .iter()
+            .filter(|(cle, _)| cle.starts_with("mcp-server-"))
+            .collect();
+        assert!(ecran.len() > 40, "{locale} : écran MCP presque vide ?");
+        if locale != "de-CH" {
+            for (cle, v) in ecran {
+                for nom in noms_non_admis(v) {
+                    erreurs.push(format!("(d) {locale} : {cle} nomme « {nom} »"));
+                }
+            }
         }
     }
 
@@ -4706,6 +4779,9 @@ fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
 //   (`NOMLike` : la seule coupure est minuscule vers majuscule) ;
 // - une lettre accentuée hors des quinze de la table (`á`, `ì`, `ñ`, `œ`) : sans
 //   effet sur les noms de la liste, qui n'en portent pas ;
+// - un nom de trois lettres hors des quatre catalogues : cité en exemple dans les
+//   manuels, les tests et des commentaires (#2222), il n'est contrôlé que là où
+//   l'utilisateur le lirait comme un texte de Kesh ;
 // - un fichier non UTF-8 (PDF, images, archives) : compté et sauté (la lecture à perte donne un faux
 //   positif sur un zip : essayée, écartée) ;
 // - l'historique Git, qui n'est pas relu.
@@ -4735,6 +4811,18 @@ const EMPREINTES_DE_TIERS: [&str; 19] = [
     "e234bc774281ee393090d629035eb2e92bc499af466d87c94c5fa940028c1174",
     "e421649c5da3921780bba9dfda119b39ea3b4d20f9186aa62f4dc5ed0d79f544",
     "fafdccbd1b97bd9045ac0be25388b3101e86c2005a13e84a4188db691aff12e9",
+];
+
+/// Empreintes des noms de **trois lettres** (des banques), triées. Elles ne se
+/// cherchent que dans les quatre catalogues (#2222) : c'est par une aide de l'écran
+/// qu'un tel nom était passé (#2206).
+const EMPREINTES_COURTES: [&str; 6] = [
+    "0d8d7b583f998888fca9a813cb5f4263852c8a21f525db3d6c49d9f27b58d881",
+    "114ff212f8cf69f6ca67001380ed929f5aff628cbddfe5072600f5388a613066",
+    "38a07bd4e5e93c2df122cd2f5517edde114be994996b2b01b960682a16042874",
+    "83df1a17a09e326f63e57843e3e8aa0631dbbbf7d67db4cbf4f3ff872dffab25",
+    "b2b43ff1824cfe6cc03cec5ecf6f57a89591d986ec7198970a8594464261c6e6",
+    "d79f9b6d72234d818a889ae986c963e6c4d8120c1f01aafe838fec4502d40763",
 ];
 
 /// Préfixes de chemins exclus de la garde : archives de travail et cadre BMAD, dont
@@ -4830,13 +4918,21 @@ fn empreinte_sha256(texte: &str) -> String {
 /// portait le parcours du dépôt à plus de vingt secondes.
 struct Detecteur {
     empreintes: Vec<[u8; 32]>,
+    /// Longueur du plus court candidat haché.
+    longueur_min: usize,
     sans_nom: std::collections::HashSet<String>,
 }
 
 impl Detecteur {
     fn new(empreintes: &[&str]) -> Self {
+        Self::a_partir_de(empreintes, LONGUEUR_MIN_D_UN_NOM)
+    }
+
+    /// Un détecteur dont le plancher est `longueur_min`.
+    fn a_partir_de(empreintes: &[&str], longueur_min: usize) -> Self {
         Self {
             empreintes: decoder_empreintes(empreintes),
+            longueur_min,
             sans_nom: std::collections::HashSet::new(),
         }
     }
@@ -4867,7 +4963,7 @@ impl Detecteur {
                 if tampon.len() > LONGUEUR_MAX_D_UN_NOM {
                     break;
                 }
-                if tampon.len() >= LONGUEUR_MIN_D_UN_NOM && self.candidat_nomme_un_tiers(&tampon) {
+                if tampon.len() >= self.longueur_min && self.candidat_nomme_un_tiers(&tampon) {
                     return true;
                 }
             }
@@ -5082,6 +5178,44 @@ fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
         "{} emplacement(s) nomment un logiciel ou une entreprise tiers (fichier:ligne, 0 = le chemin) :\n  - {}",
         hits.len(),
         hits.join("\n  - ")
+    );
+}
+
+/// Empreinte de `zor`, calculée hors du code testé (`printf zor | sha256sum`).
+const EMPREINTE_ZOR: &str = "b115ed489ac91c952391c98d129a6d511a36a92c62d6b6a8d9cb825be72168ba";
+
+/// G26, noms courts (#2222) — aucun nom de trois lettres de la liste dans les quatre
+/// catalogues. Sonde : le plancher ordinaire ne voit pas un mot de trois lettres, celui
+/// de cette garde le voit.
+#[test]
+fn g26_aucun_nom_court_dans_les_catalogues() {
+    let ligne = "aide = Exemple : ZOR, colonne « Montant »";
+    assert!(
+        Detecteur::new(&[EMPREINTE_ZOR])
+            .noms_dans("a.ftl", ligne)
+            .is_empty()
+    );
+    assert_eq!(
+        Detecteur::a_partir_de(&[EMPREINTE_ZOR], 3).noms_dans("a.ftl", ligne),
+        vec![1]
+    );
+    let mut triee = EMPREINTES_COURTES;
+    triee.sort_unstable();
+    assert_eq!(triee, EMPREINTES_COURTES, "liste non triée");
+
+    let mut detecteur = Detecteur::a_partir_de(&EMPREINTES_COURTES, 3);
+    let mut hits = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let chemin = format!("crates/kesh-i18n/locales/{locale}/messages.ftl");
+        let texte = lire(&chemin);
+        assert!(texte.lines().count() > 1000, "{chemin} presque vide ?");
+        for l in detecteur.noms_dans(&chemin, &texte) {
+            hits.push(format!("{chemin}:{l}"));
+        }
+    }
+    assert!(
+        hits.is_empty(),
+        "un catalogue nomme une banque ou un logiciel tiers : {hits:?}"
     );
 }
 

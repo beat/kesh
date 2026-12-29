@@ -4178,7 +4178,7 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
 ///
 /// ⚠️ **Avenir** : une table ou une colonne ajoutée depuis garde ce test à
 /// `200` si elle est inscrite à la liste close des absences admises
-/// (`kesh_db::backup::ABSENCES_ADMISES_EPIC_37`) — le cas de
+/// (`kesh_db::backup::ABSENCES_ADMISES`) — le cas de
 /// `journal_entry_documents` (Story 41-3), première table neuve depuis la
 /// fixture. Sans cette inscription, ou si une table disparaît, l'archive est
 /// refusée (`IMPORT_SCHEMA_MISMATCH` pour une colonne,
@@ -6260,7 +6260,7 @@ async fn poser_multi_devises(pool: &MySqlPool, biz: &Business) -> i64 {
 /// sur une base qui portait un réglage actif avant l'import.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: MySqlPool) {
-    use kesh_db::backup::{ABSENCES_ADMISES_EPIC_37, Absence};
+    use kesh_db::backup::{ABSENCES_ADMISES, Absence};
     let app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "Forme 0176").await;
     let c = biz.ctx.company_id;
@@ -6272,13 +6272,13 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
     // Les tables d'abord : une colonne d'une table absente (Story 81-1c :
     // `vat_codes.jurisdiction`, `vat_registrations.jurisdiction` et `scheme`)
     // part avec sa table.
-    for entree in ABSENCES_ADMISES_EPIC_37 {
+    for entree in ABSENCES_ADMISES {
         if let Absence::Table(table) = entree.absence {
             manifest["tables"].as_object_mut().unwrap().remove(table);
             data.remove(table);
         }
     }
-    for entree in ABSENCES_ADMISES_EPIC_37 {
+    for entree in ABSENCES_ADMISES {
         if let Absence::Colonne(table, colonne) = entree.absence {
             if !data.contains_key(table) {
                 continue;
@@ -7374,12 +7374,10 @@ async fn full_import_keeps_the_activity_of_an_export_line_and_takes_an_older_bac
     // Sauvegarde antérieure : la colonne retirée ; l'absence admise la rend
     // importable.
     assert!(
-        kesh_db::backup::ABSENCES_ADMISES_EPIC_37
-            .iter()
-            .any(|e| matches!(
-                e.absence,
-                kesh_db::backup::Absence::Colonne("journal_entry_lines", "vat_activity_id")
-            )),
+        kesh_db::backup::ABSENCES_ADMISES.iter().any(|e| matches!(
+            e.absence,
+            kesh_db::backup::Absence::Colonne("journal_entry_lines", "vat_activity_id")
+        )),
         "journal_entry_lines.vat_activity_id figure aux absences admises"
     );
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
@@ -7525,7 +7523,7 @@ async fn full_import_round_trip_keeps_the_entry_documents(pool: MySqlPool) {
 /// Story 41-3 (AC5) — une sauvegarde **antérieure** à la migration
 /// `20261225000001`, sans la table (simulée : retirée du manifeste et des
 /// données), se réimporte : 200, table vide, alors que la base portait une pièce.
-/// Tue M8 (l'inscription à `ABSENCES_ADMISES_EPIC_37` retirée : 400).
+/// Tue M8 (l'inscription à `ABSENCES_ADMISES` retirée : 400).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_of_a_backup_without_entry_documents_leaves_them_empty(pool: MySqlPool) {
     let docs = pieces::dossier();
@@ -9043,7 +9041,7 @@ async fn full_import_round_trip_with_a_destination_of_higher_id(pool: MySqlPool)
 /// AC-8 — une sauvegarde de la version précédente, sans la colonne
 /// `payout_bank_account_id`, s'importe : elle vaut `NULL` (la règle
 /// `missing_required_columns` ne refuse qu'une colonne obligatoire ; la liste
-/// close `ABSENCES_ADMISES_EPIC_37` n'est pas touchée).
+/// close `ABSENCES_ADMISES` n'est pas touchée).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_of_a_backup_without_the_payout_column(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -9111,7 +9109,7 @@ async fn poser_un_miroir(pool: &MySqlPool, company_id: i64) {
 /// Story 47-1 (AC-10) — l'aller-retour d'une sauvegarde neuve conserve les
 /// miroirs ; une sauvegarde **0.19.0** (sans la colonne `mirror_account_id`)
 /// s'importe, miroirs vides (règle générique de `check_schema_compat`, colonne
-/// facultative), sans entrée à `ABSENCES_ADMISES_EPIC_37`.
+/// facultative), sans entrée à `ABSENCES_ADMISES`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_keeps_mirrors_and_takes_a_0_19_0_backup_without_them(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -9133,13 +9131,11 @@ async fn full_import_keeps_mirrors_and_takes_a_0_19_0_backup_without_them(pool: 
 
     // Sauvegarde 0.19.0 : la colonne retirée du manifeste et des NDJSON.
     assert!(
-        !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
-            .iter()
-            .any(|e| matches!(
-                e.absence,
-                kesh_db::backup::Absence::Colonne("accounts", "mirror_account_id")
-            )),
-        "la colonne n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+        !kesh_db::backup::ABSENCES_ADMISES.iter().any(|e| matches!(
+            e.absence,
+            kesh_db::backup::Absence::Colonne("accounts", "mirror_account_id")
+        )),
+        "la colonne n'a pas à figurer à ABSENCES_ADMISES"
     );
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
     manifest["keshVersion"] = Value::from("0.19.0");
@@ -9468,7 +9464,7 @@ async fn poser_une_ecriture_codee(pool: &MySqlPool, biz: &Business) {
 /// Story tva1-4a (AC-7, C-4-11) — l'aller-retour d'une sauvegarde neuve garde
 /// les attributs TVA colonne par colonne ; une sauvegarde privée des cinq
 /// colonnes neuves s'importe (colonnes `NULL`), sans entrée à
-/// `ABSENCES_ADMISES_EPIC_37`.
+/// `ABSENCES_ADMISES`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -9498,13 +9494,11 @@ async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(po
         ("accounts", "default_vat_code_id"),
     ] {
         assert!(
-            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
-                .iter()
-                .any(|e| matches!(
-                    e.absence,
-                    kesh_db::backup::Absence::Colonne(t, col) if t == table && col == colonne
-                )),
-            "{table}.{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+            !kesh_db::backup::ABSENCES_ADMISES.iter().any(|e| matches!(
+                e.absence,
+                kesh_db::backup::Absence::Colonne(t, col) if t == table && col == colonne
+            )),
+            "{table}.{colonne} n'a pas à figurer à ABSENCES_ADMISES"
         );
     }
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
@@ -9604,7 +9598,7 @@ fn jour(a: i32, m: u32, j: u32) -> chrono::NaiveDate {
 
 /// AC-2 — l'aller-retour d'une sauvegarde neuve conserve les bornes ; une
 /// sauvegarde antérieure (sans les deux colonnes) s'importe, bornes `NULL`
-/// (colonnes facultatives), sans entrée à `ABSENCES_ADMISES_EPIC_37`.
+/// (colonnes facultatives), sans entrée à `ABSENCES_ADMISES`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -9637,10 +9631,10 @@ async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool:
 
     for col in ["frozen_full_through", "frozen_amounts_through"] {
         assert!(
-            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+            !kesh_db::backup::ABSENCES_ADMISES
                 .iter()
                 .any(|e| matches!(e.absence, kesh_db::backup::Absence::Colonne("accounts", c) if c == col)),
-            "{col} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+            "{col} n'a pas à figurer à ABSENCES_ADMISES"
         );
     }
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);

@@ -316,6 +316,9 @@ pub mod interblocage;
 /// La `Lecture` de test en lecture seule (Story 32-4a, C-32-4a-9).
 pub mod lecture_seule;
 
+/// Le harnais HTTP ordinaire : configuration, serveur, jeton (Story 127-3, #549).
+pub mod harnais;
+
 /// La date du jour de l'horloge de test (Story 35-5a0).
 pub mod jour;
 

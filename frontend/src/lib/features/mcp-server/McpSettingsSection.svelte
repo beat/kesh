@@ -120,7 +120,7 @@
 			<li>
 				{i18nMsg(
 					'mcp-server-guarantee-proxy',
-					'Le filtre juge l’adresse que voit Kesh. Derrière un mandataire non déclaré parmi les mandataires de confiance — Traefik, Nginx, le proxy inversé du NAS —, tous les clients paraissent venir de lui ; derrière une publication de port Docker par le mandataire en espace utilisateur, tous peuvent paraître venir de la passerelle Docker. Ce sont des adresses privées, admises par défaut : le filtre n’arrête alors personne.',
+					'Le filtre juge l’adresse que voit Kesh. Derrière un mandataire non déclaré parmi les mandataires de confiance — le proxy inversé du NAS, par exemple —, tous les clients paraissent venir de lui ; derrière une publication de port Docker par le mandataire en espace utilisateur, tous peuvent paraître venir de la passerelle Docker. Ce sont des adresses privées, admises par défaut : le filtre n’arrête alors personne.',
 				)}
 			</li>
 			<li>
@@ -132,7 +132,7 @@
 			<li>
 				{i18nMsg(
 					'mcp-server-guarantee-tailscale',
-					'La plage 100.64.0.0/10 (VPN de type Tailscale) n’est pas admise par défaut : ajoutez-la vous-même aux plages admises.',
+					'La plage 100.64.0.0/10 (celle de certains VPN) n’est pas admise par défaut : ajoutez-la vous-même aux plages admises.',
 				)}
 			</li>
 			<li>{i18nMsg('mcp-server-guarantee-rate', 'Aucune limite de débit n’est posée sur /mcp.')}</li>

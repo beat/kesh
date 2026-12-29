@@ -799,15 +799,24 @@
 	 */
 	async function submitReassign(choices: ReassignChoice[], acknowledge: boolean) {
 		if (!invoice) return;
+		const versionEnvoyee = invoice.version;
 		const res = await reassignInvoiceProject(
 			invoice.id,
 			choices[0]?.projectId ?? null,
-			invoice.version,
+			versionEnvoyee,
 			acknowledge,
 		);
 		invoice = garderLaVente(res.invoice);
 		clearSettleNotice();
-		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
+		// La version ne monte que si quelque chose a changé, facture ou écritures (#1217).
+		notifySuccess(
+			res.invoice.version !== versionEnvoyee
+				? i18nMsg('projects-reassign-done', 'Compte analytique changé.')
+				: i18nMsg(
+						'projects-reassign-nothing',
+						'Rien à changer : la facture et ses écritures portent déjà ce compte.',
+					),
+		);
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
 	}

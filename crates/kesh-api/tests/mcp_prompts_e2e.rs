@@ -1268,6 +1268,12 @@ async fn prompts_get_journalise(pool: MySqlPool) {
         b.obtenir(&sans_jeton, json!({"name": "agent-ok"})).await,
         inconnu()
     );
+    // Mal formé, sans `name` : refusé et journalisé comme les autres (#794).
+    // Avec des `params` qui ne sont pas un objet, de même.
+    for params in [json!({"nom": PIEGE_NOM}), json!([PIEGE_NOM])] {
+        let mal_forme = b.obtenir(&cat.jeton, params).await;
+        assert_eq!(mal_forme["error"]["code"], json!(-32602));
+    }
     assert_eq!(
         journal(&pool, "mcp.prompt_served").await,
         vec![
@@ -1278,6 +1284,10 @@ async fn prompts_get_journalise(pool: MySqlPool) {
             json!({"cleMcpId": cle_lecteur, "prompt": "(inconnu)", "numero": null,
                    "issue": "inconnu"}),
             json!({"cleMcpId": sans_id, "prompt": "(inconnu)", "numero": null,
+                   "issue": "inconnu"}),
+            json!({"cleMcpId": cle_lecteur, "prompt": "(inconnu)", "numero": null,
+                   "issue": "inconnu"}),
+            json!({"cleMcpId": cle_lecteur, "prompt": "(inconnu)", "numero": null,
                    "issue": "inconnu"}),
         ]
     );

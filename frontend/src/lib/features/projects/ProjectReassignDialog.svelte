@@ -16,6 +16,10 @@
   - `onDone()` : le dialogue est fini — enregistré ou abandonné. La page le monte
     à l'ouverture et le démonte ici.
 
+  *Enregistrer* reste actif même si le choix est le compte actuel (#1217) : une ligne
+  d'écriture peut porter un autre compte que la pièce, et cet envoi la réaligne. Si rien ne
+  diverge, le serveur n'écrit rien.
+
   Les refus de période close (`details { entryCount, fiscalYears, lockedThrough }`) :
   - `409 PROJECT_REASSIGNMENT_CLOSED_PERIOD` — avertissement et *Confirmer*, qui
     renvoie avec l'accusé ;
@@ -117,7 +121,7 @@
 		if (!changed) {
 			return i18nMsg(
 				'projects-reassign-conflict-already-saved',
-				'La pièce a changé entre-temps. Elle porte déjà le compte choisi : il n’y a rien à enregistrer.',
+				'La pièce a changé entre-temps. Elle porte déjà le compte choisi.',
 			);
 		}
 		if (remplacees.length > 0) {
@@ -137,7 +141,7 @@
 	async function send(acknowledge: boolean) {
 		// La garde vit ici aussi : un bouton désactivé n'arrête pas tous les clics
 		// (patron de `WriteOffDialog.handleConfirm`).
-		if (submitting || !changed) return;
+		if (submitting) return;
 		submitting = true;
 		errorMsg = '';
 		try {
@@ -290,7 +294,7 @@
 			{:else}
 				<Button
 					onclick={() => send(false)}
-					disabled={submitting || !changed}
+					disabled={submitting}
 					data-testid="project-reassign-save"
 				>
 					{i18nMsg('projects-reassign-save', 'Enregistrer')}

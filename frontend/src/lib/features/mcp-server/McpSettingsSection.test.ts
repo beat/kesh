@@ -42,7 +42,7 @@ function reglages(over: Partial<McpServerSettings> = {}): McpServerSettings {
 const ENCADRE = [
 	'Derrière un mandataire non déclaré parmi les mandataires de confiance',
 	'Il ne remplace ni le pare-feu ni le VPN',
-	'La plage 100.64.0.0/10 (VPN de type Tailscale) n’est pas admise par défaut',
+	'La plage 100.64.0.0/10 (celle de certains VPN) n’est pas admise par défaut',
 	'Aucune limite de débit n’est posée sur /mcp.',
 ];
 
@@ -278,8 +278,9 @@ describe('McpSettingsSection — ce que le filtre ne garantit pas (AC-6)', () =>
 		const texte = vue.getByTestId('mcp-server-guarantee').textContent ?? '';
 		for (const phrase of ENCADRE) expect(texte).toContain(phrase);
 		expect(texte).toContain('100.64.0.0/10');
-		expect(texte).toContain('Traefik');
 		expect(texte).toContain('Docker');
+		// #2323 : ni mandataire ni VPN du commerce nommé.
+		expect(texte).not.toMatch(/traefik|nginx|tailscale/i);
 		cleanup();
 		mockApi.getMcpServerSettings.mockRejectedValueOnce(new Error('x'));
 		const vue2 = render(McpSettingsSection);

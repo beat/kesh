@@ -4646,7 +4646,7 @@ open-items-origin-document-unknown = Ausgleich eines Belegs
 open-items-origin-document = Ausgleich des Belegs { $number }
 
 # --- Story 32-7 (refs #723) : Bildschirm « MCP-Server » (Administration) ---
-# Eigennamen (Traefik, Docker, 100.64.0.0/10, X-Forwarded-For, .mcp.json) und Berechtigungscodes werden nicht übersetzt.
+# Eigennamen (Docker, 100.64.0.0/10, X-Forwarded-For) und Berechtigungscodes werden nicht übersetzt.
 nav-admin-mcp = MCP-Server
 mcp-server-address-label = Adresse des Servers:
 mcp-server-address-note = genau /mcp, ohne abschliessenden Schrägstrich. Das ist die Adresse, die dieser Browser sieht: Hinter einem Proxy muss ein Agent im lokalen Netz unter Umständen eine andere verwenden.
@@ -4665,11 +4665,11 @@ mcp-server-form-scopes = Berechtigungen
 mcp-server-form-scopes-intro = Keine Berechtigung schreibt in die Bücher oder verwaltet Kesh.
 mcp-server-form-title = Neuer MCP-Schlüssel
 mcp-server-guarantee-firewall = Er ersetzt weder die Firewall noch das VPN: Aktivieren Sie den MCP-Server nicht auf einer Installation, die aus dem Internet erreichbar ist; /mcp wird über denselben Port wie die Anwendung bedient.
-mcp-server-guarantee-proxy = Der Filter beurteilt die Adresse, die Kesh sieht. Hinter einem Proxy, der nicht unter den vertrauenswürdigen Proxys eingetragen ist — Traefik, Nginx, der Reverse Proxy des NAS —, scheinen alle Clients von ihm zu kommen; hinter einer Docker-Portfreigabe durch den Proxy im Benutzerbereich können alle vom Docker-Gateway zu kommen scheinen. Das sind private Adressen, standardmässig zugelassen: Der Filter hält dann niemanden auf.
+mcp-server-guarantee-proxy = Der Filter beurteilt die Adresse, die Kesh sieht. Hinter einem Proxy, der nicht unter den vertrauenswürdigen Proxys eingetragen ist — zum Beispiel dem Reverse Proxy des NAS —, scheinen alle Clients von ihm zu kommen; hinter einer Docker-Portfreigabe durch den Proxy im Benutzerbereich können alle vom Docker-Gateway zu kommen scheinen. Das sind private Adressen, standardmässig zugelassen: Der Filter hält dann niemanden auf.
 mcp-server-guarantee-rate = Auf /mcp gilt keine Ratenbegrenzung.
-mcp-server-guarantee-tailscale = Der Bereich 100.64.0.0/10 (VPN wie Tailscale) ist standardmässig nicht zugelassen: Fügen Sie ihn selbst den zugelassenen Bereichen hinzu.
+mcp-server-guarantee-tailscale = Der Bereich 100.64.0.0/10 (den manche VPN verwenden) ist standardmässig nicht zugelassen: Fügen Sie ihn selbst den zugelassenen Bereichen hinzu.
 mcp-server-guarantee-title = Was der Filter nicht garantiert
-mcp-server-intro = Der MCP-Server erlaubt einem Agenten — einem MCP-Client wie Claude Code —, die Bücher dieser Firma mit einem MCP-Schlüssel zu lesen. Er ist standardmässig deaktiviert; keine Berechtigung schreibt in die Bücher.
+mcp-server-intro = Der MCP-Server erlaubt einem Agenten — einem MCP-Client —, die Bücher dieser Firma mit einem MCP-Schlüssel zu lesen. Er ist standardmässig deaktiviert; keine Berechtigung schreibt in die Bücher.
 mcp-server-key-revoked = Schlüssel widerrufen.
 mcp-server-key-stale = Der Schlüssel hat sich geändert oder existiert nicht mehr; Liste neu geladen.
 mcp-server-keys-col-actions = Aktionen
@@ -4710,7 +4710,7 @@ mcp-server-scope-contacts = Das Adressbuch — Personendaten. Sie macht in den R
 mcp-server-scope-documents = Dateiname, Typ, Grösse, Status, Importdatum, Angabe, ob ein QR-Code gelesen wurde, und verknüpfte Lieferantenrechnung jedes importierten Belegs, ohne seinen Inhalt.
 mcp-server-scope-invoices = Die Kunden- und Lieferantenrechnungen, der Fälligkeitsplan und die Altersstruktur; die Namen der Geschäftspartner sind lesbar, aber IBAN und QR-IBAN des Gläubigers und die E-Mail-Versandadresse einer Rechnung sind ohne contacts:read maskiert.
 mcp-server-scope-prompts = Eine Version eines Prompts vorschlagen, die auf die Genehmigung eines Administrators wartet; sie erlaubt weder das Genehmigen noch das Nachlesen eines Vorschlags; ein Schlüssel mit erforderlicher Freigabe kann vorschlagen.
-mcp-server-secret-client = Geben Sie ihn dem MCP-Client im lokalen oder Benutzerbereich — nie in einer versionierten .mcp.json (Administrationshandbuch, § Einen Client konfigurieren).
+mcp-server-secret-client = Geben Sie ihn dem MCP-Client, nie in eine versionierte oder geteilte Datei (Administrationshandbuch, § Einen Client konfigurieren).
 mcp-server-secret-close = Schliessen
 mcp-server-secret-copied = Schlüssel in die Zwischenablage kopiert.
 mcp-server-secret-copy = Kopieren
@@ -5112,10 +5112,11 @@ projects-reassign-warning-locked = Buchungen gesperrt bis zum { $date }.
 projects-reassign-warning-reports = Die analytischen Berichte dieser Periode ändern sich.
 projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
+projects-reassign-nothing = Nichts zu ändern: Die Rechnung und ihre Buchungen tragen dieses Konto bereits.
 projects-reassign-load-error = Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut.
 projects-reassign-conflict-reread = Der Beleg wurde inzwischen geändert. Er wurde neu gelesen: Prüfen Sie Ihre Auswahl und speichern Sie erneut.
 projects-reassign-conflict-reread-failed = Der Beleg wurde inzwischen geändert und konnte nicht neu gelesen werden: Laden Sie die Seite neu.
-projects-reassign-conflict-already-saved = Der Beleg wurde inzwischen geändert. Er trägt das gewählte Konto bereits: Es gibt nichts zu speichern.
+projects-reassign-conflict-already-saved = Der Beleg wurde inzwischen geändert. Er trägt das gewählte Konto bereits.
 projects-reassign-conflict-other-account = Der Beleg wurde inzwischen geändert. Sein analytisches Konto ist jetzt «{ $name }». Speichern Sie erneut, um es durch Ihre Auswahl zu ersetzen.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
