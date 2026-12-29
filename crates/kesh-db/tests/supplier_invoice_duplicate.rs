@@ -956,7 +956,12 @@ async fn entry_refusals_keep_their_precedence(pool: MySqlPool) {
     .await
     .expect_err("non fournisseur");
     assert!(
-        matches!(err, DbError::IllegalStateTransition(ref m) if m.contains("pas un fournisseur")),
+        matches!(
+            err,
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::ContactNotSupplier { .. }
+            )
+        ),
         "{err:?}"
     );
     sqlx::query("UPDATE contacts SET is_supplier = TRUE WHERE id = ?")

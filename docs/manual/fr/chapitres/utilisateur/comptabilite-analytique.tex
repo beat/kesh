@@ -124,9 +124,9 @@ Pour reprendre un compte archivé, cochez \emph{Afficher les comptes analytiques
 \begin{keshrefus}
     d'archiver un compte qui a des sous-comptes actifs, par un message qui finit par «~archivez-les d'abord.~» & les sous-comptes ne se verraient plus dans la liste & archivez d'abord les sous-comptes \\ % R013
     de désarchiver un sous-compte dont le parent est archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~» & le sous-compte ne se verrait pas dans la liste & désarchivez d'abord le parent \\ % R014
-    un compte archivé sur une opération neuve, par «~Transition d'état interdite~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte, ou désarchivez-le \\ % R016
-    de valider une facture en brouillon qui porte un compte archivé, par «~Transition d'état interdite~» & l'écriture de la facture irait à un compte archivé & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
-    d'enregistrer un brouillon de facture fournisseur modifié qui porte encore un compte archivé, par «~Transition d'état interdite~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
+    un compte archivé sur une opération neuve, par «~Transition d'état interdite~», ou, pour une facture fournisseur, «~Le compte analytique de cette facture est archivé~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte, ou désarchivez-le \\ % R016
+    de valider une facture en brouillon qui porte un compte archivé, par le même message & l'écriture de la facture irait à un compte archivé & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
+    d'enregistrer un brouillon de facture fournisseur modifié qui porte encore un compte archivé, par «~Le compte analytique de cette facture est archivé~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
     chaque acceptation d'une règle d'affectation dont le compte par défaut est archivé, par «~Le compte analytique est archivé.~» & l'écriture irait à un compte archivé, alors que Kesh propose encore la règle & changez \emph{Compte analytique par défaut} dans la règle (\S\ref{sec:regles-affectation}), choisissez-y «~— Aucun~», ou désarchivez le compte \\ % R050
 \end{keshrefus}
 

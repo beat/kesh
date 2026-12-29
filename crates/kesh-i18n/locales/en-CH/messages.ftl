@@ -57,6 +57,9 @@ error-supplier-invoice-unvalidate-blocked-paid-reconciled = This supplier invoic
 error-supplier-invoice-unvalidate-blocked-detached-payment = This invoice was cancelled while it was paid: its payment (entry no. { $entry } of { $entryDate }) remains in the general ledger. If this payment did not take place, reverse it first from its entry, then return the invoice to draft.
 error-supplier-invoice-unvalidate-blocked-detached-payment-reconciled = This invoice was cancelled while it was paid: its payment (entry no. { $entry } of { $entryDate }) is matched to the bank transaction of { $date }. If this payment did not take place, cancel this reconciliation first, from the bank import detail — it will reverse the payment —, then return the invoice to draft.
 error-supplier-invoice-due-before-invoice-date = The due date ({ $dueDate }) is before the invoice date ({ $invoiceDate }).
+error-supplier-invoice-line-not-positive = Line { $line }: the quantity and the unit price must be greater than zero. Correct the line or remove it.
+error-supplier-invoice-contact-not-supplier = The contact of this invoice is not a supplier. Tick “Supplier” on its address book entry, or choose another contact.
+error-supplier-invoice-project-archived = The analytical account of this invoice is archived. Choose another one or none, or unarchive it.
 # Story 48-12a (#975) — duplicate supplier invoice refused; one text per refusal, shared with the screen (48-12b).
 error-supplier-invoice-duplicate = An invoice from this supplier already has this number for the same year. If it is the same invoice, do not record it a second time. If the supplier restarted its numbering during the year, add a character to the number, for example “15-b”.
 error-supplier-invoice-probable-duplicate = An invoice from this supplier already has the same date and the same amount. If it is the same invoice, do not record it a second time; otherwise, confirm that it is not a duplicate.

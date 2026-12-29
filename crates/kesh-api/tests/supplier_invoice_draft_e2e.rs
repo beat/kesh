@@ -2556,18 +2556,101 @@ async fn the_scale_of_line_two_is_judged_before_the_cap_of_line_one(pool: MySqlP
     );
 }
 
-/// AC4 — un prix nul : la route l'accepte, le dépôt le refuse (409, existant,
-/// non changé par la 111-1).
+/// AC4, #2337 — trois causes qui rendaient le même « Transition d'état interdite » :
+/// un prix nul, un contact qui n'est plus fournisseur, un compte analytique archivé.
+/// Un code et un message chacune, à la saisie comme à la validation, qui n'écrit rien.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn a_zero_price_is_still_refused_by_the_repository(pool: MySqlPool) {
+async fn each_refusal_names_its_cause(pool: MySqlPool) {
     let c = setup(&pool).await;
+    let refus = |s: u16, e: &Value, attendu: &str, details: Value, extrait: &str| {
+        assert_eq!((s, code(e)), (409, attendu), "{e}");
+        assert_eq!(e["error"]["details"], details, "{e}");
+        let message = e["error"]["message"].as_str().unwrap();
+        assert!(message.contains(extrait), "{message}");
+    };
     let (s, e) = post(
         &c,
         "/api/v1/supplier-invoices",
-        corps_lignes(&c, "FN", vec![ligne(&c, "1", "0", "0")]),
+        corps_lignes(
+            &c,
+            "FN",
+            vec![ligne(&c, "1", "10", "0"), ligne(&c, "1", "0", "0")],
+        ),
     )
     .await;
-    assert_eq!((s, code(&e)), (409, "ILLEGAL_STATE_TRANSITION"), "{e}");
+    refus(
+        s,
+        &e,
+        "SUPPLIER_INVOICE_LINE_NOT_POSITIVE",
+        json!({ "line": 2 }),
+        "Ligne",
+    );
+
+    let projet = i64::try_from(
+        sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, 'P1', 'P1')")
+            .bind(c.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id(),
+    )
+    .unwrap();
+    let mut avec_projet = corps(&c, "FP", "10.00");
+    avec_projet["projectId"] = json!(projet);
+    let (s, brouillon) = post(&c, "/api/v1/supplier-invoices", avec_projet.clone()).await;
+    assert_eq!(s, 201, "{brouillon}");
+    let valider = format!("/api/v1/supplier-invoices/{}/validate", brouillon["id"]);
+
+    sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    avec_projet["supplierInvoiceNumber"] = json!("FP-2");
+    for (chemin, corps) in [
+        ("/api/v1/supplier-invoices", avec_projet),
+        (valider.as_str(), json!({ "version": brouillon["version"] })),
+    ] {
+        let (s, e) = post(&c, chemin, corps).await;
+        refus(
+            s,
+            &e,
+            "PROJECT_ARCHIVED",
+            json!({ "projectId": projet }),
+            "archivé",
+        );
+    }
+
+    sqlx::query("UPDATE projects SET archived = FALSE WHERE id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE contacts SET is_supplier = FALSE WHERE id = ?")
+        .bind(c.f.supplier_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (chemin, corps) in [
+        ("/api/v1/supplier-invoices", corps(&c, "FP-3", "10.00")),
+        (valider.as_str(), json!({ "version": brouillon["version"] })),
+    ] {
+        let (s, e) = post(&c, chemin, corps).await;
+        refus(
+            s,
+            &e,
+            "SUPPLIER_INVOICE_CONTACT_NOT_SUPPLIER",
+            json!({ "contactId": c.f.supplier_id }),
+            "pas un fournisseur",
+        );
+    }
+    let ecritures: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+            .bind(c.seeded.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(ecritures, 0, "un refus n'écrit rien");
 }
 
 /// AC4 — le centime se juge ligne par ligne : ligne 1 hors centime et ligne 2 à

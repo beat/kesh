@@ -1833,6 +1833,28 @@ pub struct CreditorNameTooLong {
     pub length: usize,
 }
 
+/// La cause d'un [`DbError::SupplierInvoiceRefused`] (#2337).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SupplierInvoiceRefusal {
+    /// La ligne `line` (rang à partir de 1) a une quantité ou un prix nul ou négatif.
+    LineNotPositive { line: usize },
+    /// Le contact existe, mais il n'est pas marqué comme fournisseur.
+    ContactNotSupplier { contact_id: i64 },
+    /// Le compte analytique de la facture est archivé.
+    ProjectArchived { project_id: i64 },
+}
+
+impl SupplierInvoiceRefusal {
+    /// Le code exposé par l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::LineNotPositive { .. } => "SUPPLIER_INVOICE_LINE_NOT_POSITIVE",
+            Self::ContactNotSupplier { .. } => "SUPPLIER_INVOICE_CONTACT_NOT_SUPPLIER",
+            Self::ProjectArchived { .. } => "PROJECT_ARCHIVED",
+        }
+    }
+}
+
 /// Erreurs des opérations de persistance MariaDB.
 ///
 /// Les messages `Display` sont destinés au logging serveur uniquement.
@@ -3108,6 +3130,15 @@ pub enum DbError {
         hint: SupplierUnvalidationHint,
     },
 
+    /// **Une facture fournisseur refusée pour une cause nommée** (#2337) :
+    /// ligne au prix ou à la quantité nuls, contact qui n'est plus fournisseur,
+    /// compte analytique archivé. → **409**, le code de
+    /// [`SupplierInvoiceRefusal::code`]. Jusque-là, ces causes sortaient toutes
+    /// du générique [`DbError::IllegalStateTransition`], qui ne les disait qu'au
+    /// journal du serveur.
+    #[error("Facture fournisseur refusée ({})", .0.code())]
+    SupplierInvoiceRefused(SupplierInvoiceRefusal),
+
     /// **Règle 1 du refus de doublon** (Story 48-12a, #975, D1) : une facture
     /// non annulée du même fournisseur porte le même numéro de facture du
     /// fournisseur (blancs retirés, casse ignorée) dans la même **année
@@ -4116,6 +4147,7 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
+            Self::SupplierInvoiceRefused(refus) => refus.code(),
             Self::SupplierInvoiceDuplicate { .. } => {
                 crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
                     .error_code()

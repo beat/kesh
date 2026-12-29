@@ -552,6 +552,7 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 		const r = await envoyer({
 			batch: null,
 			failed: [{ supplierInvoiceId: 1, errorCode: 'INVALID_IBAN', details: null }],
+			warnings: [],
 		});
 		const texte = r.getByTestId('payment-batch-result').textContent ?? '';
 		expect(texte).toContain('Factures non incluses');
