@@ -77,10 +77,13 @@ seuil ».
   500). Défaut d'avant pour une facture codée dès le départ, étendu par T5 à la facture recodée. La base se borne au débit du
   compte du solde, dans la formule commune ; les écritures qui passaient et la TVA due ne changent pas.
 - **Avis de T6 (M-1).** Il distingue la facture payée avant le passage (rien à corriger) de celle qui était encore ouverte.
+  Payée en partie avant le passage : l'avis fait d'abord saisir ces paiements, que Kesh refuse une fois la transition confirmée de nouveau.
 - **Avis de T5 (M-2, L-1, L-2).** Il dit de faire d'abord réactiver un code désactivé, et « au plus de ce montant ». Quand aucune ligne à
   0 % ne porte de code, il n'y a rien à diminuer : aucun avis, et les textes le disent.
 - **Échéancier (L-3).** « Seuil atteint » et « ce chiffre n'est pas fiable » ne paraissent jamais ensemble : si le chiffre lu atteint
-  déjà le seuil, seul le premier reste, car l'écriture de fin d'exercice n'a pu que le diminuer.
+  déjà le seuil, seul le premier reste, car l'écriture de fin d'exercice diminue en principe ce chiffre.
+  *Contre-exemple, très rare* : une clôture partielle qui solde un compte de diminution et laisse le compte principal ; le chiffre lu
+  est alors trop haut, et « seuil atteint » peut paraître à tort.
 - **Guide de l'API (L-6).** Ligne `ACCOUNT_FROZEN` réparée.
 - **Question ouverte (L-4) : Q7.**
 
@@ -310,6 +313,8 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
   arrondi actif : vert avant comme après, la borne n'y joue pas.
 - **Reprise de la relecture, vert.** Serveur : 310 sur 310, `invoice_write_off` en entier compris. Écran : 1762 sur 1762,
   `npm run check` 0 erreur, garde des textes réussie.
+- **Après la passe ciblée P2** (textes seuls). `textes_coherents` en entier, vert ; écran, `invoices` et `src/lib/shared` : 1731 sur 1731 ;
+  garde des textes réussie.
 - **Non joués** : la suite complète, `clippy`, les essais de bout en bout. Aucune capture prise.
 
 ## Notes de version

@@ -1653,8 +1653,9 @@ numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
   "validated_after" }`, une entrée par côté comme ci-dessus. La transition ne l'a pas reprise : sa TVA (`tax`) compte à
   la période de la facture, et non à celle de son paiement. Jamais un refus, aucun montant ne change. Kesh ne sait pas
   encore si elle est payée. **Payée avant le 1er janvier de `year`**, rien n'est à corriger : saisir son paiement à sa
-  date, sans toucher à la transition. **Encore ouverte ce jour-là**, sa TVA est déclarée trop tôt, une seule fois ;
-  remède : contre-passer toutes les écritures de la transition et la confirmer de nouveau, si aucune facture
+  date, sans toucher à la transition. **Encore ouverte ce jour-là**, même en partie, sa TVA est déclarée trop tôt, une
+  seule fois ; remède : saisir d'abord ses paiements d'avant ce 1er janvier, à leur date (refusés une fois la transition
+  confirmée de nouveau), puis contre-passer toutes les écritures de la transition et la confirmer de nouveau, si aucune facture
   reprise n'a été réglée, soldée ou annulée par un avoir depuis ; sinon, faire vérifier ce point. La TVA d'importation,
   jamais différée, n'en fait pas partie. Sans `reason`, ce code est celui de l'annulation d'un règlement (plus bas).
 - **Refus neuf** : `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { invoiceId, vatCodeId, vatCode, taxRemaining,

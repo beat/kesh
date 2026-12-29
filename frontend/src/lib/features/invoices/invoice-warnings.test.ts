@@ -99,6 +99,8 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		expect(client).not.toContain('annulée : elle');
 		// Revue P1 (M-1) : l'art. 106 ne vise que les postes ouverts au passage.
 		expect(client).toContain('Si elle a été payée avant le 1er janvier 2027, rien n’est à corriger : saisissez son paiement à sa date.');
+		// Passe ciblée P2 (N-2) : payée en partie avant le passage.
+		expect(client).toContain('Saisissez d’abord ses paiements d’avant le 1er janvier 2027, à leur date');
 		const fournisseur = texteDAvertissement(w('purchase'), { ...CTX, piece: 'supplier-invoice' });
 		expect(fournisseur).toBe(`Impôt préalable — ${client}`);
 	});
