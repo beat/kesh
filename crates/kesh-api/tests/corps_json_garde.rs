@@ -13,7 +13,6 @@
 //! corps reçu par `String`, `Form` ou `Request`.
 
 #[path = "common/source_assainie.rs"]
-#[allow(dead_code)]
 mod assainissement;
 
 use assainissement::{fichiers_de_production, source_assainie};
