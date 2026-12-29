@@ -67,6 +67,37 @@ describe('IncomeStatementView', () => {
 		expect(text).toContain('600.00');
 	});
 
+	// Story 125-15 (#1527) — comme au bilan : grisé et nommé, à plat ; nommé, groupé.
+	it('un compte archivé est grisé et porte « archivé », aux produits comme aux charges', () => {
+		const archive = (over: Partial<AccountBalance>) => compte({ active: false, ...over });
+		const { getByTestId } = render(IncomeStatementView, {
+			dto: makeDto({
+				revenues: [compte(), archive({ accountId: 8, accountNumber: '3800', accountName: 'Ancien' })],
+				expenses: [archive({ accountId: 9, accountNumber: '6800', accountName: 'Vieux' })],
+			}),
+		});
+		for (const n of ['3800', '6800']) {
+			expect(getByTestId(`report-row-${n}`).classList.contains('opacity-60')).toBe(true);
+			expect(getByTestId(`report-row-${n}`).textContent).toContain('archivé');
+		}
+		expect(getByTestId('report-row-3000').classList.contains('opacity-60')).toBe(false);
+		expect(getByTestId('report-row-3000').textContent).not.toContain('archivé');
+	});
+
+	it('vue par groupes : le compte archivé porte « archivé »', () => {
+		const ligne = { kind: 'account' as const, depth: 0, balance: '10.00' };
+		const { container } = render(IncomeStatementView, {
+			dto: makeDto({
+				grouping: { detailLevel: 'all', subtotalPosition: 'header', maxDepth: 1, open: [], closed: [] },
+				groupedRows: {
+					revenues: [{ ...ligne, accountId: 8, accountNumber: '3800', accountName: 'Ancien', active: false }],
+					expenses: [{ ...ligne, accountId: 9, accountNumber: '6800', accountName: 'Actuel', active: true }],
+				},
+			}),
+		});
+		expect(container.textContent?.match(/archivé/g)).toHaveLength(1);
+	});
+
 	it('affiche le message vide sans compte', () => {
 		const { getByRole } = render(IncomeStatementView, {
 			dto: makeDto({ revenues: [], expenses: [] }),

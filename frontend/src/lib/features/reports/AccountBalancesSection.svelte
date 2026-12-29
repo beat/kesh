@@ -2,7 +2,7 @@
 @component
 Une section « N° · Intitulé · Solde » du bilan ou du compte de résultat (Actifs, Passifs, Produits,
 Charges) : titre, tableau, total (#1527). Avec `groupedRows`, les lignes groupées ; sans, une ligne
-par compte. Les Capitaux propres n'y passent pas : ils ont des sous-titres de rôle et deux lignes
+par compte. Un compte archivé y est grisé et nommé « archivé ».
 calculées.
 -->
 <script lang="ts">
@@ -25,8 +25,6 @@ calculées.
 		totalLabel: string;
 		total: string;
 		onToggleGroup: (row: GroupedRow) => void;
-		/** Atténue les comptes archivés et les nomme : le bilan le fait, le compte de résultat non. */
-		dimArchived?: boolean;
 	}
 	let {
 		title,
@@ -37,7 +35,6 @@ calculées.
 		totalLabel,
 		total,
 		onToggleGroup,
-		dimArchived = false,
 	}: Props = $props();
 </script>
 
@@ -58,16 +55,16 @@ calculées.
 					{subtotalPosition}
 					columns={BALANCE_COLUMNS}
 					{period}
-					archivedBadge={dimArchived}
+					archivedBadge
 					onToggle={onToggleGroup}
 				/>
 			{:else}
 				{#each rows as a (a.accountId)}
-					<tr class:opacity-60={dimArchived && !a.active} data-testid="report-row-{a.accountNumber}">
+					<tr class:opacity-60={!a.active} data-testid="report-row-{a.accountNumber}">
 						<td class="px-2 py-1 font-mono">
 							<AccountLink accountId={a.accountId} number={a.accountNumber} from={period.startDate} to={period.endDate} />{' '}<AccountInfo accountId={a.accountId} number={a.accountNumber} name={a.accountName} date={period.endDate} testId="account-info-{a.accountNumber}" />
 						</td>
-						<td class="px-2 py-1">{a.accountName}{#if dimArchived && !a.active}<span class="ml-1 rounded bg-gray-200 px-1 text-xs">{i18nMsg('reports-archived-label', 'archivé')}</span>{/if}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={period.startDate} to={period.endDate} /></td>
+						<td class="px-2 py-1">{a.accountName}{#if !a.active}<span class="ml-1 rounded bg-gray-200 px-1 text-xs">{i18nMsg('reports-archived-label', 'archivé')}</span>{/if}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={period.startDate} to={period.endDate} /></td>
 						<td class="px-2 py-1 text-right font-mono">{formatReportAmount(a.balance)}</td>
 					</tr>
 				{/each}

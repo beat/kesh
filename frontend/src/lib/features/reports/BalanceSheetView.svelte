@@ -161,7 +161,6 @@
 				totalLabel={i18nMsg('reports-total-assets', 'Total actifs')}
 				total={dto.totalAssets}
 				{onToggleGroup}
-				dimArchived
 			/>
 
 			<AccountBalancesSection
@@ -173,7 +172,6 @@
 				totalLabel={i18nMsg('reports-total-liabilities', 'Total passifs')}
 				total={dto.totalLiabilities}
 				{onToggleGroup}
-				dimArchived
 			/>
 
 			<!-- Story 14-3c : section Capitaux propres dédiée, groupée par rôle. Les comptes
