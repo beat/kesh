@@ -1195,7 +1195,10 @@ conservé}~: il disparaît en quittant la page, notez ce qui doit l'être avant.
 
 Chaque ligne de la liste porte le nom du fichier, sa date d'import et un badge~:
 \begin{itemize}
-    \item \textbf{QR-facture}, avec le créancier, le montant et la référence lus dans le QR~;
+    \item \textbf{QR-facture}, avec le créancier, le montant et la référence lus dans le QR. Si
+          le QR porte un \textbf{QR-IBAN sans référence QR}, ce que la norme suisse n'admet pas,
+          un avis le signale~: Kesh ne pourra pas créer la facture depuis ce document. Demandez
+          une QR-facture corrigée au fournisseur~;
     \item \textbf{Aucune QR-facture exploitable}~: Kesh n'a lu aucune QR-facture exploitable
           sur le document --- il ne porte aucun QR, ou un autre QR qu'une QR-facture, ou son
           QR n'a pas pu être lu (un scan de mauvaise qualité peut échapper à la lecture), ou

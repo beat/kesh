@@ -32,6 +32,7 @@
 	import {
 		duplicateOf,
 		hasQr,
+		qrIbanWithoutReference,
 		importDateOf,
 		keepFileOf,
 		movedToOf,
@@ -644,6 +645,14 @@
 									{/if}
 								</span>
 							</div>
+							{#if qrIbanWithoutReference(row)}
+								<Notice tone="attention" data-testid="imported-qr-iban-without-reference">
+									{i18nMsg(
+										'imported-supplier-invoices-qr-iban-without-reference',
+										"Ce document porte un QR-IBAN sans référence QR, ce que la norme suisse n'admet pas : Kesh ne pourra pas en créer la facture. Demandez une QR-facture corrigée au fournisseur.",
+									)}
+								</Notice>
+							{/if}
 						{:else}
 							<div class="mt-1" data-testid="imported-badge-no-qr">
 								<span class="rounded bg-muted px-2 py-0.5 text-xs font-medium"

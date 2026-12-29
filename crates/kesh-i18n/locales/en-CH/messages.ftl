@@ -3683,6 +3683,7 @@ imported-supplier-invoices-import-running = An import is already running. Try ag
 imported-supplier-invoices-importing = Import running…
 imported-supplier-invoices-no-source-doc = This invoice has no document.
 imported-supplier-invoices-reference = Ref.:
+imported-supplier-invoices-qr-iban-without-reference = This document has a QR-IBAN without a QR reference, which the Swiss standard does not allow: Kesh will not be able to create the invoice from it. Ask the supplier for a corrected QR-bill.
 imported-supplier-invoices-reload-failed = The list could not be reloaded — refresh the page.
 # Story 34-9 (#969, #974) — the report names every file.
 imported-supplier-invoices-report-summary-imported = {$n} document(s) imported

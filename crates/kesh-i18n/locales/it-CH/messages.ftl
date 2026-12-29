@@ -3678,6 +3678,7 @@ imported-supplier-invoices-import-running = Un'importazione è già in corso. Ri
 imported-supplier-invoices-importing = Importazione in corso…
 imported-supplier-invoices-no-source-doc = Questa fattura non ha alcun documento.
 imported-supplier-invoices-reference = Rif.:
+imported-supplier-invoices-qr-iban-without-reference = Questo documento contiene un QR-IBAN senza riferimento QR, cosa che la norma svizzera non ammette: Kesh non potrà crearne la fattura. Chiedete al fornitore una QR-fattura corretta.
 imported-supplier-invoices-reload-failed = Non è stato possibile ricaricare l'elenco — aggiorna la pagina.
 # Story 34-9 (#969, #974) — il rapporto nomina ogni file.
 imported-supplier-invoices-report-summary-imported = {$n} documento/i importato/i
