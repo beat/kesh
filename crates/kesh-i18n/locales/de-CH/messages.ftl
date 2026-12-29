@@ -2378,6 +2378,7 @@ bank-accounts-opening-entry-description = Eröffnungssaldo — { $account }
 error-bank-account-opening-invalid-amount = Der Eröffnungssaldo ist ein positiver Betrag mit höchstens vier Dezimalstellen, höchstens 999’999’999’999’999.9999.
 error-bank-account-opening-side-required = Die Art des Eröffnungssaldos ist erforderlich: «debit» (Guthaben) oder «credit» (Schuld).
 error-bank-account-opening-ledger-required = Der Eröffnungssaldo verlangt ein verbundenes Konto des Kontenplans (journalAccountId).
+error-bank-account-opening-foreign-currency = Dieses Konto wird in { $currency } geführt: Sein Eröffnungssaldo wird auf der Seite «Anfangssaldi» erfasst, die Fremdwährungen annimmt.
 error-bank-account-bank-name-too-long = Der Name der Bank darf höchstens 255 Zeichen lang sein.
 bank-accounts-opening-label-amount = Eröffnungssaldo (optional)
 bank-accounts-opening-label-amount-row = Betrag des Saldos

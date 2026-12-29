@@ -2378,6 +2378,7 @@ bank-accounts-opening-entry-description = Saldo di apertura — { $account }
 error-bank-account-opening-invalid-amount = Il saldo di apertura è un importo positivo con al massimo quattro decimali, al massimo 999’999’999’999’999.9999.
 error-bank-account-opening-side-required = Il segno del saldo di apertura è richiesto: «debit» (saldo attivo) o «credit» (debito).
 error-bank-account-opening-ledger-required = Il saldo di apertura richiede un conto del piano dei conti collegato (journalAccountId).
+error-bank-account-opening-foreign-currency = Questo conto è tenuto in { $currency }: il suo saldo di apertura si inserisce nella pagina «Saldi iniziali», che accetta le valute estere.
 error-bank-account-bank-name-too-long = Il nome della banca non può superare 255 caratteri.
 bank-accounts-opening-label-amount = Saldo di apertura (facoltativo)
 bank-accounts-opening-label-amount-row = Importo del saldo

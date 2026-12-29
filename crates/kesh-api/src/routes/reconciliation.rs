@@ -1063,14 +1063,28 @@ fn counterparty_is_bank_ledger_error(field: &str) -> AppError {
     AppError::Validation(format!("{field} ne peut pas être le compte ledger banque"))
 }
 
+/// Story 126-1 (#1292) — un rapprochement n'écrit qu'en CHF : le premier compte **en
+/// devise** de l'écriture qu'il s'apprête à passer est refusé en
+/// `ACCOUNT_IN_FOREIGN_CURRENCY`, qui le nomme (`details { accountId, currency }`).
+/// Sans cela, le contrôle central de l'écriture refuserait une « ligne N » que
+/// personne n'a saisie (`ACCOUNT_REQUIRES_CURRENCY`). Il reste le filet : la devise y
+/// est relue sous verrou.
+async fn refuser_les_comptes_en_devise(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    ecriture: &kesh_db::entities::NewJournalEntry,
+) -> Result<(), DbError> {
+    let comptes: Vec<i64> = ecriture.lines.iter().map(|l| l.account_id).collect();
+    accounts_repo::refuse_foreign_currency_accounts_in_tx(tx, company_id, &comptes).await
+}
+
 /// Story 37-3a (AC-5) — les refus du contrôle central des lignes en devise dans
 /// une acceptation par lot, sous la forme du § *Pattern batch* du `CLAUDE.md` :
 /// le **code canonique** et les `details` du refus HTTP
 /// ([`crate::errors::fx_db_refusal`], une seule table), jamais un repli
-/// `DATABASE_ERROR`. Couvre `ACCOUNT_REQUIRES_CURRENCY`,
-/// `FX_MULTIPLE_CURRENCIES` et `MULTI_CURRENCY_DISABLED` (`details.fiscalYearId`)
-/// — les seuls qu'un rapprochement, qui n'écrit qu'en CHF, puisse rencontrer —
-/// et, par prudence, les autres refus du contrôle central.
+/// `DATABASE_ERROR`. Un compte en devise est refusé avant
+/// ([`refuser_les_comptes_en_devise`]) ; ces refus restent le filet, sur une base
+/// changée entre-temps.
 ///
 /// ⛔ **Un seul constructeur pour les quatre sites** (patron de
 /// [`period_locked_failed_proposal`]) : `project_error_to_failed_proposal`,
@@ -4783,6 +4797,22 @@ async fn accept_one_split(
         je_description,
         entry_date,
     );
+    if let Err(e) = refuser_les_comptes_en_devise(tx, company_id, &new_je).await {
+        return Err(match e {
+            DbError::AccountInForeignCurrency {
+                account_id,
+                currency,
+            } => FailedProposal {
+                bank_transaction_id,
+                error_code: "ACCOUNT_IN_FOREIGN_CURRENCY".to_string(),
+                details: Some(serde_json::json!({
+                    "accountId": account_id,
+                    "currency": currency,
+                })),
+            },
+            e => database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e),
+        });
+    }
     // Flux automatique (réconciliation) : garde de postabilité désactivée (14-3b, D-A0).
     let je = match journal_entries::create_in_tx(
         tx,
@@ -6322,6 +6352,7 @@ async fn post_manual_once(
                 entry_date,
                 body.project_id,
             );
+            refuser_les_comptes_en_devise(tx_inner, company_id, &new_je).await?;
             let je =
                 // Flux automatique (réconciliation) : garde postabilité off (14-3b, D-A0).
                 journal_entries::create_in_tx(
@@ -6790,6 +6821,7 @@ async fn post_split_once(
                 je_description.clone(),
                 entry_date,
             );
+            refuser_les_comptes_en_devise(tx_inner, company_id, &new_je).await?;
 
             // Step 11 — create_in_tx atomique.
             // ⚠️ Ordre des verrous : l'exercice est DÉJÀ verrouillé (étape 9) ;

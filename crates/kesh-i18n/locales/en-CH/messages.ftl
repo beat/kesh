@@ -2378,6 +2378,7 @@ bank-accounts-opening-entry-description = Opening balance — { $account }
 error-bank-account-opening-invalid-amount = The opening balance is a positive amount with at most four decimals, at most 999’999’999’999’999.9999.
 error-bank-account-opening-side-required = The side of the opening balance is required: “debit” (funds) or “credit” (debt).
 error-bank-account-opening-ledger-required = The opening balance requires a linked chart-of-accounts account (journalAccountId).
+error-bank-account-opening-foreign-currency = This account is kept in { $currency }: its opening balance is entered on the “Opening balances” page, which accepts foreign currencies.
 error-bank-account-bank-name-too-long = The bank name cannot exceed 255 characters.
 bank-accounts-opening-label-amount = Opening balance (optional)
 bank-accounts-opening-label-amount-row = Balance amount

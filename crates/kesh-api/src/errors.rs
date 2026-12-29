@@ -2247,6 +2247,13 @@ pub enum AppError {
     #[error("Transaction de réconciliation annulée par un interblocage")]
     ReconciliationTransactionAborted,
 
+    /// Story 126-1 (#1292) — le solde d'ouverture d'un compte bancaire dont le compte
+    /// du plan est tenu en devise : cette saisie n'écrit qu'en CHF. `400
+    /// ACCOUNT_IN_FOREIGN_CURRENCY`, mêmes `details` que partout ; la phrase dit où
+    /// saisir ce solde.
+    #[error("Solde d'ouverture sur un compte en devise : id={account_id}, devise={currency}")]
+    OpeningBalanceInForeignCurrency { account_id: i64, currency: String },
+
     // ----- Story 8-5a-base — réconciliation manuelle FR45 -----
     /// Le `bank_account` ciblé n'a pas de `journal_account_id`
     /// configuré (8-5a-zero foundation). Le user doit configurer le
@@ -8291,6 +8298,25 @@ impl IntoResponse for AppError {
             }
 
             // ----- Story 8-5a-base — réconciliation manuelle FR45 -----
+            AppError::OpeningBalanceInForeignCurrency {
+                account_id,
+                currency,
+            } => {
+                let mut args = FluentArgs::new();
+                args.set("currency", currency.clone());
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "ACCOUNT_IN_FOREIGN_CURRENCY",
+                    t_args(
+                        "error-bank-account-opening-foreign-currency",
+                        &format!(
+                            "Ce compte est tenu en {currency} : son solde d'ouverture se saisit à l'écran « Soldes de départ », qui accepte les devises."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({ "accountId": account_id, "currency": currency }),
+                )
+            }
             AppError::BankAccountNotConfigured { bank_account_id } => {
                 let msg = t(
                     "reconciliation-manual-bank-account-not-configured",

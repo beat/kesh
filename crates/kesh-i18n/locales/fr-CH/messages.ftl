@@ -2476,6 +2476,7 @@ bank-accounts-opening-entry-description = Solde d'ouverture — { $account }
 error-bank-account-opening-invalid-amount = Le solde d'ouverture est un montant positif d'au plus quatre décimales, au plus 999’999’999’999’999.9999.
 error-bank-account-opening-side-required = Le sens du solde d'ouverture est requis : « debit » (avoir) ou « credit » (dette).
 error-bank-account-opening-ledger-required = Le solde d'ouverture exige un compte comptable lié (journalAccountId).
+error-bank-account-opening-foreign-currency = Ce compte est tenu en { $currency } : son solde d'ouverture se saisit à l'écran « Soldes de départ », qui accepte les devises.
 error-bank-account-bank-name-too-long = Le nom de la banque ne peut pas dépasser 255 caractères.
 bank-accounts-opening-label-amount = Solde d'ouverture (optionnel)
 bank-accounts-opening-label-amount-row = Montant du solde
