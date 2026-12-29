@@ -1892,8 +1892,18 @@ async fn le_statut_tva_se_confirme_avant_la_validation(pool: MySqlPool) {
             "{avis} : {r}"
         );
         assert_eq!(r["error"]["details"], avis["details"]);
-        let (s, r) = valider_brut(&m, id, Some(r#"{"acknowledgeVatStatus":"oui"}"#), None).await;
-        assert_eq!((s, code_erreur(&r)), (400, "VALIDATION_ERROR"), "{r}");
+        for corps in [
+            r#"{"acknowledgeVatStatus":"oui"}"#,
+            // #2156 : tronqué, il demandait la question ; il ne valide pas en silence.
+            r#"{"acknowledgeVatStatus": false"#,
+        ] {
+            let (s, r) = valider_brut(&m, id, Some(corps), None).await;
+            assert_eq!(
+                (s, code_erreur(&r)),
+                (400, "VALIDATION_ERROR"),
+                "{corps} : {r}"
+            );
+        }
         assert_eq!(etat_avant_validation(&m, id).await, avant, "{avis}");
         let (s, v) = valider_brut(&m, id, CONFIRME, None).await;
         assert_eq!(s, 200, "{v}");
@@ -1976,6 +1986,7 @@ async fn sans_le_booleen_la_validation_avertit_seulement(pool: MySqlPool) {
     for (corps, cle) in [
         (None, None),
         (Some(""), None),
+        (Some(" \n"), None),
         (Some("{}"), Some(cle.as_str())),
         (Some(r#"{"acknowledgeVatStatus":null}"#), None),
     ] {

@@ -5110,13 +5110,14 @@ async fn corps_et_ordre_des_refus_de_la_contre_passation(pool: MySqlPool) {
     for corps in [
         r#"{"acknowledgeSettledTransition":"oui"}"#,
         r#"{"acknowledgeSettledTransition":1}"#,
+        "pas du JSON",
+        r#"{"acknowledgeSettledTransition":true"#,
     ] {
         let (s, r) = brut(reglee, j, corps).await;
         assert_eq!(s, 400, "{corps} : {r}");
     }
     for corps in [
         "null",
-        "pas du JSON",
         r#"{"acknowledgeSettledTransition":null}"#,
         r#"{"acknowledgeSettledTransition":false}"#,
     ] {

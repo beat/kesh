@@ -7140,9 +7140,10 @@ pub struct CancelReconciliationResponse {
 /// là où la route acceptait n'importe quel corps avant la 0.17.6).
 ///
 /// Choix C-e34b-13, sans regarder le `Content-Type` :
-/// - corps vide (ou d'espaces), `null`, `{}`, objet sans le champ, ou corps
-///   **qui n'est pas du JSON** (formulaire vide, texte) → `None`, aucun
-///   contrôle : le comportement d'avant ;
+/// - corps vide (ou d'espaces), `null`, `{}` ou objet sans le champ → `None`,
+///   aucun contrôle : le comportement d'avant ;
+/// - corps **non vide qui n'est pas du JSON** (texte, objet tronqué) → `400` : le
+///   client a pu y déclarer une attente, perdue en silence (#2156) ;
 /// - objet JSON portant `expectUnlinkOnly` booléen → `Some` ; `null` → `None` ;
 /// - objet JSON portant `expectUnlinkOnly` d'un autre type → `400` : le client
 ///   a voulu déclarer une attente, l'ignorer en silence la rendrait muette.
@@ -7156,9 +7157,10 @@ pub(crate) fn booleen_facultatif_du_corps(
     body: &[u8],
     champ: &str,
 ) -> Result<Option<bool>, AppError> {
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+    if body.trim_ascii().is_empty() {
         return Ok(None);
-    };
+    }
+    let value: serde_json::Value = crate::extractors::lire_corps(body)?;
     match value.get(champ) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
@@ -7191,7 +7193,7 @@ pub async fn post_cancel_reconciliation(
     // Story 36-4 (#1131) : l'acteur de la requête, clé d'API comprise, passé
     // entier au dépôt (C-36-4-1).
     let acteur = current_user.acteur();
-    // Revue P2 (B2-1) : corps brut, jamais refusé pour sa forme ou son type.
+    // Revue P2 (B2-1) : corps brut, facultatif, sans regarder le `Content-Type`.
     let expect_unlink_only = parse_cancel_expectation(&body)?;
     // Story 53-6a (#1674, D6) : le geste ne lit plus la date du jour — la
     // contre-passation est datée de l'écriture du rapprochement.
