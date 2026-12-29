@@ -1001,8 +1001,8 @@ async fn envoyer_une_facture(
                 "e-mail de facture envoyé mais facture disparue avant le marquage — trace audit best-effort"
             );
             tracer_envoi_non_marque(
-                state,
-                current_user,
+                &state,
+                &current_user,
                 company.id,
                 id,
                 &to,
@@ -1023,8 +1023,8 @@ async fn envoyer_une_facture(
             );
             // #2332 : un e-mail parti ne s'annonce pas en échec (500), qui inviterait à renvoyer.
             tracer_envoi_non_marque(
-                state,
-                current_user,
+                &state,
+                &current_user,
                 company.id,
                 id,
                 &to,
