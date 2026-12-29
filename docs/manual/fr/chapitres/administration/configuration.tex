@@ -509,7 +509,7 @@ Une installation en démonstration se réinitialise pour passer en production. L
 \begin{keshetapes}
     \item Posez \texttt{KESH\_PRODUCTION\_RESET=true} dans \keshpath{.env}. % R1065
     \item Appliquez avec \keshcommand{docker compose up -d}. % R1065
-    \item Avec un compte administrateur, cliquez sur \emph{Réinitialiser pour la production} dans le bandeau de démonstration, puis sur \emph{Confirmer}.
+    \item Avec un compte administrateur, rechargez la page. Le bouton, caché sans la variable, apparaît. Cliquez sur \emph{Réinitialiser pour la production} dans le bandeau de démonstration, puis sur \emph{Confirmer}.
     \item Retirez la ligne de \keshpath{.env}, puis appliquez encore avec \keshcommand{docker compose up -d}. % R1065
 \end{keshetapes}
 

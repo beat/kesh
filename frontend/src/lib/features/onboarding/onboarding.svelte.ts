@@ -34,6 +34,9 @@ export const onboardingState = {
 	get isStub(): boolean {
 		return _state.isStub;
 	},
+	get resetEnabled(): boolean {
+		return _state.resetEnabled === true;
+	},
 	get loaded(): boolean {
 		return _loaded;
 	},

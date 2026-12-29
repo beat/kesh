@@ -112,7 +112,7 @@
 	import { Notice } from '$lib/components/ui/notice';
 	import * as Table from '$lib/components/ui/table';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
+	import { amountChangedText, displayDue, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
 		acceptItemOf,
 		gapNoticeText,
@@ -1658,7 +1658,7 @@
 							{i18nMsg(
 								'reconciliation-group-loss-failed',
 								'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-								{ reason: reasonWithoutFinalPeriod(l.reason), amount: l.remaining },
+								{ reason: reasonWithoutFinalPeriod(l.reason), amount: displayDue(l.remaining) },
 							)}
 						{:else}
 							{i18nMsg(

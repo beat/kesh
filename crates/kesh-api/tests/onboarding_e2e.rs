@@ -524,6 +524,67 @@ async fn reset_allows_demo_at_step_5_when_env_var_set(pool: MySqlPool) {
     assert_eq!(body["isDemo"], false, "is_demo cleared after reset");
 }
 
+/// Story 125-15 (h) — `resetEnabled` dit si `KESH_PRODUCTION_RESET` est posé : l'écran masque
+/// alors le bouton que le serveur refuserait. Le refus, lui, reste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn state_tells_whether_the_demo_reset_is_enabled(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    create_test_company(&pool).await;
+    ensure_admin_user(&pool, &test_config()).await.unwrap();
+    let token = login(&app).await;
+    sqlx::query(
+        "INSERT INTO onboarding_state (singleton, step_completed, is_demo, ui_mode, version) \
+         VALUES (TRUE, 3, TRUE, 'guided', 1)",
+    )
+    .execute(&pool)
+    .await
+    .expect("seed onboarding_state row");
+
+    let prev = std::env::var("KESH_PRODUCTION_RESET").ok();
+    let mut lus = Vec::new();
+    for valeur in [None, Some("peut-être"), Some("true")] {
+        // SAFETY : comme les tests voisins — lecture dans le gestionnaire, valeur remise après.
+        unsafe {
+            match valeur {
+                Some(v) => std::env::set_var("KESH_PRODUCTION_RESET", v),
+                None => std::env::remove_var("KESH_PRODUCTION_RESET"),
+            }
+        }
+        let body: serde_json::Value = app
+            .client
+            .get(app.url("/api/v1/onboarding/state"))
+            .header("Authorization", auth(&token))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        lus.push(body["resetEnabled"].clone());
+    }
+    // Sans le réglage, l'état dit non et le serveur refuse toujours.
+    unsafe {
+        std::env::remove_var("KESH_PRODUCTION_RESET");
+    }
+    let refus = app
+        .client
+        .post(app.url("/api/v1/onboarding/reset"))
+        .header("Authorization", auth(&token))
+        .send()
+        .await
+        .unwrap();
+    if let Some(v) = prev {
+        unsafe {
+            std::env::set_var("KESH_PRODUCTION_RESET", v);
+        }
+    }
+
+    assert_eq!(lus, vec![json!(false), json!(false), json!(true)]);
+    assert_eq!(refus.status(), 403);
+    let body: serde_json::Value = refus.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "ONBOARDING_RESET_FORBIDDEN");
+}
+
 /// P8 / P4 — production path (is_demo=false) past step 2 must always be blocked,
 /// regardless of KESH_PRODUCTION_RESET. P6-L8: distinct ONBOARDING_RESET_FORBIDDEN
 /// error code (403) so the client can distinguish policy-refusal from a finalized

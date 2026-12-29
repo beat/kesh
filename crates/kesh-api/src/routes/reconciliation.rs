@@ -3935,7 +3935,8 @@ async fn accept_one_invoice(
     let bank_tx_version_pre = bank_transaction.version;
     let bank_tx_update = sqlx::query(
         "UPDATE bank_transactions \
-         SET matched_entry_id = ?, status = 'reconciled', updated_at = NOW(3), version = version + 1 \
+         SET matched_entry_id = ?, status = 'reconciled', auto_match_rejected_at = NULL, \
+             updated_at = NOW(3), version = version + 1 \
          WHERE id = ? AND company_id = ? AND status = 'pending' AND version = ?",
     )
     .bind(journal_entry_id)
@@ -4520,7 +4521,8 @@ async fn accept_one_supplier_invoice(
     // (7) Le lien de la transaction.
     let linked = sqlx::query(
         "UPDATE bank_transactions \
-         SET matched_entry_id = ?, status = 'reconciled', updated_at = NOW(3), version = version + 1 \
+         SET matched_entry_id = ?, status = 'reconciled', auto_match_rejected_at = NULL, \
+             updated_at = NOW(3), version = version + 1 \
          WHERE id = ? AND company_id = ? AND status = 'pending' AND version = ?",
     )
     .bind(journal_entry_id)

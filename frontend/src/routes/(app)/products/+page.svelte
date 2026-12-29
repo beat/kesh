@@ -1195,14 +1195,14 @@
 				'Le produit ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter en activant « Inclure archivés ».'
 			)}
 		</p>
-		<div class="flex justify-end gap-2 pt-4">
+		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (archiveOpen = false)}>
 				{i18nMsg('product-archive-cancel', 'Annuler')}
 			</Button>
 			<Button variant="destructive" disabled={archiveSubmitting} onclick={confirmArchive}>
 				{i18nMsg('product-archive-confirm', 'Archiver')}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
 
@@ -1218,13 +1218,13 @@
 				'Ce produit a été modifié ailleurs. Voulez-vous recharger la version actuelle ?'
 			)}
 		</p>
-		<div class="flex justify-end gap-2 pt-4">
+		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (conflictOpen = false)}>
 				{i18nMsg('product-form-cancel', 'Annuler')}
 			</Button>
 			<Button onclick={reloadAfterConflict}>
 				{i18nMsg('product-conflict-reload', 'Recharger')}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

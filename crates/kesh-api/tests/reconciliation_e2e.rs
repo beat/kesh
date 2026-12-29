@@ -8234,6 +8234,104 @@ async fn post_accept_refuses_a_transaction_deleted_while_the_batch_waits_for_the
     assert!(invoice_paid_274(&pool, inv_b).await);
 }
 
+/// Story 125-15 (a) — la transaction est rejetée **pendant** que l'acceptation attend le
+/// verrou du compte : l'acceptation passe, et elle efface la date du rejet, pour une
+/// facture client comme pour une facture fournisseur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepting_an_invoice_clears_a_rejection_made_meanwhile(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let inv = seed_invoice_274(&pool, &ctx, "INV-REJ-W", dec!(110.00)).await;
+    let t = seed_one_tx_274(
+        &pool,
+        &ctx,
+        ctx.bank_account_id,
+        "rej_w",
+        dec!(110.00),
+        "INV-REJ-W",
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    accept_despite_a_rejection_meanwhile(
+        &pool,
+        &app,
+        &ctx,
+        t,
+        serde_json::json!({ "type": "invoice", "bankTransactionId": t, "invoiceId": inv }),
+    )
+    .await;
+}
+
+/// Story 125-15 (a) — le même, pour une facture fournisseur et un débit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepting_a_supplier_invoice_clears_a_rejection_made_meanwhile(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    let inv = supplier_invoice_301b(
+        &pool,
+        &c,
+        Some("FF-REJ-W"),
+        None,
+        day_301b(6, 1),
+        dec!(240.00),
+    )
+    .await;
+    let t = tx_301b(
+        &pool,
+        &c,
+        dec!(-240.00),
+        Some("FF-REJ-W"),
+        Some(SUPPLIER_301B),
+    )
+    .await;
+    let ctx = CompanyCtx {
+        company_id: c.seeded.company_id,
+        user_id: c.seeded.admin_user_id,
+        bank_account_id: c.f.bank_account_id,
+        contact_id: 0,
+        jwt: c.jwt.clone(),
+        receivable_account_id: c.seeded.accounts["1000"],
+        bank_ledger_account_id: c.seeded.accounts["1100"],
+    };
+    accept_despite_a_rejection_meanwhile(&pool, &c.app, &ctx, t, supplier_prop_301b(t, inv)).await;
+}
+
+/// Lance l'acceptation, pose le rejet pendant qu'elle attend le verrou du compte, la laisse
+/// passer, puis vérifie la transaction : rapprochée, sans date de rejet.
+async fn accept_despite_a_rejection_meanwhile(
+    pool: &MySqlPool,
+    app: &TestApp,
+    ctx: &CompanyCtx,
+    t: i64,
+    proposal: Value,
+) {
+    let (mut conn, lock) = hold_account_lock_274(pool, ctx).await;
+    let task = spawn_post_274(
+        app,
+        &ctx.jwt,
+        "/api/v1/reconciliation/accept",
+        serde_json::json!({ "bankAccountId": ctx.bank_account_id, "proposals": [proposal] }),
+    );
+    wait_blocked_on_account_lock_274(pool, &task).await;
+    // L'effet de `POST /reject`, passé devant dans la file du verrou.
+    sqlx::query(
+        "UPDATE bank_transactions SET auto_match_rejected_at = NOW(3), version = version + 1 \
+         WHERE id = ?",
+    )
+    .bind(t)
+    .execute(pool)
+    .await
+    .unwrap();
+    release_account_lock_274(&mut conn, &lock).await;
+
+    let (st, body) = task.await.unwrap();
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(ids_274(&body, "accepted"), vec![t], "{body}");
+    let (status, entry, rejected, version) = tx_row_274(pool, t).await.unwrap();
+    assert_eq!(status, "reconciled");
+    assert!(entry.is_some());
+    assert_eq!(rejected, None, "la date du rejet est effacée");
+    assert_eq!(version, 3, "le rejet, puis le rapprochement");
+}
+
 /// AC6-2 (rejet) — même montage : la reprise de l'AC4 (relecture
 /// verrouillante) rend `BANK_TRANSACTION_NOT_FOUND`, et non plus
 /// `RECONCILIATION_ALREADY_RECONCILED` + `race_during_update`.

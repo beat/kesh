@@ -4022,3 +4022,25 @@ async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomp
     );
     assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 }
+
+/// Story 125-15 (a) — le règlement groupé client efface la date d'un rejet antérieur, comme
+/// les autres gestes de rapprochement.
+#[sqlx::test(migrations = "./test-schema")]
+async fn settling_a_group_clears_the_rejection_date(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "J-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "J-2", dec!(50.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(150.00), jour(6, 15)).await;
+    sqlx::query("UPDATE bank_transactions SET auto_match_rejected_at = NOW(3) WHERE id = ?")
+        .bind(bt)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let done = regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
+
+    let etat = caracterisation::transaction_bancaire(&pool, bt).await;
+    assert_eq!(etat["status"], "reconciled");
+    assert_eq!(etat["matched_entry_id"], done.journal_entry_id);
+    assert_eq!(etat["auto_match_rejected_at"], Value::Null, "{etat}");
+}
