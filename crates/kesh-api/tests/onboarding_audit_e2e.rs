@@ -1592,7 +1592,7 @@ async fn seed_demo_by_session_is_attributed_to_the_admin(pool: MySqlPool) {
 /// `NewAuditLogEntry::user(` dans `kesh-seed` : garde de régression (vert dès
 /// avant la story ; la preuve de l'AC 7 est le test 3). (b) Plus d'`UPDATE` du
 /// drapeau provisoire dans le handler : `clear_stub_in_tx` le lève dans la
-/// dernière transaction — aucun test de comportement ne distinguerait un
+/// transaction du chargement — aucun test de comportement ne distinguerait un
 /// `UPDATE` résiduel redondant (R-1/F-2 de la validation P1).
 ///
 /// Revue P1 (B-4 = A-4) : les deux sources sont **normalisées** avant la

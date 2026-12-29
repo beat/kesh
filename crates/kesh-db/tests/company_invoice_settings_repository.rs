@@ -2019,7 +2019,7 @@ async fn designate_vat_is_bounded_to_its_own_company(pool: MySqlPool) {
 
 /// #732 (point 2) — la séquence des numéros que le doc-comment de
 /// `lock_vat_role_accounts_in_tx` écrit pour le plan PME, ordre des verrous de la
-/// transaction de `final_body` : `VatRecoverable`, `VatPayable`, `VatSettlement`
+/// transaction de `seed_body` : `VatRecoverable`, `VatPayable`, `VatSettlement`
 /// (`lock_vat_role_accounts_in_tx`), puis `Receivable`, `DefaultRevenue`, `Payable`
 /// (`complete_default_accounts_in_tx`), puis l'arrondi, puis les natures
 /// `Discount`, `BankFees`, `BadDebt` (`chart_designated_accounts`, qui les écrit EN DUR

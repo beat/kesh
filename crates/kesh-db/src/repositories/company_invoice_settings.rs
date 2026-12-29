@@ -2136,7 +2136,7 @@ pub const CLAIM_SETTING_ACCOUNT_TYPES: ClaimSettingAccountTypes = ClaimSettingAc
 /// (`is_seed_retryable`) reste le filet.
 ///
 /// **La transaction complète, elle, n'est pas croissante** (Story 32-1a, #716,
-/// E7). Dans `final_body`, ces trois verrous **précèdent** les lectures
+/// E7). Dans `seed_body`, ces trois verrous **précèdent** les lectures
 /// verrouillantes de [`insert_with_defaults_in_tx`] : ses trois rôles
 /// (`Receivable`, `DefaultRevenue`, `Payable`), puis les comptes que le plan
 /// désigne (`chart_designated_accounts` : l'arrondi, puis les natures d'écart
