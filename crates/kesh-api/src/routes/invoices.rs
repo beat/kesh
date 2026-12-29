@@ -457,7 +457,8 @@ pub struct InvoiceResponse {
     pub sale_vat_included: Option<bool>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
-    /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
+    /// `true` ssi `status == 'validated' && paid_at IS NULL` et `due_date`
+    /// antérieure au jour de Zurich.
     pub is_overdue: bool,
     /// Story 24-2 (#371) — total déjà réglé, et ce qui reste dû.
     ///
