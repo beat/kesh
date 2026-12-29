@@ -132,7 +132,7 @@ function compte(): BankAccountSummary {
 
 const perdue = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
 const panne = { code: 'INTERNAL', status: 500, message: 'panne de lecture' };
-const RESULT = { batch: { id: 9 }, failed: [] };
+const RESULT = { batch: { id: 9 }, failed: [], warnings: [] };
 
 beforeEach(() => {
 	vi.clearAllMocks();

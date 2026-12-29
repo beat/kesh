@@ -4193,6 +4193,10 @@ payment-batches-open = apri e scarica il file
 payment-batches-payment-date = Data di pagamento effettiva
 payment-batches-rejected = Fatture non incluse:
 payment-batches-none-created-name-too-long = Nessun lotto è stato creato. Accorciate prima ogni nome indicato qui sotto, poi create il lotto.
+payment-batches-warnings-intro = La banca ammette solo l’alfabeto latino: può rifiutare il file di questo lotto a causa dei segni qui sotto. Annullate il lotto senza scaricarne il file, correggete questi testi, poi create un nuovo lotto.
+payment-batches-warning-creditor-name = Nome del fornitore « { $name } »: { $signs }
+payment-batches-warning-reference = Riferimento della fattura { $invoice }: { $signs }
+payment-batches-warning-company-name = Nome della vostra società: { $signs }
 payment-batches-select-invoices = Fatture da pagare tramite bonifico
 # Story 89-1 (#1873, #1913) — il file scaricato, la liberazione, l'annullamento da parte di un amministratore.
 payment-batches-file-state-downloaded = File scaricato il { $date }. Kesh non sa se è stato trasmesso alla vostra banca.

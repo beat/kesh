@@ -4192,6 +4192,10 @@ payment-batches-open = Datei öffnen und herunterladen
 payment-batches-payment-date = Effektives Zahlungsdatum
 payment-batches-rejected = Nicht enthaltene Rechnungen:
 payment-batches-none-created-name-too-long = Es wurde kein Stapel erstellt. Kürzen Sie zuerst jeden unten genannten Namen und erstellen Sie dann den Stapel.
+payment-batches-warnings-intro = Die Bank lässt nur das lateinische Alphabet zu: Sie kann die Datei dieses Stapels wegen der folgenden Zeichen ablehnen. Stornieren Sie den Stapel, ohne seine Datei herunterzuladen, korrigieren Sie diese Texte und erstellen Sie dann einen neuen Stapel.
+payment-batches-warning-creditor-name = Name des Lieferanten „{ $name }“: { $signs }
+payment-batches-warning-reference = Referenz der Rechnung { $invoice }: { $signs }
+payment-batches-warning-company-name = Name Ihrer Firma: { $signs }
 payment-batches-select-invoices = Per Überweisung zu zahlende Rechnungen
 # Story 89-1 (#1873, #1913) — die heruntergeladene Datei, die Freigabe, die Stornierung durch einen Administrator.
 payment-batches-file-state-downloaded = Datei heruntergeladen am { $date }. Kesh weiss nicht, ob sie Ihrer Bank übermittelt wurde.

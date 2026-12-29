@@ -4277,6 +4277,10 @@ payment-batches-open = ouvrir et télécharger le fichier
 payment-batches-payment-date = Date de règlement effective
 payment-batches-rejected = Factures non incluses :
 payment-batches-none-created-name-too-long = Aucun lot n'a été créé. Raccourcissez d'abord chaque nom signalé ci-dessous, puis créez le lot.
+payment-batches-warnings-intro = La banque n'admet que l'alphabet latin : elle peut refuser le fichier de ce lot à cause des signes ci-dessous. Annulez le lot sans télécharger son fichier, corrigez ces textes, puis créez un nouveau lot.
+payment-batches-warning-creditor-name = Nom du fournisseur « { $name } » : { $signs }
+payment-batches-warning-reference = Référence de la facture { $invoice } : { $signs }
+payment-batches-warning-company-name = Nom de votre société : { $signs }
 payment-batches-select-invoices = Factures à régler par virement
 # Story 89-1 (#1873, #1913) — le fichier téléchargé, la libération, l'annulation par un administrateur.
 payment-batches-file-state-downloaded = Fichier téléchargé le { $date }. Kesh ne sait pas s’il a été transmis à votre banque.

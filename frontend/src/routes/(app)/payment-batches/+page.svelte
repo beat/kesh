@@ -13,6 +13,7 @@
 		listPaymentBatches,
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
+		batchWarningLabel,
 		canDebitPaymentBatch,
 		blockedByCreditorName,
 		failedItemLabel,
@@ -509,6 +510,37 @@
 					{i18nMsg('payment-batches-open', 'ouvrir et télécharger le fichier')}
 				</a>
 			</p>
+			{#if lastResult.warnings.length > 0}
+				<!-- #2319 : le lot est créé ; la banque peut refuser son fichier pour ces signes. -->
+				<div
+					class="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+					role="alert"
+					data-testid="payment-batch-warnings"
+				>
+					<p>
+						{i18nMsg(
+							'payment-batches-warnings-intro',
+							"La banque n'admet que l'alphabet latin : elle peut refuser le fichier de ce lot à cause des signes ci-dessous. Annulez le lot sans télécharger son fichier, corrigez ces textes, puis créez un nouveau lot.",
+						)}
+					</p>
+					<ul class="ml-4 list-disc">
+						{#each lastResult.warnings as w, i (i)}
+							<li>
+								{batchWarningLabel(
+									w,
+									w.supplierInvoiceId === null
+										? ''
+										: supplierInvoiceShortLabel(
+												openInvoices.find((x) => x.id === w.supplierInvoiceId) ?? {
+													id: w.supplierInvoiceId,
+												},
+											),
+								)}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 		{/if}
 		{#if lastResult.failed.length > 0}
 			<div role={blockedByCreditorName(lastResult) ? 'alert' : undefined}>

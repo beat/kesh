@@ -11,6 +11,7 @@ import type {
 	PaymentBatchItemResponse,
 	PaymentBatchResponse,
 	PaymentBatchStatus,
+	PaymentBatchWarningResponse,
 } from './payment-batches.types';
 
 /**
@@ -242,6 +243,32 @@ export function failedItemLabel(code: string, details?: unknown): string {
 		}
 		default:
 			return code;
+	}
+}
+
+/**
+ * #2319 — l'avertissement d'un texte du lot que la banque peut refuser : le texte et les signes en
+ * cause, séparés d'une espace. `invoice` : le libellé court de la facture (communication seulement).
+ */
+export function batchWarningLabel(w: PaymentBatchWarningResponse, invoice: string): string {
+	const signs = [...w.characters].join(' ');
+	switch (w.field) {
+		case 'creditorName':
+			return i18nMsg(
+				'payment-batches-warning-creditor-name',
+				'Nom du fournisseur « { $name } » : { $signs }',
+				{ name: w.contactName ?? '', signs },
+			);
+		case 'reference':
+			return i18nMsg(
+				'payment-batches-warning-reference',
+				'Référence de la facture { $invoice } : { $signs }',
+				{ invoice, signs },
+			);
+		case 'companyName':
+			return i18nMsg('payment-batches-warning-company-name', 'Nom de votre société : { $signs }', {
+				signs,
+			});
 	}
 }
 

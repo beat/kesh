@@ -4198,6 +4198,10 @@ payment-batches-open = open and download the file
 payment-batches-payment-date = Actual payment date
 payment-batches-rejected = Invoices not included:
 payment-batches-none-created-name-too-long = No batch was created. First shorten each name shown below, then create the batch.
+payment-batches-warnings-intro = The bank only accepts the Latin alphabet: it may reject this batch's file because of the characters below. Cancel the batch without downloading its file, correct these texts, then create a new batch.
+payment-batches-warning-creditor-name = Supplier name “{ $name }”: { $signs }
+payment-batches-warning-reference = Reference of invoice { $invoice }: { $signs }
+payment-batches-warning-company-name = Name of your company: { $signs }
 payment-batches-select-invoices = Invoices to pay by transfer
 # Story 89-1 (#1873, #1913) — the downloaded file, the release, the cancellation by an administrator.
 payment-batches-file-state-downloaded = File downloaded on { $date }. Kesh does not know whether it was sent to your bank.
