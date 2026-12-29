@@ -1240,6 +1240,14 @@ pub enum AppError {
     #[error("E-mail envoyé mais facture disparue avant le marquage")]
     EmailSentInvoiceGone,
 
+    /// #2332 — l'e-mail de la facture est PARTI, mais Kesh n'a pas pu la marquer « envoyée »
+    /// (panne de la base, transaction refusée). Pendant, pour la facture, de
+    /// [`AppError::ReminderSentButNotRecorded`]. HTTP 409 `EMAIL_SENT_NOT_RECORDED`, i18n key
+    /// `error-email-sent-not-recorded`. L'envoi est tracé à l'audit au mieux ; le message ne
+    /// l'affirme donc pas.
+    #[error("E-mail envoyé mais facture non marquée")]
+    EmailSentNotRecorded,
+
     /// Story 17-4c — lien de réinitialisation de mot de passe invalide ou expiré.
     /// HTTP 400 `INVALID_OR_EXPIRED_TOKEN`, i18n key `error-invalid-or-expired-token`.
     /// **Anti-fuite (DC4)** : couvre de manière indistincte les trois cas
@@ -5813,6 +5821,14 @@ impl IntoResponse for AppError {
                 &t(
                     "error-email-sent-invoice-gone",
                     "L'e-mail a bien été envoyé au contact, mais la facture a été supprimée entre-temps — elle n'a pas pu être marquée « envoyée ». Ne renvoyez pas l'e-mail.",
+                ),
+            ),
+            AppError::EmailSentNotRecorded => build_response(
+                StatusCode::CONFLICT,
+                "EMAIL_SENT_NOT_RECORDED",
+                &t(
+                    "error-email-sent-not-recorded",
+                    "L'e-mail a bien été envoyé au contact, mais Kesh n'a pas pu l'enregistrer : la facture n'est pas marquée « envoyée ». Ne renvoyez pas l'e-mail.",
                 ),
             ),
 

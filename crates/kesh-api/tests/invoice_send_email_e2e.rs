@@ -808,6 +808,45 @@ async fn smtp_failure_returns_500_and_does_not_mark(pool: MySqlPool) {
     assert_eq!(count_audit_emailed(&pool, invoice_id).await, 0);
 }
 
+/// #2332 — l'e-mail est parti, la base refuse le marquage : **409** `EMAIL_SENT_NOT_RECORDED`, qui
+/// dit de ne pas renvoyer, et non un 500 ; la facture n'est pas marquée et l'envoi laisse sa trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn envoi_parti_mais_non_marque_est_un_409_avec_trace(pool: MySqlPool) {
+    let (_, _, invoice_id) = seed_sendable(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    // Seul le marquage échoue : le figeage du PDF, avant l'envoi, passe.
+    sqlx::raw_sql(
+        "CREATE TRIGGER t_refus_marquage BEFORE UPDATE ON invoices FOR EACH ROW \
+         BEGIN IF NOT (NEW.emailed_at <=> OLD.emailed_at) THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'panne simulée'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(&token)
+        .json(&json!({ "subject": "Objet", "body": "b" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 409);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "EMAIL_SENT_NOT_RECORDED", "{body}");
+    assert_eq!(mock.sent_emails().len(), 1, "l'e-mail est parti une fois");
+    let (emailed_at, emailed_to) = fetch_emailed(&pool, invoice_id).await;
+    assert!(emailed_at.is_none() && emailed_to.is_none(), "non marquée");
+    assert_eq!(count_audit_emailed(&pool, invoice_id).await, 1);
+    let details = last_audit_emailed_details(&pool, invoice_id).await;
+    assert_eq!(details["recordFailed"], true, "{details}");
+    assert_eq!(details["to"], "pia@example.ch");
+    assert_eq!(details["subject"], "Objet");
+}
+
 /// SMTP non configuré (smtp_ready=false) → 412 SMTP_NOT_CONFIGURED, aucune
 /// capture mock (garde AVANT l'envoi — anti « envoi fantôme » NoopMailer).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

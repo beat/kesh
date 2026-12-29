@@ -3096,6 +3096,7 @@ error-invoice-due-date-before-date = Das Fälligkeitsdatum darf nicht vor dem Re
 error-invoice-list-payment-needs-validated = Ein Entwurf oder eine stornierte Rechnung hat keine Zahlung: Wählen Sie einen anderen Status oder alle Zahlungen
 error-contact-archived = Der Kontakt der Rechnung ist archiviert. Reaktivieren Sie ihn, bevor Sie die Rechnung per E-Mail senden.
 error-email-sent-invoice-gone = Die E-Mail wurde dem Kontakt zugestellt, aber die Rechnung wurde zwischenzeitlich gelöscht — sie konnte nicht als « gesendet » markiert werden. Senden Sie die E-Mail nicht erneut.
+error-email-sent-not-recorded = Die E-Mail wurde dem Kontakt gesendet, aber Kesh konnte den Versand nicht erfassen: Die Rechnung ist nicht als « gesendet » markiert. Senden Sie die E-Mail nicht erneut.
 error-company-email-invalid = Die E-Mail-Adresse des Unternehmens ist ungültig.
 error-invalid-or-expired-token = Ungültiger oder abgelaufener Link zum Zurücksetzen des Passworts.
 email-password-reset-subject = Zurücksetzen Ihres Kesh-Passworts

@@ -3096,6 +3096,7 @@ error-invoice-due-date-before-date = La scadenza non può essere anteriore alla 
 error-invoice-list-payment-needs-validated = Una fattura in bozza o annullata non ha un pagamento: scegliete un altro stato o tutti i pagamenti
 error-contact-archived = Il contatto della fattura è archiviato. Riattivarlo prima di inviare la fattura per e-mail.
 error-email-sent-invoice-gone = L'e-mail è stata inviata al contatto, ma la fattura è stata eliminata nel frattempo — non è stato possibile contrassegnarla come « inviata ». Non inviare di nuovo l'e-mail.
+error-email-sent-not-recorded = L'e-mail è stata inviata al contatto, ma Kesh non ha potuto registrare l'invio: la fattura non è contrassegnata come « inviata ». Non inviare di nuovo l'e-mail.
 error-company-email-invalid = L'indirizzo e-mail dell'azienda non è valido.
 error-invalid-or-expired-token = Link di reimpostazione non valido o scaduto.
 email-password-reset-subject = Reimpostazione della password Kesh

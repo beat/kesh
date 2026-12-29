@@ -3205,6 +3205,7 @@ error-invoice-due-date-before-date = L'échéance ne peut pas être antérieure 
 error-invoice-list-payment-needs-validated = Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements
 error-contact-archived = Le contact de la facture est archivé. Réactivez-le avant d'envoyer la facture par e-mail.
 error-email-sent-invoice-gone = L'e-mail a bien été envoyé au contact, mais la facture a été supprimée entre-temps — elle n'a pas pu être marquée « envoyée ». Ne renvoyez pas l'e-mail.
+error-email-sent-not-recorded = L'e-mail a bien été envoyé au contact, mais Kesh n'a pas pu l'enregistrer : la facture n'est pas marquée « envoyée ». Ne renvoyez pas l'e-mail.
 error-company-email-invalid = L'adresse e-mail de la société n'est pas valide.
 error-invalid-or-expired-token = Lien de réinitialisation invalide ou expiré.
 email-password-reset-subject = Réinitialisation de votre mot de passe Kesh

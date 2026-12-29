@@ -822,6 +822,46 @@ async fn best_effort_reminder_audit(
     Ok(())
 }
 
+/// Trace d'audit `invoice.emailed` d'une facture **partie** par e-mail mais non marquée « envoyée »,
+/// `motif` étant la clé posée à `true` dans les détails : `invoiceGone` (facture supprimée pendant
+/// l'envoi) ou `recordFailed` (toute autre panne, #2332). `audit_log` n'a pas de clé étrangère sur
+/// `entity_id` : la trace s'écrit même sans la facture.
+///
+/// Écrite au mieux : son propre échec se dit au journal et ne change pas la réponse.
+async fn tracer_envoi_non_marque(
+    state: &AppState,
+    current_user: &CurrentUser,
+    company_id: i64,
+    invoice_id: i64,
+    to: &str,
+    subject: &str,
+    motif: &str,
+) {
+    let ecriture = async {
+        let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
+        let mut details = serde_json::json!({ "to": to, "subject": subject });
+        details[motif] = serde_json::Value::Bool(true);
+        let entry = kesh_db::entities::NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "invoice.emailed".to_string(),
+            "invoice".to_string(),
+            invoice_id,
+            Some(details),
+        );
+        kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entry).await?;
+        tx.commit().await.map_err(DbError::Sqlx)
+    };
+    if let Err(e) = ecriture.await {
+        tracing::error!(
+            company_id,
+            invoice_id,
+            error = %e,
+            "écriture de la trace d'audit best-effort échouée — envoi non tracé"
+        );
+    }
+}
+
 /// `POST /api/v1/invoices/{id}/send-email` — Comptable+.
 ///
 /// Séquence de gardes (AC #15 Story 20-3b1, dans cet ordre) :
@@ -960,42 +1000,16 @@ async fn envoyer_une_facture(
                 to = %to,
                 "e-mail de facture envoyé mais facture disparue avant le marquage — trace audit best-effort"
             );
-            // Trace comptable best-effort : l'e-mail avec le PDF est parti,
-            // il DOIT en rester une trace même sans row invoices (audit_log
-            // n'a pas de FK sur entity_id). Un échec de CETTE écriture est
-            // loggué explicitement (review Pass 2 BH2-2) — sans faire
-            // échouer davantage la requête (le 409 part quoi qu'il arrive).
-            let audit_result = async {
-                let mut tx = state
-                    .pool
-                    .begin()
-                    .await
-                    .map_err(kesh_db::errors::DbError::Sqlx)?;
-                let entry = kesh_db::entities::NewAuditLogEntry::for_actor(
-                    current_user.user_id,
-                    current_user.api_key_id,
-                    "invoice.emailed".to_string(),
-                    "invoice".to_string(),
-                    id,
-                    Some(serde_json::json!({
-                        "to": to,
-                        "subject": subject,
-                        "invoiceGone": true,
-                    })),
-                );
-                kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entry).await?;
-                tx.commit().await.map_err(kesh_db::errors::DbError::Sqlx)?;
-                Ok::<(), kesh_db::errors::DbError>(())
-            }
+            tracer_envoi_non_marque(
+                state,
+                current_user,
+                company.id,
+                id,
+                &to,
+                &subject,
+                "invoiceGone",
+            )
             .await;
-            if let Err(audit_err) = audit_result {
-                tracing::error!(
-                    company_id = company.id,
-                    invoice_id = id,
-                    error = %audit_err,
-                    "écriture de la trace d'audit best-effort échouée — envoi non tracé"
-                );
-            }
             return Err(AppError::EmailSentInvoiceGone);
         }
         Err(e) => {
@@ -1007,7 +1021,18 @@ async fn envoyer_une_facture(
                 error = %e,
                 "e-mail de facture parti mais enregistrement échoué"
             );
-            return Err(e.into());
+            // #2332 : un e-mail parti ne s'annonce pas en échec (500), qui inviterait à renvoyer.
+            tracer_envoi_non_marque(
+                state,
+                current_user,
+                company.id,
+                id,
+                &to,
+                &subject,
+                "recordFailed",
+            )
+            .await;
+            return Err(AppError::EmailSentNotRecorded);
         }
     };
 

@@ -3096,6 +3096,7 @@ error-invoice-due-date-before-date = The due date cannot be earlier than the inv
 error-invoice-list-payment-needs-validated = A draft or cancelled invoice has no payment: choose another status or all payments
 error-contact-archived = The invoice's contact is archived. Reactivate it before sending the invoice by email.
 error-email-sent-invoice-gone = The email was delivered to the contact, but the invoice was deleted in the meantime — it could not be marked as sent. Do not resend the email.
+error-email-sent-not-recorded = The email was sent to the contact, but Kesh could not record it: the invoice is not marked as sent. Do not resend the email.
 error-company-email-invalid = The company email address is not valid.
 error-invalid-or-expired-token = Invalid or expired password reset link.
 email-password-reset-subject = Reset your Kesh password
