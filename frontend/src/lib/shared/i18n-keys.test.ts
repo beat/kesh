@@ -2138,7 +2138,7 @@ const ATTENDU = {
 	// Reprise de l'Epic 123 dans le lot 3B : les deux côtés gardés, 6808 − 2 = **6806**, relevé par la garde.
 	// Lot 3B (#2262) : 6806 → 6808 — l'échéancier dit un chiffre non fiable, et les
 	// montants TVA comprise en TDFN et au forfait.
-	// Reprise du lot 3B (points T1 à T6) : 6832 + 2 = **6834**.
+	// Reprise du lot 3B (points T1 à T6) : − 2 + 2, total inchangé.
 	// Reprise du lot 3B dans l’Epic 125.
 	sitesTotal: 6828,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
