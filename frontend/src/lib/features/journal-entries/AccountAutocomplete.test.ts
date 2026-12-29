@@ -1584,6 +1584,7 @@ describe('AccountAutocomplete — la liste entière, défilante (#998, #1081)', 
 		const { input, getAllByRole, queryByTestId } = monterPlan();
 		await fireEvent.click(input);
 		expect(getAllByRole('option')).toHaveLength(400);
+		expect(getAllByRole('option').some((o) => o.hasAttribute('aria-current'))).toBe(false);
 		expect(queryByTestId('truncated-list-notice')).toBeNull();
 		expect(input.hasAttribute('aria-describedby')).toBe(false);
 		await fireEvent.input(input, { target: { value: 'compte' } });
@@ -1603,6 +1604,11 @@ describe('AccountAutocomplete — la liste entière, défilante (#998, #1081)', 
 			expect(getAllByRole('option')).toHaveLength(400);
 			expect(getByRole('listbox').scrollTop).toBe(9000);
 			expect(designee(), 'ouvrir n’est pas désigner').toBeNull();
+			const marques = getAllByRole('option').filter((o) => o.getAttribute('aria-current') === 'true');
+			expect(marques).toHaveLength(1);
+			expect(marques[0].textContent).toContain('1250');
+			expect(marques[0].classList.contains('font-semibold')).toBe(true);
+			expect(marques[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 			await fireEvent.keyDown(input, { key: 'ArrowDown' });
 			expect(designee()).toContain('1250');
 			await fireEvent.keyDown(input, { key: 'ArrowDown' });

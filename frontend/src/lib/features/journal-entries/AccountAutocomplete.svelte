@@ -13,7 +13,8 @@
 	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
 	import { tick, untrack } from 'svelte';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
-	import { CLASSE_CADRE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
+	import { Check } from '@lucide/svelte';
+	import { CLASSE_CADRE, CLASSE_CHOISIE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -852,10 +853,16 @@
 					<!--
 						36-1 (#1165) : la désignation se voit (fond `primary` plein), le
 						survol est distinct et ne vaut pas choix ; jetons du thème, cf.
-						`account-autocomplete-classes.ts`.
+						`account-autocomplete-classes.ts`. Le compte du champ porte une autre
+						marque, la graisse et une coche, et `aria-current` (#998) :
+						`aria-selected` reste à la désignation.
 					-->
 					<li
-						class={['cursor-pointer px-3 py-2 text-sm', i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
+						class={[
+							'cursor-pointer px-3 py-2 text-sm',
+							i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL,
+							acc.id === value && CLASSE_CHOISIE
+						]}
 						onmousedown={(e) => {
 							e.preventDefault();
 							handleSelect(acc);
@@ -863,9 +870,13 @@
 						id={optionId(acc.id)}
 						role="option"
 						aria-selected={i === highlightIndex}
+						aria-current={acc.id === value ? 'true' : undefined}
 					>
 						<span class="font-mono text-xs mr-2">{acc.number}</span>
 						<span>{acc.name}</span>
+						{#if acc.id === value}
+							<Check class="ml-1 inline size-4" aria-hidden="true" />
+						{/if}
 					</li>
 				{/each}
 			</ul>

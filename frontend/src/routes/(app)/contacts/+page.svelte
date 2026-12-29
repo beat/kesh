@@ -586,12 +586,16 @@
 	);
 
 	// #952 — les signes que la QR-facture refuserait, dans le nom et dans l'adresse. Un avis, jamais
-	// un refus : sans lui, le client n'est arrêté qu'au PDF de sa facture.
+	// un refus : sans lui, le client n'est arrêté qu'au PDF de sa facture. Rien pour un contact
+	// seulement fournisseur : Kesh ne lui adresse pas de QR-facture.
+	let qrConcerne = $derived(formIsClient || !formIsSupplier);
 	let nameQrChars = $derived(
-		qrRefusedChars(formContactType === 'Personne' ? `${formFirstName} ${formLastName}` : formName),
+		qrConcerne
+			? qrRefusedChars(formContactType === 'Personne' ? `${formFirstName} ${formLastName}` : formName)
+			: [],
 	);
 	let addressQrChars = $derived(
-		qrRefusedChars(`${formStreet} ${formBuilding} ${formPostalCode} ${formCity}`),
+		qrConcerne ? qrRefusedChars(`${formStreet} ${formBuilding} ${formPostalCode} ${formCity}`) : [],
 	);
 	let addressDescribedBy = $derived(addressQrChars.length > 0 ? 'form-address-qr' : undefined);
 

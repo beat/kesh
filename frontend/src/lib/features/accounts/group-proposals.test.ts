@@ -194,9 +194,12 @@ describe('mode « numéro sans son dernier chiffre »', () => {
 		expect(codes(avant)).not.toContain('otherClass');
 		const p = byKey(run(selection, 'digit', edit(avant, { number: '205' })).checked, 'digit:105');
 		const avis = p.messages.filter((m) => m.code === 'otherClass');
-		expect(avis.length).toBeGreaterThan(0);
 		expect(avis.every((m) => m.level === 'warning')).toBe(true);
-		expect(avis.at(-1)?.params).toEqual({ numbers: '1050, 1051, 1058', parent: '205' });
+		// Le groupe sous son parent, puis les membres sous le groupe : deux avis distincts.
+		expect(avis.map((m) => m.params)).toEqual([
+			{ numbers: '205', parent: '10' },
+			{ numbers: '1050, 1051, 1058', parent: '205' },
+		]);
 		expect(p.hasError).toBe(false);
 	});
 

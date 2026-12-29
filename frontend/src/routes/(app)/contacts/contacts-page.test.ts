@@ -965,6 +965,32 @@ describe('#952 — un signe que la QR-facture refuse', () => {
 		expect(avis('form-address-qr')).toBeNull();
 		expect(document.getElementById('form-name')?.hasAttribute('aria-describedby')).toBe(false);
 	});
+
+	it('une personne : l’avis se lit avec le prénom et le nom ; seulement fournisseur, il disparaît', async () => {
+		repondre({});
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await fireEvent.change(champ('form-type'), { target: { value: 'Personne' } });
+		await settle(20);
+		await saisir('form-firstname', '京', 20);
+		await saisir('form-lastname', 'Dupont', 20);
+		await saisir('form-city', 'Гене', 20);
+		expect(avis('form-name-qr')?.textContent).toContain('京');
+		for (const id of ['form-firstname', 'form-lastname']) {
+			expect(champ(id).getAttribute('aria-describedby')).toBe('form-name-qr');
+		}
+		expect(avis('form-address-qr')).not.toBeNull();
+
+		await fireEvent.click(document.querySelector('[data-testid="contact-form-is-supplier"]')!);
+		await settle(20);
+		expect(avis('form-name-qr'), 'client et fournisseur').not.toBeNull();
+		await fireEvent.click(document.querySelector('[data-testid="contact-form-is-client"]')!);
+		await settle(20);
+		expect(avis('form-name-qr')).toBeNull();
+		expect(avis('form-address-qr')).toBeNull();
+		expect(champ('form-firstname').hasAttribute('aria-describedby')).toBe(false);
+	});
 });
 
 describe('#817 — le pays d’une adresse', () => {

@@ -1266,6 +1266,33 @@ describe('avis du formulaire : parent et rôle (#1434, #276)', () => {
 		await waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1));
 	});
 
+	it('à la création : les deux avis paraissent au choix du parent et du rôle', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '2', name: 'Passifs', accountType: 'Liability', postable: false }),
+		]);
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await screen.findByTestId('account-create-dialog-submit');
+		await fireEvent.input(document.querySelector('#create-number')!, { target: { value: '1090' } });
+		const choisir = async (declencheur: string, texte: RegExp) => {
+			const t = document.querySelector(declencheur) as HTMLElement;
+			await fireEvent.click(t);
+			await fireEvent.keyDown(t, { key: 'ArrowDown' });
+			const option = await waitFor(() => {
+				const o = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((x) => texte.test(x.textContent ?? ''));
+				if (!o) throw new Error('option absente');
+				return o;
+			});
+			await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse' });
+		};
+		expect(screen.queryByTestId('account-create-parent-other-class')).toBeNull();
+		expect(screen.queryByTestId('account-create-equity-on-asset')).toBeNull();
+		await choisir('#create-parent', /Passifs/);
+		expect((await screen.findByTestId('account-create-parent-other-class')).textContent).toContain('1090');
+		await choisir('#create-role', /Autres fonds propres/);
+		expect(await screen.findByTestId('account-create-equity-on-asset')).toBeTruthy();
+	});
+
 	it('même classe, et rôle sur un passif : aucun avis', async () => {
 		fetchAccountsMock.mockResolvedValue([
 			account({ id: 1, number: '6', name: 'Charges', postable: false }),

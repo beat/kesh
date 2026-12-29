@@ -51,8 +51,10 @@
 //!
 //! Un IBAN **plus court** que le numéro (Norvège, quinze caractères ; Belgique, seize) ne le
 //! masque pas : `carte no 4111 1111 1116 7006` est refusé, quoique « no » soit le code de la
-//! Norvège. Contrepartie : un vrai IBAN norvégien ou belge suivi, sous le même groupement,
-//! d'autres chiffres qui passent ensemble tous les contrôles d'une carte est refusé.
+//! Norvège. Contrepartie : un vrai IBAN de dix-huit caractères (DK, FI, FO, GL) écrit avec une
+//! espace **après** le code du pays, puis suivi de trois chiffres, est refusé si l'ensemble a la
+//! forme 4-4-4-4-3 et passe tous les contrôles d'une carte (`DK 6840 4004 4011 6247 005`,
+//! synthétique). Sous sa forme usuelle, `DK68 4040 …`, la suite n'est pas entière : il passe.
 
 /// Vrai si `c` sépare deux groupes de chiffres d'une suite candidate.
 fn is_separator(c: char) -> bool {
@@ -388,7 +390,12 @@ mod tests {
     /// Norvège, « be » Belgique. Un vrai IBAN de ces pays, seul ou suivi de texte, passe.
     #[test]
     fn un_iban_plus_court_que_la_carte_ne_la_masque_pas() {
-        for iban in ["NO4111111111167", "BE41111111111124"] {
+        for iban in [
+            "NO4111111111167",
+            "BE41111111111124",
+            "DK6840400440116247",
+            "FI6740400440116243",
+        ] {
             assert!(crate::types::Iban::new(iban).is_ok(), "témoin : {iban}");
         }
         for texte in [
@@ -397,6 +404,8 @@ mod tests {
             "NO 4111 1111 1116 7 loyer",
             "NO 4111 1111 1116 7, 7006",
             "BE41 1111 1111 1124",
+            "DK 6840 4004 4011 6247",
+            "DK68 4040 0440 1162 47 005",
         ] {
             assert!(!looks_like_card_number(texte), "vrai IBAN : {texte}");
         }
@@ -405,6 +414,9 @@ mod tests {
             "Visa no 4111111111167006",
             "NO-4111-1111-1116-7006",
             "be 4111 1111 1111 2408",
+            // Contrepartie écrite : un IBAN danois (synthétique) suivi de trois chiffres.
+            "DK 6840 4004 4011 6247 005",
+            "FI 6740 4004 4011 6243 006",
             "carte n 4111 1111 1116 7006",
             "carte no 4111 1111 1111 1111",
             "4111 1111 1111 2408",
