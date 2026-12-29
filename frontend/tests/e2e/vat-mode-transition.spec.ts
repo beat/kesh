@@ -252,13 +252,8 @@ test('aux réglages : aperçu, confirmation, écritures ; rejouée par l’API �
 	// L'écriture de transition ne se modifie pas, et sa fiche dit pourquoi (AC-5, site 11).
 	await expect(page.getByTestId('modification-blocked-reason')).toContainText('appartient à une transition TVA');
 	await capture(page, testInfo, '05-ecriture-de-transition-verrouillee');
-	// Ses codes TVA sont fermés dans « Modifier les attributs », avec le motif (revue P1, L-1).
-	await page.getByTestId('line-attributes-open').click();
-	const attributs = page.getByTestId('line-attributes-dialog');
-	await expect(attributs).toContainText('Le code TVA d’une écriture de transition TVA');
-	await expect(attributs).not.toContainText('ne se modifie ni ne se supprime');
-	await expect(attributs.locator('[data-testid^="line-attributes-"][data-testid$="-vat-code"]').first()).toBeDisabled();
-	await capture(page, testInfo, '14-attributs-codes-tva-fermes');
+	// « Modifier les attributs » ne s'offre pas sur une écriture de transition (#2345).
+	await expect(page.getByTestId('line-attributes-open')).toHaveCount(0);
 
 	await page.goto(`/vat?year=${annee}&period=1`);
 	await expect(page.getByTestId('vat-concordance-deferred')).toHaveAttribute('data-status', 'balanced');
