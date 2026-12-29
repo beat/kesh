@@ -112,6 +112,23 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	}
 
 	await page.goto('/settings/fiscal-years');
+
+	// #2193 — la fenêtre « Réévaluer les devises », au même solde à sept chiffres : le tableau peut
+	// défiler dans son cadre, rien ne dépasse la fenêtre à droite.
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.getByTestId(`fiscal-year-revaluation-${fyId}`).click();
+	const fenetre = page.getByTestId('fiscal-year-revaluation-dialog');
+	await expect(fenetre.getByTestId(`revaluation-delta-${usdId}`)).toContainText('9.12');
+	await fenetre.screenshot({ path: capturePath(testInfo, '127-2-fenetre-reevaluation') });
+	const largeur = await fenetre.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+	expect(largeur.sw, 'la fenêtre ne défile pas horizontalement').toBeLessThanOrEqual(largeur.cw);
+	const cadre = (await fenetre.boundingBox())!;
+	for (const id of ['revaluation-panel', 'revaluation-submit', 'fiscal-year-revaluation-close']) {
+		const boite = (await fenetre.getByTestId(id).boundingBox())!;
+		expect(boite.x + boite.width, `${id} reste dans la fenêtre`).toBeLessThanOrEqual(cadre.x + cadre.width);
+	}
+	await fenetre.getByTestId('fiscal-year-revaluation-close').click();
+
 	await page.getByTestId(`fiscal-year-checks-${fyId}`).click();
 	const dialog = page.getByTestId('fiscal-year-checks-dialog');
 	const k9 = dialog.getByTestId('fiscal-year-checks-row-FOREIGN_ACCOUNTS_NOT_REVALUED');
