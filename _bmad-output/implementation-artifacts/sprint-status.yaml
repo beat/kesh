@@ -2084,6 +2084,14 @@ development_status:
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
 
+  # Epic 127 — Nos défauts, vague 7 : factures clients, écritures, grand livre, PDF et outillage ; sans migration ;
+  # une release après l'Epic 126, sur lequel il est posé ; fichier epic-127-factures-ecritures-et-outillage.md
+  epic-127: in-progress  # 21 issues corrigées, les trois stories réunies ; une rupture d'API acceptée (#1211), une route neuve (#2316) et deux détails à montrer (#2316, #794) ; gate et E2E complets à jouer
+  127-1-factures-clients: review
+  127-2-ecritures-grand-livre-et-pdf: review
+  127-3-outillage-gardes-et-textes: review
+  epic-127-retrospective: optional
+
   # Epic 126 — Nos défauts, vague 6 : refus de l'API, envois, sauvegarde, factures fournisseurs, rapprochement et comptes ;
   # sans migration ; une release après l'Epic 125, sur lequel il est posé ; fichier epic-126-api-banque-fournisseurs-et-comptes.md
   epic-126: in-progress  # 35 issues corrigées, les cinq stories réunies ; douze ruptures d'API, une à montrer (#2156, corps facultatif) et trois détails (#2156, #1035, #921) ; gate et E2E complets à jouer
