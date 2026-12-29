@@ -27,7 +27,7 @@ Le serveur admet un règlement ou un solde daté de la veille de la facture ; l'
 
 ## #827 : changer le compte comptable lié
 
-Quand le compte choisi diffère du compte lié, la fenêtre dit que les paiements déjà passés sur l'ancien compte ne seront plus proposés, et de rapprocher d'abord. Le message de la déliaison le dit aussi. Rien n'est refusé.
+Quand le compte choisi diffère du compte lié, la fenêtre dit que les paiements déjà passés sur l'ancien compte ne seront plus proposés, et de rapprocher d'abord. Sous un compte lié, une phrase dit aussi, avant le geste, ce que fait *Délier* ; le message de réussite le répète. Au lien suivant, Kesh ne connaît plus l'ancien compte et ne dit rien. Rien n'est refusé.
 
 **Reste ouvert.** Le second cas de l'issue : retrouver, après le changement, les paiements passés sur l'ancien compte.
 
@@ -37,15 +37,19 @@ Quand le compte choisi diffère du compte lié, la fenêtre dit que les paiement
 
 La recherche des écritures déjà passées écarte une écriture dont tous les côtés sont pris. Elle en compte maintenant à part celles qui ont un crédit et un débit rapprochés, du même montant et du même sens, à cinq jours au plus de la transaction : `alreadyBooked.fullyMatchedCount`, hors d'`entryCount`. L'écran n'affiche cette phrase que si aucune autre écriture n'est à rattacher. `ReconciliationProposals.svelte` n'est pas touché : la phrase passe par `already-booked.ts`.
 
+**Effet à connaître.** Une ligne qui porte cet avis est une ligne signalée : Kesh demande donc confirmation avant les cinq gestes (*Accepter*, *Écriture manuelle*, *Éclater*, *Régler des factures…*, *Rejeter*). Pour *Rejeter*, la confirmation a son propre texte : rien n'est à rattacher, un doublon se rejette. Si la sélection mêle les deux sortes, une phrase s'ajoute au texte général.
+
+**Coût.** Mesuré dans une base d'essai de 20 000 virements rapprochés, tous du montant cherché (le pire cas) : les deux `EXISTS` prennent environ 0,2 s, soit 10 µs par écriture ; la page entière, 1 s. L'index sur `matched_entry_id` les sert, et seules les écritures aux montants de la page sont lues.
+
 **Tests.** `s126_4_virement_rapproche_des_deux_cotes`, `already-booked.test.ts`, `already-booked-i18n.test.ts` ; quatre égalités de réponse portent le champ.
 
 ## #841 : deux relevés qui partagent un jour
 
-À la saisie d'un relevé, Kesh compare le solde de départ au relevé précédent, y compris s'il finit le jour où le nouveau commence. L'avertissement se confirme, comme avant. L'import d'un fichier et l'import Wise ne changent pas.
+À la saisie d'un relevé, Kesh compare le solde de départ au relevé précédent, y compris s'il finit le jour où le nouveau commence. Si plusieurs relevés finissent ce jour, le solde de l'un d'eux, ou du dernier fini avant, suffit ; sinon l'écart se dit à celui qui commence le plus tard, quel que soit l'ordre de saisie. L'avertissement se confirme, comme avant. L'import d'un fichier et l'import Wise ne changent pas.
 
 ⚠️ `POST /bank-imports/manual` peut rendre `422 BANK_STATEMENT_OPENING_BALANCE_GAP` là où il enregistrait ; `confirmOpeningBalanceGap` le lève.
 
-**Tests.** `s126_4_opening_gap_reads_a_statement_ending_that_day`.
+**Tests.** `s126_4_opening_gap_reads_a_statement_ending_that_day`, `s126_4_opening_gap_with_two_statements_ending_that_day`.
 
 ## #1484 : la devise d'un compte désigné par une règle
 
@@ -63,7 +67,7 @@ Les lignes défilent dans un cadre ; le titre, le reste à répartir et les bout
 
 ## #579 : les reliquats du compte débiteurs ou créanciers
 
-Les messages disent que chacun des comptes bancaires reliés l'est au compte de créance, et non « le seul compte lié ». Le refus du règlement ajoute le remède. `DbError::claim_account_refusal_details` remplace deux extractions jumelles.
+Les messages disent que les comptes bancaires qui pourraient servir sont reliés au compte de créance, et non « le seul compte lié ». Le refus du règlement ajoute le remède. `DbError::claim_account_refusal_details` remplace deux extractions jumelles.
 
 **Question ouverte.** Le refus d'un règlement unitaire (`400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`) nomme le compte comptable, non le compte bancaire. Le rapprochement et le lot rendent déjà `bankAccountId`. (a) L'ajouter aussi à ce refus, champ additif ; (b) garder. Recommandation : (a).
 
@@ -92,12 +96,20 @@ Essais visés seulement ; la suite complète, clippy et les parcours navigateur 
 - #1413 et #1759 ne changent aucun comportement visible : pas d'essai rouge avant.
 - Compteurs relevés par la garde : `sitesTotal` 6830, clés fournisseur 635.
 
+## Relecture P1
+
+1 MEDIUM et 8 LOW, prémisses vérifiées au code, tous traités en un lot : confirmation de *Rejeter* pour un doublon (M1) ; guide de l'API, manuel et commentaire (L1) ; effet de *Délier* dit avant le geste (L2) ; message sans compte utilisable (L3) ; deux relevés du même jour (L4) ; terme allemand (L5) ; deux commentaires (L6) ; coût mesuré (L7) ; `fullyMatchedCount` exige un côté rapproché sur le compte de la page (L8).
+
+- Rust, code d'avant : 2 rouges sur 3 (L4, L8). Avec : 3 sur 3, et les 30 essais du relevé saisi verts.
+- Écran, code d'avant : 7 rouges sur 1672. Avec : 2986 sur 2987, le rouge étant le compteur `sitesTotal`, relevé à 6834 et rejoué vert.
+- `npm run check` sans erreur, `lint-i18n-ownership` vert, `cargo fmt` propre.
+
 ## Captures à prendre sur l'arbre réuni
 
 - Compte bancaire : l'avis au changement du compte lié, et le message de la déliaison.
 - Compte comptable : l'avis des règles d'affectation au changement de devise.
 - Règlement et solde d'une facture client : la date de la veille, le refus de l'avant-veille.
-- Réconciliation : l'avertissement d'un virement déjà rapproché de ses deux côtés.
+- Réconciliation : l'avertissement d'un virement déjà rapproché de ses deux côtés, et la confirmation de *Rejeter* sur cette ligne.
 - Éclatement : dix lignes, liste des comptes ouverte sur la dernière.
 
 ## Notes de version
