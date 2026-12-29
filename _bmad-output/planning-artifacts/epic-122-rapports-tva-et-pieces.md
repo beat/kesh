@@ -2,19 +2,19 @@
 
 *Composé le 2026-12-28.* Branche `epic/solde-v2`, posée sur l'Epic 121 (`epic/solde-v1`), lui-même sur l'Epic 120.
 
-**Release** : après celle de l'Epic 121, jamais avec lui ; relu et testé en entier à part. **Ni migration, ni route, ni champ, ni code d'erreur neufs ; aucun montant ni règle comptable changés.** Deux refus neufs (#2019, #2260) et une liste de réponse qui change (#2263), acceptés par le Project Lead le 2026-12-28, sauf deux extensions de #2019 et #2260 à confirmer par lui (ci-dessous) ; deux refus existants étendus aux comptes bancaires archivés (#1695, sa décision du 2026-11-26, écrite dans l'issue). Ni CHANGELOG ni PDF dans les stories.
+**Release** : après celle de l'Epic 121, jamais avec lui ; relu et testé en entier à part. **Ni migration, ni route, ni champ, ni code d'erreur neufs ; aucun montant ni règle comptable changés.** Deux refus neufs (#2019, #2260) et une liste de réponse qui change (#2263), acceptés par le Project Lead le 2026-12-28, leurs deux extensions le 2026-12-29 (ci-dessous) ; deux refus existants étendus aux comptes bancaires archivés (#1695, sa décision du 2026-11-26, écrite dans l'issue). Ni CHANGELOG ni PDF dans les stories.
 
 ## ⚠️ Changement de l'API
 
-Accepté par le Project Lead le 2026-12-28, sauf ce qui est marqué « à confirmer » ; à mettre en tête des notes de version :
+Accepté par le Project Lead les 2026-12-28 et 2026-12-29 ; à mettre en tête des notes de version :
 
-- **#2019** : les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Ce sont les routes en `/vat-…`, et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Il était ignoré : un `?dryRun=true` sur une route sans essai à blanc enregistrait pour de bon. Accepté pour les routes en `/vat-…` ; les trois autres routes nommées ici : étendu au développement, à confirmer par le Project Lead.
-- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00, même quand toutes les bases y tombent. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`, ou, toutes les bases à zéro, passait sans code ni avertissement. Accepté pour une part à base 0.00 et TVA non nulle ; le cas où toutes les bases tombent à zéro : étendu au développement, à confirmer par le Project Lead. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`). Un règlement d'un exercice clos ne s'annule plus : il reste l'encaissement, ou la réouverture de l'exercice. Les autres issues et la divergence au taux net sont dans la fiche 122-2, « À dire au mainteneur ».
+- **#2019** : les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Ce sont les routes en `/vat-…`, et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Il était ignoré : un `?dryRun=true` sur une route sans essai à blanc enregistrait pour de bon. Accepté pour les routes en `/vat-…` ; les trois autres routes nommées ici, étendues au développement : accordées le 2026-12-29.
+- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00, même quand toutes les bases y tombent. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`, ou, toutes les bases à zéro, passait sans code ni avertissement. Accepté pour une part à base 0.00 et TVA non nulle ; le cas où toutes les bases tombent à zéro, étendu au développement : accordé le 2026-12-29. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`). Un règlement d'un exercice clos ne s'annule plus : il reste l'encaissement, ou la réouverture de l'exercice. Les autres issues et la divergence au taux net sont dans la fiche 122-2, « À dire au mainteneur ».
 - **#2263** : `GET /vat-calendar`, sous `instalments.source = "recorded"`, garde dans `items` les acomptes légaux pas encore saisis, `amount` et `instalmentId` à `null`.
 
 ### Autres effets pour un client de l'API
 
-- `GET /invoices/{id}/pdf` et `POST /invoices/{id}/send-email` rendent `409 INVOICE_PDF_INTEGRITY` au lieu de `500` quand le fichier du PDF est altéré (#2313).
+- `GET /invoices/{id}/pdf` et `POST /invoices/{id}/send-email` rendent `409 INVOICE_PDF_INTEGRITY` au lieu de `500` quand le fichier du PDF est altéré (#2313). Accordé le 2026-12-29, à condition que le message convienne aussi à un PDF d'origine : il a son texte propre (`error-invoice-pdf-integrity-original`).
 - Un compte lié à un compte bancaire **archivé** ne change plus vers un type que ce compte n'admet pas, et ne se désigne plus comme compte débiteurs ou créanciers : refus existants, étendus aux comptes archivés (#1695).
 - Les lectures qui annoncent une annulation empêchée (`cancelBlockedBy`) et l'aperçu de la réévaluation nomment aussi un compte gelé, `ACCOUNT_FROZEN` (#2016, #2017) ; une écriture sous gel complet n'est plus rendue lettrable à la main (#2018).
 
@@ -53,6 +53,13 @@ Soit **45 issues corrigées**.
 - #2001 : attend la police incorporée (#943). Reste ouverte.
 - #2026 : calcul du serveur, bases de développement seulement. Reste ouverte.
 - #2002 : demande un champ d'API neuf. À fermer sans changement, sur décision.
+
+## Réponses du Project Lead (2026-12-29)
+
+- **#2019**, trois routes de plus : accordée. Écrite.
+- **#2313**, `409 INVOICE_PDF_INTEGRITY` : accordée, avec un message propre au PDF d'origine. Écrits.
+- **#2260**, toutes les bases à zéro : accordée. Écrite.
+- **#2260**, nommer deux autres issues dans le message : refusé, le message reste court. Les deux issues vont au manuel. **À écrire** : le manuel ne les dit pas encore (retirer les codes TVA de la vente puis solder ; solder en reste d'arrondi, sous 5 centimes).
 
 ## À relire en premier
 

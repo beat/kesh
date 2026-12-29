@@ -8,7 +8,7 @@
 
 ## ⚠️ Changement de l'API
 
-À mettre dans les notes de version. **Le premier point attend l'accord du Project Lead.**
+À mettre dans les notes de version. **Accordé par le Project Lead le 2026-12-29.**
 
 - **#923** : `addressCountryKnown`, sur la fiche d'un contact, rend `false` pour un code pays enregistré en minuscules (`ch`), comme pour tout code inconnu. Il rendait `true`. Kesh range les codes en majuscules : seule une donnée ancienne, ou posée en base à la main, est touchée. Le PDF refuse déjà ce code : l'avis dit maintenant la même chose que lui.
 
@@ -58,10 +58,10 @@ Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sor
 **En partie, ce qui reste** :
 
 - #699, #1968 : recréer le conteneur de développement, ce qui efface toutes ses bases ;
-- #841 : la suite de deux relevés qui partagent un jour (question) ;
-- #893 : le même fichier importé en même temps sur deux comptes (question) ;
+- #841 : la suite de deux relevés qui partagent un jour (accordée, écrite par la 126-4) ;
+- #893 : le même fichier importé en même temps sur deux comptes (laissé ainsi, l'issue reste ouverte) ;
 - #919 : la partie navigateur, et l'essai d'un effacement en échec au démarrage ;
-- #921 : une base sans sa table de version (question) ;
+- #921 : une base sans sa table de version (accordée, écrite par la 126-2) ;
 - #1520 : des règles de pagination différentes d'une liste à l'autre (question) ;
 - #1526 : rien n'a changé ; elle dépend d'une question ;
 - #1532 : un composant d'onglets commun ;
@@ -71,30 +71,44 @@ Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sor
 
 **Sorties, la raison** : #1446 (demande des conteneurs), #858 et #2316 (route neuve), #2315 (champ et paramètre d'API), #1292 (code d'erreur rendu), #1379 (refus neuf), #2286 (effacement de fichiers), #788 (point 3, sans lot).
 
-## Questions en attente du Project Lead
+## Réponses du Project Lead (2026-12-29)
 
-- **#923** : le changement de `addressCountryKnown` ci-dessus. Écrit.
-- **#841** : ne rien comparer quand un relevé finit le jour où le suivant commence. Recommandé.
-- **#858** : un bouton « Relire le code QR ». Recommandé.
-- **#893** : garder le verrou d'import par compte. Recommandé.
-- **#921** : refuser de démarrer sur une base qui a des données mais plus sa table de version. Recommandé, dans une story à part.
-- **#1035** : refuser « carte no » suivi d'un numéro de carte, qui passe une fois sur 97 pour un IBAN. Recommandé.
-- **#1292** : rendre partout le refus qui nomme le compte et sa devise. Recommandé, code d'erreur changé.
-- **#1379** : ne pas limiter les demandes de cours. Recommandé.
-- **#1871, en marge** : avertir à la validation quand le compte de produit par défaut a changé depuis l'enregistrement du brouillon. Recommandé.
-- **#2286** : ne rien effacer du disque, et le dire au manuel. Recommandé.
-- **#2315** : une marque et un filtre « Original manquant » dans la liste. Recommandé, champ d'API additif.
-- **#2316** : un bouton pour retirer un PDF d'origine. Recommandé, route neuve.
+**Accordée, écrite dans cet epic** : #923, le changement de `addressCountryKnown`.
+
+**Accordées, écrites dans une story suivante**
+
+| Issue | Réponse | Story |
+|---|---|---|
+| #1292 | le refus nomme le compte et sa devise ⚠️ | 126-1 |
+| #921 | refuser de démarrer sans table de version sur une base déjà migrée | 126-2 |
+| #841 | **comparer** les soldes de deux relevés qui partagent un jour ; l'avertissement se confirme ⚠️ (cet epic recommandait de ne rien comparer) | 126-4 |
+| #1035 | refuser aussi « carte no » suivi d'un numéro de carte, jamais un IBAN suisse ⚠️ ; l'issue, donnée « à fermer » ci-dessus, est donc corrigée | 126-5 |
+| #2315 | une marque et un filtre « Original manquant » | 127-1 |
+| #2316 | un bouton pour retirer un PDF d'origine | 127-1 |
+
+**Accordée, pas encore écrite** : #2286, ne rien effacer du disque et le dire au manuel. La phrase manque au manuel.
+
+**Refusées**
+
+- **#858** : pas de bouton « Relire le code QR ».
+- **#1871, en marge** : pas d'avertissement à la validation ; une phrase au manuel, écrite par la 127-3.
+
+**À fermer** : #1287 (non reproduite), #1304, #1871 ; #1379, les demandes de cours ne se limitent pas.
+
+**Reste ouverte sans changement** : #893.
+
+**Encore sans réponse**
 
 - **125-11, trouvé en route** : une transaction dont le rapprochement avait été rejeté garde la date du rejet quand une facture client, une facture fournisseur ou un versement groupé la rapproche ; les autres gestes l'effacent. L'effacer partout est recommandé.
 - **#1520** : articles et factures refusent une page trop grande (`400`), les autres listes la ramènent au plafond. Ne rien changer et l'écrire au guide de l'API est recommandé.
 - **#1519** : le règlement groupé écrit `1234.50`, le reste de Kesh `1’234.50`. L'aligner est recommandé ; #1519 se ferme dans les deux cas.
 - **#1526** : donner aux fenêtres de contacts et de produits le pied gris des autres. Recommandé ; sinon, fermer l'issue.
 - **#1527** : un compte archivé est atténué au bilan, pas au compte de résultat. L'atténuer aussi au résultat est recommandé ; #1527 se ferme dans les deux cas.
-- **#2277, #2280** : la charte veut une page pour une saisie à plusieurs lignes. Garder les fenêtres jusqu'au chantier de la charte est recommandé.
+- **#2280** : la charte veut une page pour une saisie à plusieurs lignes. Garder la fenêtre jusqu'au chantier de la charte est recommandé.
 - **125-13, postes ouverts** : le motif d'une ligne sans case ne se lit qu'au survol. Ajouter trois textes courts est recommandé.
-- **125-13, espace insécable** : le catalogue français écrit ses 372 « avec un espace ordinaire, et la ligne peut se couper après. Passer tout le catalogue à l'espace insécable, dans une story à part, est recommandé.
-- **#2278** : chaque ligne a jusqu'à quatre boutons en texte. Les garder visibles est recommandé.
+- **125-14, bannière de démonstration** : le bouton de réinitialisation s'offre même quand le serveur le refuse toujours. Le masquer est recommandé ; il y faut un champ d'API.
+
+**Repris ailleurs** : #2277 et #2278 passent à la release des loyers. **125-13, espace insécable** : la 127-3 l'écrit pour les guillemets du dictionnaire de l'écran, en français (#1086).
 
 ## À relire en premier
 
