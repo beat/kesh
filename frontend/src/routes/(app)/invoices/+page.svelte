@@ -460,21 +460,6 @@
 			<option value="not-paused">{i18nMsg('invoice-paused-filter-not-paused', 'Actifs')}</option>
 		</select>
 	</div>
-	<div>
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-original-filter">
-			{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}
-		</label>
-		<select
-			id="invoice-original-filter"
-			data-testid="invoice-original-filter"
-			bind:value={originalFilter}
-			onchange={() => (offset = 0)}
-			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
-		>
-			<option value="all">{i18nMsg('invoice-original-filter-all', 'Tous')}</option>
-			<option value="missing">{i18nMsg('invoice-original-filter-missing', 'Manquant')}</option>
-		</select>
-	</div>
 	<div class="min-w-56">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">{i18nMsg('invoice-filter-contact-label', 'Contact')}</label>
 		<ContactPicker
@@ -520,6 +505,22 @@
 				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
 			</p>
 		{/if}
+	</div>
+	<!-- En fin de barre : le filtre Paiement reste dans un écran de 768 px (99-4). -->
+	<div>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-original-filter">
+			{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}
+		</label>
+		<select
+			id="invoice-original-filter"
+			data-testid="invoice-original-filter"
+			bind:value={originalFilter}
+			onchange={() => (offset = 0)}
+			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
+		>
+			<option value="all">{i18nMsg('invoice-original-filter-all', 'Tous')}</option>
+			<option value="missing">{i18nMsg('invoice-original-filter-missing', 'Manquant')}</option>
+		</select>
 	</div>
 	{#if contactIdFiltre !== null || dateFromFilter || dateToFilter}
 		<Button
