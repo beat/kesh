@@ -1519,6 +1519,57 @@ Le PDF d'une facture se **fige** au premier téléchargement après la validatio
 
 Absent ou `true` : le premier téléchargement fige. Toute autre valeur rend `400 VALIDATION_ERROR`. ⚠️ Un Kesh d'une version antérieure **ignore** le paramètre et fige, comme toute version si son nom est mal écrit.
 
+### Un PDF refusé, lisible par un programme — `INVOICE_NOT_PDF_READY`
+
+*(Ajout, depuis la prochaine release planifiée, [#1045](https://github.com/guycorbaz/kesh/issues/1045).)* Le refus `400 INVOICE_NOT_PDF_READY` porte `details: { "reason", "field" }`, **toujours présents**, à côté du `message` destiné à une personne. `field` vaut `null` quand aucun champ n'est en cause ou que Kesh ne sait pas le nommer.
+
+```json
+{ "error": { "code": "INVOICE_NOT_PDF_READY", "message": "…",
+             "details": { "reason": "field_empty", "field": "contact.addressStructured.city" } } }
+```
+
+Au lot `POST /dunning/reminders/send-batch`, `failed[].details` porte les deux mêmes champs, en plus de `message`.
+
+| `reason` | Ce qui manque |
+|---|---|
+| `character_not_allowed` | Le champ contient un caractère que la QR-facture refuse. |
+| `field_empty` | Le champ est vide. |
+| `field_too_long` | Le champ dépasse la longueur admise par la QR-facture. |
+| `country_invalid` | Le pays n'est pas un code ISO valide. |
+| `client_address_required` | Le client n'a aucune adresse. |
+| `contact_missing` | Le contact de la facture ou de l'avoir est introuvable. |
+| `primary_bank_account_missing` | L'entreprise n'a pas de compte bancaire principal. |
+| `iban_invalid` | L'IBAN du compte principal n'est pas valable. |
+| `iban_foreign` | L'IBAN du compte principal n'est ni suisse ni du Liechtenstein. |
+| `iban_is_qr_iban` | Un QR-IBAN est saisi dans le champ IBAN du compte principal. |
+| `qr_iban_invalid` | Le QR-IBAN du compte principal n'est pas valable. |
+| `amount_out_of_range` | Le montant à payer sort des bornes de la QR-facture. |
+| `currency_not_supported` | La devise n'est pas admise par la QR-facture. |
+| `line_too_tall` | Lot de rappels seulement : une ligne est plus haute qu'une page (ailleurs, `INVOICE_TOO_MANY_LINES_FOR_PDF`). |
+| `header_too_tall` | Lot de rappels seulement : l'en-tête ne tient pas sur la page (ailleurs, `INVOICE_PDF_HEADER_OVERFLOW`). |
+| `internal` | Une erreur interne, que l'appelant ne corrige pas. |
+
+| `field` | Où le corriger |
+|---|---|
+| `contact.name` | `PUT /contacts/{id}` |
+| `contact.addressStructured` | `PUT /contacts/{id}` |
+| `contact.addressStructured.street` | `PUT /contacts/{id}` |
+| `contact.addressStructured.building` | `PUT /contacts/{id}` |
+| `contact.addressStructured.postalCode` | `PUT /contacts/{id}` |
+| `contact.addressStructured.city` | `PUT /contacts/{id}` |
+| `contact.addressStructured.country` | `PUT /contacts/{id}` |
+| `company.name` | l'interface web (*Paramètres → Organisation*), non une clé |
+| `company.addressStructured.street` | de même |
+| `company.addressStructured.building` | de même |
+| `company.addressStructured.postalCode` | de même |
+| `company.addressStructured.city` | de même |
+| `company.addressStructured.country` | de même |
+| `bankAccount.iban` | `PUT /bank-accounts/{id}`, sur le compte principal |
+| `bankAccount.qrIban` | `PUT /bank-accounts/{id}`, sur le compte principal |
+| `invoice.invoiceNumber` | aucune route : le numéro d'une facture validée ne change pas |
+
+Des raisons et des champs peuvent s'ajouter : traitez une valeur inconnue comme un refus sans précision, et montrez le `message`.
+
 ### Le PDF d'origine d'une facture — `PUT /api/v1/invoices/{id}/original-pdf`
 
 *(Changement additif, [#1609](https://github.com/guycorbaz/kesh/issues/1609).)* Quand un autre outil a émis la facture, joignez-lui le PDF que le client a reçu. Kesh le garde tel quel : `GET /invoices/{id}/pdf` et `POST /invoices/{id}/send-email` rendent ces octets, et Kesh ne produit plus jamais le sien pour cette facture. Comptable, Administrateur ou clé `read-write`.
@@ -5450,10 +5501,10 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `INVALID_PAYMENT_DETAILS` | `POST /supplier-invoices`, `PUT /supplier-invoices/{id}` (*depuis la v0.17.0* ; sauf un brouillon né de la complétion d'un document à QR, dont les coordonnées viennent du QR) et `POST /imported-supplier-invoices/{id}/complete` (document sans QR) : IBAN, QR-IBAN ou référence refusés. `details` : `field` (`creditorIban` \| `creditorQrIban` \| `paymentReference`) et `reason` (sept codes — § *Documents à traiter*). *(Depuis la v0.14.0.)* |
 | `400` | `QR_FIELDS_FROM_DOCUMENT` | `POST /imported-supplier-invoices/{id}/complete` : le document porte un QR, et le corps porte IBAN, QR-IBAN, référence ou montant attendu — ils viennent du QR. *(Depuis la v0.14.0.)* *Depuis la v0.17.0*, aussi `PUT /supplier-invoices/{id}` d'un brouillon né de la complétion d'un document à QR. |
 | `400` | `SUPPLIER_INVOICE_DUE_BEFORE_INVOICE_DATE` | `POST /supplier-invoices`, la complétion d'un document, `PUT /supplier-invoices/{id}` : l'échéance précède la date de la facture. `details` : `invoiceDate`, `dueDate` (`AAAA-MM-JJ`). *(Depuis la v0.17.0.)* |
-| `400` | `INVOICE_NOT_PDF_READY` | `GET /invoices/{id}/pdf`, `POST /invoices/{id}/pdf/refreeze`, `POST /invoices/{id}/send-email`, `POST /invoices/{id}/reminders/send`, `GET /credit-notes/{id}/pdf` : la QR-facture ou le PDF ne peut pas être produit — un caractère, une longueur, un champ vide ou un code pays refusés dans l'adresse du client ou de l'entreprise ou dans le numéro de facture, un IBAN ou un QR-IBAN invalides, un client sans adresse, aucun compte principal, un contact introuvable. Le `message` est **localisé et destiné à l'utilisateur** : il nomme le champ et le caractère à corriger ; **son texte a changé à la v0.17.7** et ne se lit pas par machine. La réponse `400` de **ce code** n'a aucun `details` (`INVOICE_TOO_MANY_LINES_FOR_PDF`, des mêmes routes, en porte un) (un contrat lisible par machine est à venir, issue [#1045](https://github.com/guycorbaz/kesh/issues/1045)). Le lot `POST /dunning/reminders/send-batch` rend ce code par facture, dans `failed[]`, avec `details = { message }` *(depuis la v0.17.7)* : la même phrase, localisée dans la langue de l'installation, destinée à l'utilisateur et à ne pas lire par machine ; `message` en est le seul champ à ce jour. Le lot rend aussi sous ce code, chacun avec sa phrase, les refus que la route unitaire nomme `INVOICE_TOO_MANY_LINES_FOR_PDF` et `INVOICE_PDF_HEADER_OVERFLOW`. Le `details.message` d'autres lots (la réconciliation) est un texte technique : même nom, autre nature ; celui de `DATABASE_ERROR` y est une phrase fixe (§ *Accepter des propositions de rapprochement*). |
-| `400` | `INVOICE_TOO_MANY_LINES_FOR_PDF` | Mêmes routes que `INVOICE_NOT_PDF_READY` : une ligne du document est plus haute qu'une page entière ; le PDF, qui a sinon autant de pages qu'il en faut, ne peut pas être produit. `message` localisé, destiné à l'utilisateur, phrase neutre sans nombre ; `details` : `{ "line", "rowsNeeded", "rowsAvailable" }` (rang de la ligne depuis 1, ses lignes imprimées, celles d'une page) *(`details` : ajout de la v0.27.0)*. Au lot de rappels : `INVOICE_NOT_PDF_READY`, la même phrase dans `details.message`, seul champ. La validation refuse déjà une telle facture (`INVOICE_LINES_DO_NOT_FIT_PDF`) : ce refus ne se rencontre que pour une pièce validée avant ce contrôle, un avoir, ou un brouillon modifié entre le contrôle et la validation. |
+| `400` | `INVOICE_NOT_PDF_READY` | `GET /invoices/{id}/pdf`, `POST /invoices/{id}/pdf/refreeze`, `POST /invoices/{id}/send-email`, `POST /invoices/{id}/reminders/send`, `GET /credit-notes/{id}/pdf` : la QR-facture ou le PDF ne peut pas être produit — un caractère, une longueur, un champ vide ou un code pays refusés dans l'adresse du client ou de l'entreprise ou dans le numéro de facture, un IBAN ou un QR-IBAN invalides, un client sans adresse, aucun compte principal, un contact introuvable. Le `message` est **localisé et destiné à l'utilisateur** : il nomme le champ et le caractère à corriger ; **son texte a changé à la v0.17.7** et ne se lit pas par machine. `details: { reason, field }` se lit par un programme *(depuis la prochaine release planifiée)* : § « Un PDF refusé, lisible par un programme ». Le lot `POST /dunning/reminders/send-batch` rend ce code par facture, dans `failed[]`, avec `details = { message }` *(depuis la v0.17.7)* : la même phrase, localisée dans la langue de l'installation, destinée à l'utilisateur et à ne pas lire par machine ; `reason` et `field` s'y ajoutent. Le lot rend aussi sous ce code, chacun avec sa phrase, les refus que la route unitaire nomme `INVOICE_TOO_MANY_LINES_FOR_PDF` et `INVOICE_PDF_HEADER_OVERFLOW`. Le `details.message` d'autres lots (la réconciliation) est un texte technique : même nom, autre nature ; celui de `DATABASE_ERROR` y est une phrase fixe (§ *Accepter des propositions de rapprochement*). |
+| `400` | `INVOICE_TOO_MANY_LINES_FOR_PDF` | Mêmes routes que `INVOICE_NOT_PDF_READY` : une ligne du document est plus haute qu'une page entière ; le PDF, qui a sinon autant de pages qu'il en faut, ne peut pas être produit. `message` localisé, destiné à l'utilisateur, phrase neutre sans nombre ; `details` : `{ "line", "rowsNeeded", "rowsAvailable" }` (rang de la ligne depuis 1, ses lignes imprimées, celles d'une page) *(`details` : ajout de la v0.27.0)*. Au lot de rappels : `INVOICE_NOT_PDF_READY`, la même phrase dans `details.message`, raison `line_too_tall`. La validation refuse déjà une telle facture (`INVOICE_LINES_DO_NOT_FIT_PDF`) : ce refus ne se rencontre que pour une pièce validée avant ce contrôle, un avoir, ou un brouillon modifié entre le contrôle et la validation. |
 | `400` | `INVOICE_LINES_DO_NOT_FIT_PDF` | `POST /invoices/{id}/validate` : une ligne du brouillon est plus haute qu'une page entière de son PDF. Rien n'est écrit, la facture reste un brouillon. `message` localisé, destiné à l'utilisateur, qui nomme la ligne (rang et début de son texte), ses lignes imprimées et celles d'une page ; `details` : `{ "line", "rowsNeeded", "rowsAvailable" }` *(ajout de la v0.27.0)*. *(Depuis la v0.20.0, changement de contrat ; étendu depuis par un ajout : § *Valider une facture — une ligne plus haute qu'une page du PDF*.)* |
-| `400` | `INVOICE_PDF_HEADER_OVERFLOW` | Mêmes routes que `INVOICE_NOT_PDF_READY` : l'en-tête du document (coordonnées de l'entreprise, adresse du destinataire) ne tient pas sur la page. `message` localisé, destiné à l'utilisateur ; aucun `details`. Au lot de rappels : `INVOICE_NOT_PDF_READY`, la même phrase dans `details.message`. |
+| `400` | `INVOICE_PDF_HEADER_OVERFLOW` | Mêmes routes que `INVOICE_NOT_PDF_READY` : l'en-tête du document (coordonnées de l'entreprise, adresse du destinataire) ne tient pas sur la page. `message` localisé, destiné à l'utilisateur ; aucun `details`. Au lot de rappels : `INVOICE_NOT_PDF_READY`, la même phrase dans `details.message`, raison `header_too_tall`. |
 | `400` | `REMINDER_FEE_AMOUNT_INVALID` | *(Depuis la v0.24.0.)* `GET /invoices/{id}/reminder-preview`, `POST /invoices/{id}/reminders/send`, `POST /invoices/{id}/reminders/manual` : `feeAmount` négatif, au-delà des frais du niveau ou au-delà du centime. `details: { levelFee }`. Rien n'est envoyé ni enregistré (§ *Frais de rappel*). |
 | `422` | `REMINDER_DATE_IN_FUTURE` | `POST /invoices/{id}/reminders/manual` : le jour de Zurich de `sentAt` est postérieur au jour de Zurich du serveur (premier instant refusé : le début du jour suivant). Rien n'est enregistré. |
 | `422` | `REMINDER_SENT_BEFORE_LAST` | *(Depuis la v0.24.0.)* `POST /invoices/{id}/reminders/manual` : le jour de Zurich de `sentAt` précède celui du dernier rappel non annulé du même niveau. `details: { levelNumber, lastSentAt }` (`lastSentAt` : instant UTC sans fuseau). Rien n'est enregistré. |

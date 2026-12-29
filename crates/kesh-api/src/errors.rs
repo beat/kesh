@@ -5,6 +5,7 @@
 //! HTTP avec un code d'erreur structuré et un message générique côté
 //! client (les détails internes vont exclusivement au logger).
 
+use crate::routes::invoice_pdf_service::RaisonRefusPdf;
 use std::sync::RwLock;
 
 use axum::Json;
@@ -869,10 +870,15 @@ pub enum AppError {
     },
 
     /// Un pré-requis applicatif manque pour générer le PDF : adresse contact,
-    /// compte bancaire primary, IBAN invalide, etc. Le `String` contient la
-    /// description i18n renvoyée au client.
-    #[error("Facture non prête pour PDF : {0}")]
-    InvoiceNotPdfReady(String),
+    /// compte bancaire primary, IBAN invalide, etc. `message` est la description i18n
+    /// renvoyée au client ; `raison` et `champ` en sont la forme lisible par un
+    /// programme (`details { reason, field }`, #1045).
+    #[error("Facture non prête pour PDF : {message}")]
+    InvoiceNotPdfReady {
+        message: String,
+        raison: RaisonRefusPdf,
+        champ: Option<&'static str>,
+    },
 
     /// fix-1374 (#1374, D9 à D11) — refus **au rendu** (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`)
     /// du seul cas que la pagination ne sait pas traiter : une ligne plus haute qu'une page
@@ -5832,9 +5838,16 @@ impl IntoResponse for AppError {
                     "Cette action demande une facture validée : un brouillon se valide d’abord.",
                 ),
             ),
-            AppError::InvoiceNotPdfReady(msg) => {
-                build_response(StatusCode::BAD_REQUEST, "INVOICE_NOT_PDF_READY", &msg)
-            }
+            AppError::InvoiceNotPdfReady {
+                message,
+                raison,
+                champ,
+            } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "INVOICE_NOT_PDF_READY",
+                message,
+                serde_json::json!({ "reason": raison.code(), "field": champ }),
+            ),
 
             // Story 25-6-b (#387) — le PDF figé.
             AppError::InvoiceCancelled => build_response(
@@ -13488,11 +13501,23 @@ mod tests {
 
     #[tokio::test]
     async fn invoice_not_pdf_ready_maps_to_400() {
-        let resp = AppError::InvoiceNotPdfReady("Adresse client manquante".into()).into_response();
+        let resp = AppError::InvoiceNotPdfReady {
+            message: "Adresse client manquante".into(),
+            raison: RaisonRefusPdf::ClientAddressRequired,
+            champ: Some("contact.addressStructured"),
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY");
         assert_eq!(body["error"]["message"], "Adresse client manquante");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({
+                "reason": "client_address_required",
+                "field": "contact.addressStructured",
+            })
+        );
     }
 
     /// fix-1374 (D11) — le refus au rendu d'une ligne plus haute qu'une page : 400, la phrase
