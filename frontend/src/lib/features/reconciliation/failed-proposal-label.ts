@@ -935,7 +935,7 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-dunning-fee-account-not-configured-fees',
 					'Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.',
-					{ fees }
+					{ fees: displayDue(fees) }
 				);
 			}
 			return i18nMsg(

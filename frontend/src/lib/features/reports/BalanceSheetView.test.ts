@@ -390,3 +390,35 @@ describe('BalanceSheetView — Total passifs et capitaux propres (110-8, #1890)'
 		expect(queryByTestId(TID)).toBeNull();
 	});
 });
+
+// Story 125-15 (#1527) — la même règle pour les trois sections : grisé et nommé.
+describe('BalanceSheetView — compte archivé aux capitaux propres', () => {
+	const capital = makeDto().equity[0];
+
+	it('à plat : grisé et « archivé », séparé de l’intitulé', () => {
+		const { getByTestId } = render(BalanceSheetView, { dto: makeDto({ equity: [{ ...capital, active: false }] }) });
+		const table = getByTestId('balance-sheet-equity');
+		expect(table.querySelectorAll('tr.opacity-60')).toHaveLength(1);
+		expect(table.textContent).toMatch(new RegExp(`${capital.accountName}\\s+archivé`));
+	});
+
+	it('par groupes : « archivé » sur le seul compte archivé', () => {
+		const ligne = { kind: 'account' as const, depth: 0, balance: '10.00' };
+		const { getByTestId } = render(BalanceSheetView, {
+			dto: makeDto({
+				grouping: { detailLevel: 'all', subtotalPosition: 'header', maxDepth: 1, open: [], closed: [] },
+				groupedRows: {
+					assets: [],
+					liabilities: [],
+					equity: [
+						{ ...ligne, accountId: 8, accountNumber: '2800', accountName: 'Ancien', active: false },
+						{ ...ligne, accountId: 9, accountNumber: '2801', accountName: 'Actuel', active: true },
+					],
+				},
+			}),
+		});
+		const texte = getByTestId('balance-sheet-equity').textContent ?? '';
+		expect(texte).toMatch(/Ancien\s+archivé/);
+		expect(texte.match(/archivé/g)).toHaveLength(1);
+	});
+});

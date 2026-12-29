@@ -113,8 +113,6 @@
 		 * restent à côté du libellé (`AccountCurrencyBalance`).
 		 */
 		currencyRow?: Snippet<[R]>;
-		/** Story 46-6b — badge « archivé » sur un compte inactif (la balance). */
-		archivedBadge?: boolean;
 		/**
 		 * Story 74-3 — la section Capitaux propres du bilan : une ligne qui porte le
 		 * montant d'un groupe (`showsGroupAmount`) se lit « … (comptes seuls) ».
@@ -128,7 +126,6 @@
 		period,
 		onToggle,
 		currencyRow,
-		archivedBadge = false,
 		accountsOnly = false,
 	}: Props = $props();
 
@@ -194,7 +191,8 @@
 			{:else}
 				{row.accountName}
 			{/if}
-			{#if archivedBadge && row.active === false}<span
+			<!-- Un compte archivé est nommé partout : balance, bilan et compte de résultat. -->
+			{#if row.active === false}{' '}<span
 					class="ml-1 rounded bg-gray-200 px-1 text-xs"
 					>{i18nMsg('reports-archived-label', 'archivé')}</span
 				>{/if}

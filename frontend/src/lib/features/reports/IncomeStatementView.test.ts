@@ -96,6 +96,7 @@ describe('IncomeStatementView', () => {
 			}),
 		});
 		expect(container.textContent?.match(/archivé/g)).toHaveLength(1);
+		expect(container.textContent).toMatch(/Ancien\s+archivé/);
 	});
 
 	it('affiche le message vide sans compte', () => {

@@ -33,7 +33,8 @@ describe('AccountBalancesSection (#1527)', () => {
 	it('le compte archivé est atténué et nommé, le compte actif jamais', () => {
 		const { getByTestId } = section();
 		expect(getByTestId('report-row-102').classList.contains('opacity-60')).toBe(true);
-		expect(getByTestId('report-row-102').textContent).toContain('archivé');
+		// L'espace est un vrai caractère : un lecteur d'écran lit deux mots.
+		expect(getByTestId('report-row-102').textContent).toMatch(/Compte 2\s+archivé/);
 		expect(getByTestId('report-row-101').classList.contains('opacity-60')).toBe(false);
 		expect(getByTestId('report-row-101').textContent).not.toContain('archivé');
 	});
