@@ -1450,7 +1450,7 @@ impl DesignatedAccountsSnapshot {
 ///
 /// **Pool-level variant** (`insert_with_defaults`): Opens its own transaction.
 /// `seed_demo` (Path A) ne l'appelle plus depuis la Story 15-7b1 : il emploie la
-/// variante `_in_tx` dans sa dernière transaction.
+/// variante `_in_tx` dans sa transaction.
 ///
 /// **Transaction-level variant** (`insert_with_defaults_in_tx`): Works within caller's transaction.
 /// Used by the demonstration and the trap sets. *(Story 36-19 : `finalize()` (Path B)
@@ -1462,7 +1462,7 @@ impl DesignatedAccountsSnapshot {
 /// elle **appelle** [`insert_with_defaults_in_tx`] (`begin`, variante, `commit`) ;
 /// sur erreur, rollback *best-effort* puis l'**erreur d'origine rendue telle
 /// quelle**. *(Story 15-7b1 : la boucle de retry de `seed_demo` reconnaît
-/// désormais la variante rendue par `_in_tx`, dans sa dernière transaction ; ce
+/// désormais la variante rendue par `_in_tx`, dans sa transaction ; ce
 /// rejeu se justifiait par la visibilité entre transactions — le plan commité
 /// hors verrou. Sous les lectures verrouillantes de `_in_tx`, qui lisent le
 /// dernier état commité, `InactiveOrInvalidAccounts` y est permanent : rejeu

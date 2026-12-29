@@ -470,7 +470,7 @@ pub async fn create(
 /// Story 3.7 T1.8, amendée par la Story 15-7b1 — cette fonction n'écrit pas
 /// d'entrée d'audit propre : **la démonstration est tracée par sa synthèse**
 /// (`installation.demo_seeded`, qui porte `fiscal_year_id`), écrite dans la
-/// dernière transaction de `seed_demo`, pas par fait de domaine. *(La
+/// transaction de `seed_demo`, pas par fait de domaine. *(La
 /// comparaison d'origine avec `bulk_create_from_chart` ne tient plus :
 /// l'onboarding de production trace le chargement du plan, Story 15-7a2.)* La
 /// tx interne fait toujours les pré-checks d'overlap et de nom pour respecter
@@ -479,30 +479,41 @@ pub async fn create(
 /// **Sans la garde de l'invariant I** (Story 15-12a) : le seed crée un seul
 /// exercice dans une société neuve (`kesh-seed`), il ne peut pas produire un
 /// exercice ouvert antérieur à un exercice clos.
+///
+/// Enveloppe de [`create_for_seed_in_tx`], pour les montages de test.
 pub async fn create_for_seed(pool: &MySqlPool, new: NewFiscalYear) -> Result<FiscalYear, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
+    match create_for_seed_in_tx(&mut tx, new).await {
+        Ok(fy) => {
+            tx.commit().await.map_err(map_db_error)?;
+            Ok(fy)
+        }
+        Err(e) => {
+            tx.rollback().await.map_err(map_db_error)?;
+            Err(e)
+        }
+    }
+}
 
-    if find_overlapping(&mut tx, new.company_id, new.start_date, new.end_date)
+/// [`create_for_seed`] **dans la transaction de l'appelant** (#538) : le chargement de la
+/// démonstration écrit tout d'un bloc. Ne commite jamais.
+pub async fn create_for_seed_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    new: NewFiscalYear,
+) -> Result<FiscalYear, DbError> {
+    if find_overlapping(tx, new.company_id, new.start_date, new.end_date)
         .await?
         .is_some()
     {
-        tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::Invariant(FY_OVERLAP_KEY.to_string()));
     }
 
-    if find_by_name(&mut tx, new.company_id, &new.name)
-        .await?
-        .is_some()
-    {
-        tx.rollback().await.map_err(map_db_error)?;
+    if find_by_name(tx, new.company_id, &new.name).await?.is_some() {
         return Err(DbError::Invariant(FY_NAME_DUPLICATE_KEY.to_string()));
     }
 
-    let id = insert_fiscal_year_in_tx(&mut tx, &new).await?;
-    let fy = fetch_fiscal_year_in_tx(&mut tx, id).await?;
-
-    tx.commit().await.map_err(map_db_error)?;
-    Ok(fy)
+    let id = insert_fiscal_year_in_tx(tx, &new).await?;
+    fetch_fiscal_year_in_tx(tx, id).await
 }
 
 /// Crée un fiscal_year dans la transaction du caller **uniquement si aucun
