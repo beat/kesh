@@ -14,6 +14,7 @@
 	import { untrack } from 'svelte';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
+	import { listeHorsCadre } from './liste-hors-cadre';
 	import { CLASSE_CADRE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
@@ -812,7 +813,7 @@
 	{#if listeVisible}
 		<!-- `preventDefault` au `mousedown` : un clic sur l'avis ou sur la barre de défilement garde le
 		     focus et la saisie. L'avis est sous la liste, hors d'elle : visible sans défiler (#998). -->
-		<div class={CLASSE_CADRE} role="presentation" onmousedown={(e) => e.preventDefault()}>
+		<div class={CLASSE_CADRE} use:listeHorsCadre role="presentation" onmousedown={(e) => e.preventDefault()}>
 			<ul
 				id={listboxId}
 				class="max-h-60 overflow-auto"

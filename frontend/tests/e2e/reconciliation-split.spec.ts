@@ -673,7 +673,7 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			expect.soft(style.overflowY, 'AC6 b : le dialogue ne défile pas').toBe('visible');
 			expect.soft(style.maxHeight, 'AC6 b : le dialogue n’a pas de hauteur maximale').toBe('none');
 
-			// Le seuil de #1181 : lignes ajoutées une à une jusqu'à ce que le bouton sorte (relevé).
+			// #1181 : lignes ajoutées une à une, le bouton reste dans la fenêtre jusqu'à la cinquantième.
 			await t.modal.getByTestId('split-tx-summary').click();
 			let seuil = 'jamais (50 lignes)';
 			for (let n = 6; n <= 50; n++) {
@@ -687,6 +687,11 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			const ligne = `R0 (h) seuil_1181=${seuil}`;
 			console.log(ligne);
 			await testInfo.attach('R0 (h) seuil', { body: ligne, contentType: 'text/plain' });
+			expect(seuil, '#1181 : Éclater reste en vue').toBe('jamais (50 lignes)');
+			await t.modal.getByTestId('split-row-49').scrollIntoViewIfNeeded();
+			await champCompte(t.modal, 49).focus();
+			await expect(optionsDeCompte(t.modal, 49).first()).toBeInViewport();
+			await page.screenshot({ path: r0Capture(testInfo, 'h-cinquante-lignes-liste') });
 		});
 	});
 });
