@@ -1170,8 +1170,9 @@
 	<!-- Story 48-12b (table A) — UN `<fieldset disabled>` enveloppe tous les contrôles qui
 	     écrivent la saisie ; figé en E2, E3, E5, E6, E8, E9, sans rien vider. Atténué quand il
 	     est figé : un champ inactif doit aussi en avoir l'air (recette visuelle). -->
+	<!-- Pas de `m-0` : il annulerait l'espacement que le parent donne (`space-y`), et la remise à zéro du navigateur est déjà faite. -->
 	<fieldset
-		class="m-0 min-w-0 space-y-4 border-0 p-0 disabled:opacity-60"
+		class="min-w-0 space-y-4 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
 		data-testid="supplier-invoice-entry"
 	>
@@ -1179,7 +1180,7 @@
 	     s'affiche est ce qui part. Création et complétion : celle de l'année de la date tant que la
 	     bascule n'est pas touchée ; édition : celle du brouillon. Montrée à toute société (la
 	     convention sert aux totaux en toute année). -->
-	<fieldset class="m-0 border-0 p-0" data-testid="supplier-invoice-prices">
+	<fieldset class="border-0 p-0" data-testid="supplier-invoice-prices">
 		<legend class="text-sm font-medium">{i18nMsg('supplier-invoices-prices-label', 'Prix de la pièce')}</legend>
 		<div class="mt-1 inline-flex overflow-hidden rounded border border-border text-sm" role="radiogroup">
 			<label class="flex cursor-pointer items-center gap-1 px-3 py-1" class:bg-muted={!pricesIncludeVat}>

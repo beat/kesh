@@ -264,9 +264,9 @@ describe('wise-labels — genre et « ce qui sera fait » (Story 39-11d2)', () =
 		);
 	});
 
-	it('« frais » après une sous-ligne FEE-, rien sinon', () => {
+	it('« frais » après une sous-ligne FEE-, la part du solde après une autre, rien sans identifiant', () => {
 		expect(wiseLineLabel(t({ transactionId: 'FEE-CARD-1' }))).toBe('frais');
-		expect(wiseLineLabel(t({ transactionId: 'CARD-1' }))).toBeNull();
+		expect(wiseLineLabel(t({ transactionId: 'CARD-1', currency: 'USD' }))).toBe('part du solde en USD');
 		expect(wiseLineLabel(t({ transactionId: null }))).toBeNull();
 	});
 });

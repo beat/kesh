@@ -222,7 +222,7 @@ describe('JournalEntryForm — saisie non enregistrée (#1317)', () => {
 
 	it('relecture L3 : une ligne vide ajoutée ne retient rien', async () => {
 		mount();
-		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Ajouter une ligne' }));
 		expect(leave()).toBe(false);
 	});
 

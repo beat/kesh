@@ -328,11 +328,14 @@ describe('insertion (AC-3)', () => {
 		await achat('1000000000001');
 		const refus = screen.getByTestId('vat-assistant-amount-too-large');
 		expect(montant().getAttribute('aria-describedby')).toContain(refus.id);
+		// Story 125-13 : un montant refusé reste aligné à droite.
+		expect([...montant().classList]).toEqual(expect.arrayContaining(['text-right', 'border-destructive']));
 		expect(insert().disabled).toBe(true);
 		await fireEvent.input(montant(), { target: { value: '100' } });
 		expect(insert().disabled).toBe(false);
 		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '1000000000001' } });
 		expect(screen.getByTestId('vat-assistant-invoiced-vat-too-large')).toBeTruthy();
+		expect(screen.getByTestId('vat-assistant-invoiced-vat').classList.contains('text-right')).toBe(true);
 		expect(insert().disabled).toBe(true);
 		expect(postMock).not.toHaveBeenCalled();
 	});
@@ -941,6 +944,7 @@ describe('devise (AC-5)', () => {
 		const msg = screen.getByTestId('vat-assistant-fx-rate-invalid');
 		expect(msg.getAttribute('role')).toBe('alert');
 		expect(screen.getByTestId('vat-assistant-fx-rate').getAttribute('aria-invalid')).toBe('true');
+		expect(screen.getByTestId('vat-assistant-fx-rate').classList.contains('text-right')).toBe(true);
 		expect(insert().disabled).toBe(true);
 		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(msg.id);
 	});

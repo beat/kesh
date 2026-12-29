@@ -585,7 +585,11 @@ export function wiseFailedLabel(code: string, details?: unknown): string {
 	return providerFailedLabel(code, details);
 }
 
-/** Le texte après une sous-ligne d'un paiement groupé : « frais » pour une ligne `FEE-…`, rien sinon. */
+/** Le texte après une sous-ligne d'un paiement groupé : « frais » pour une ligne `FEE-…`, sinon la part prise sur le
+ *  solde de sa devise ; rien sans identifiant. */
 export function wiseLineLabel(t: ProviderReviewTransaction): string | null {
-	return t.transactionId?.startsWith('FEE-') ? i18nMsg('wise-line-fee', 'frais') : null;
+	if (!t.transactionId) return null;
+	return t.transactionId.startsWith('FEE-')
+		? i18nMsg('wise-line-fee', 'frais')
+		: i18nMsg('wise-line-balance-part', 'part du solde en { $currency }', { currency: t.currency });
 }

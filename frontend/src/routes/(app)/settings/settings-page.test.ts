@@ -303,6 +303,17 @@ describe('page Paramètres — erreurs du verrou de période (Story 28-2, A1/A2)
 		expect(envoyer.disabled).toBe(false);
 	});
 
+	it('bloc Déverrouiller : la date dit qu’elle recule le verrou, et ce que fait une date vide (Story 125-13)', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(verrouillee());
+		const { findByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('books-lock-release-toggle'));
+		const date = container.querySelector('#books-unlock-through') as HTMLInputElement;
+		expect(date.labels![0].textContent!.trim()).toBe("Reculer le verrou jusqu'au");
+		const aide = await findByTestId('books-unlock-through-help');
+		expect(date.getAttribute('aria-describedby')).toBe(aide.id);
+		expect(aide.textContent!.trim()).toBe('Laissez la date vide pour retirer le verrou.');
+	});
+
 	it('A1 — verrouillage refusé par une ApiError → son message', async () => {
 		const erreur = await verrouiller(REFUS);
 		expect(erreur.textContent).toBe(REFUS.message);

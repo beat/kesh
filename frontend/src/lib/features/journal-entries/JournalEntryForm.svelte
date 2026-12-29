@@ -1534,8 +1534,9 @@
 	     La confirmation de remplacement de l'assistant (modale en fin de fichier) n'y est
 	     pas : c'est un dialogue à part, dont le composant `Dialog` du projet (78-3) rend
 	     le reste de l'écran inactif. -->
+	<!-- Pas de `m-0` : il annulerait l'espacement que le parent donne (`space-y`), et la remise à zéro du navigateur est déjà faite. -->
 	<fieldset
-		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
+		class="min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
 		data-testid="journal-entry-fields"
 	>
@@ -2092,7 +2093,7 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="button" variant="outline" size="sm" onclick={addLine} disabled={amountsFrozen}>
 			<Plus class="w-4 h-4 mr-1" />
-			{i18nMsg('journal-entry-form-add-line', '+ Ajouter une ligne')}
+			{i18nMsg('journal-entry-form-add-line', 'Ajouter une ligne')}
 		</Button>
 		{#if differencePlan.kind === 'line' && !amountsFrozen}
 			<Button

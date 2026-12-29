@@ -532,7 +532,7 @@
 							data-testid="vat-assistant-amount"
 							aria-invalid={amountIssue !== null ? 'true' : undefined}
 							aria-describedby={amountIssue !== null ? `${uid}-amount-issue` : undefined}
-							class={amountIssue !== null ? 'border-destructive' : 'tabular-nums text-right'}
+							class={['tabular-nums text-right', amountIssue !== null && 'border-destructive']}
 							placeholder="0.00"
 						/>
 						{#if fxCurrency !== null}
@@ -575,7 +575,7 @@
 								data-testid="vat-assistant-invoiced-vat"
 								aria-invalid={invoicedIssue !== null ? 'true' : undefined}
 								aria-describedby={invoicedIssue !== null ? `${uid}-invoiced-issue` : `${uid}-invoiced-hint`}
-								class={invoicedIssue !== null ? 'border-destructive' : 'tabular-nums text-right'}
+								class={['tabular-nums text-right', invoicedIssue !== null && 'border-destructive']}
 								placeholder="0.00"
 							/>
 							<!-- Revue de code P1 (L-2) : la TVA facturée se lit, comme le montant, dans la devise de la pièce. -->
@@ -672,7 +672,7 @@
 							}}
 							aria-invalid={fxRateInvalid ? 'true' : undefined}
 							aria-describedby={fxRateInvalid ? `${uid}-fx-rate-invalid` : undefined}
-							class={fxRateInvalid ? 'border-destructive' : 'tabular-nums text-right'}
+							class={['tabular-nums text-right', fxRateInvalid && 'border-destructive']}
 							placeholder="0.0000"
 						/>
 						{#if fxRateInvalid}

@@ -654,8 +654,9 @@
 	     écrivent la saisie (date, comptes, montants, cours, CHF, frais) ; figé en K2a, K2b,
 	     K3, K5, K6, sans rien vider. Atténué : un champ inactif doit en avoir l'air. L'aperçu,
 	     les avis (K5, K6) et leurs boutons sont hors du fieldset, donc actifs. -->
+	<!-- Pas de `m-0` : il annulerait l'espacement que le parent donne (`space-y`), et la remise à zéro du navigateur est déjà faite. -->
 	<fieldset
-		class="m-0 min-w-0 border-0 p-0 disabled:opacity-60"
+		class="min-w-0 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
 		data-testid="conversion-fields"
 	>

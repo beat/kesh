@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : les douze stories sont réunies. La tête figée de l'Epic 124 est reprise à `7a4faa3d8`, Epic 123 compris. Gate et E2E complets restent à jouer.
+**État de la réunion** : douze stories sont réunies ; la 125-13 (`story/solde-5k`) reste à relire et à réunir. La tête figée de l'Epic 124 est reprise à `7a4faa3d8`, Epic 123 compris. Gate et E2E complets restent à jouer.
 
 ## ⚠️ Changement de l'API
 
@@ -44,6 +44,7 @@ Solder des défauts anciens, de toute origine : tests manquants, outillage de re
 | 125-10 Messages et petits composants | #1202, #1704, #1707, #1768, #1774, #1790, #1829 | — | #1871 | — |
 | 125-11 Duplications du serveur | #1513, #1515, #1516, #1517, #1522, #1523, #1529 | #1520 | — | — |
 | 125-12 Duplications et charte des écrans | #1519, #1527, #1528 | #1526, #1532, #2277, #2278, #2280 | — | — |
+| 125-13 Présentation vue aux captures | sans issue : six défauts d'affichage | — | — | — |
 
 Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sorties : 94 issues.
 
@@ -88,6 +89,8 @@ Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sor
 - **#1526** : donner aux fenêtres de contacts et de produits le pied gris des autres. Recommandé ; sinon, fermer l'issue.
 - **#1527** : un compte archivé est atténué au bilan, pas au compte de résultat. L'atténuer aussi au résultat est recommandé ; #1527 se ferme dans les deux cas.
 - **#2277, #2280** : la charte veut une page pour une saisie à plusieurs lignes. Garder les fenêtres jusqu'au chantier de la charte est recommandé.
+- **125-13, postes ouverts** : le motif d'une ligne sans case ne se lit qu'au survol. Ajouter trois textes courts est recommandé.
+- **125-13, espace insécable** : le catalogue français écrit ses 372 « avec un espace ordinaire, et la ligne peut se couper après. Passer tout le catalogue à l'espace insécable, dans une story à part, est recommandé.
 - **#2278** : chaque ligne a jusqu'à quatre boutons en texte. Les garder visibles est recommandé.
 
 ## À relire en premier

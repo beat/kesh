@@ -416,7 +416,7 @@ describe('JournalEntryForm — multi-devises', () => {
 		await fireEvent.input(document.getElementById('entry-description')!, {
 			target: { value: 'Écriture USD' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Ajouter une ligne' }));
 		await pick(1, '1022');
 		await waitFor(() => expect(val('journal-entry-line-fx-rate-1')).toBe('0.8846'));
 		await fireEvent.input(screen.getByTestId('journal-entry-line-fx-debit-1'), { target: { value: '100' } });
@@ -549,7 +549,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 
 	it('#1324 : en édition, le cours lu pour une ligne ajoutée ne remplace pas celui d’une ligne relue', async () => {
 		mountEdit(cache());
-		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Ajouter une ligne' }));
 		await pick(2, '1022');
 		await waitFor(() => expect(val('journal-entry-line-fx-rate-2')).toBe('0.8846'));
 		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
@@ -558,7 +558,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 
 	it('#1324 : retirer une ligne au-dessus déplace le message de refus avec sa ligne', async () => {
 		mount();
-		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Ajouter une ligne' }));
 		await fireEvent.input(document.getElementById('entry-description')!, { target: { value: 'Écriture USD' } });
 		await pick(1, '1022');
 		await waitFor(() => expect(val('journal-entry-line-fx-rate-1')).toBe('0.8846'));

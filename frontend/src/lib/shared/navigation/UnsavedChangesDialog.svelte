@@ -41,7 +41,7 @@
 			}}
 			class="bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-[55] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 text-sm ring-1 outline-none sm:max-w-sm"
 		>
-			<AlertDialog.Title class="text-base leading-none font-medium">
+			<AlertDialog.Title class="text-base leading-snug font-medium">
 				{unknownOutcome ?? i18nMsg('common-unsaved-changes-title', 'Vous avez des modifications non enregistrées')}
 			</AlertDialog.Title>
 			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

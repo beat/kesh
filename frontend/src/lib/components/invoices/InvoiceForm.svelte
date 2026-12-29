@@ -1597,9 +1597,10 @@
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
+	<!-- Pas de `m-0` : il annulerait l'espacement que le parent donne (`space-y`), et la remise à zéro du navigateur est déjà faite. -->
 	<fieldset
 		bind:this={fieldsEl}
-		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
+		class="min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={unknownOutcome || externalPhase !== null}
 		data-testid="invoice-fields"
 	>

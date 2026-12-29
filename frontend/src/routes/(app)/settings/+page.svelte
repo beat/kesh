@@ -1447,12 +1447,15 @@
 			</div>
 
 			{#if showUnlock}
-				<div class="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
+				<div class="mt-3 flex flex-wrap items-start gap-2 border-t border-border pt-3">
 					<div>
 						<label for="books-unlock-through" class="block text-sm font-medium mb-1">
-							{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
+							{msg('settings-books-lock-release-through', 'Reculer le verrou jusqu\'au')}
 						</label>
-						<Input id="books-unlock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={unlockThrough} />
+						<Input id="books-unlock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={unlockThrough} aria-describedby="books-unlock-through-help" />
+						<p id="books-unlock-through-help" class="mt-1 text-xs text-text-muted" data-testid="books-unlock-through-help">
+							{msg('settings-books-lock-release-help', 'Laissez la date vide pour retirer le verrou.')}
+						</p>
 					</div>
 					<div class="grow">
 						<label for="books-unlock-motif" class="block text-sm font-medium mb-1">
@@ -1471,15 +1474,18 @@
 							</p>
 						{/if}
 					</div>
-					<Button
-						size="sm"
-						variant="destructive"
-						onclick={submitUnlock}
-						disabled={lockBusy || unlockMotifError !== null}
-						data-testid="books-lock-release-submit"
-					>
-						{msg('settings-books-lock-release', 'Déverrouiller')}
-					</Button>
+					<!-- Aligné sur les champs, et non sur le bas du bloc : l'avis du motif ne le décale pas. -->
+					<div class="mt-7">
+						<Button
+							size="sm"
+							variant="destructive"
+							onclick={submitUnlock}
+							disabled={lockBusy || unlockMotifError !== null}
+							data-testid="books-lock-release-submit"
+						>
+							{msg('settings-books-lock-release', 'Déverrouiller')}
+						</Button>
+					</div>
 				</div>
 			{/if}
 		</section>
