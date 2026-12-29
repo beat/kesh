@@ -1455,6 +1455,30 @@ async fn les_gels_refusent_comme_pour_kesh(pool: MySqlPool) {
 // La liste, les droits, la forme, la base
 // ---------------------------------------------------------------------------
 
+/// #2316 — l'original d'une facture créée comme émise ailleurs ne se retire pas :
+/// Kesh n'en produit jamais le PDF.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_original_d_une_facture_emise_ailleurs_ne_se_retire_pas(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = id_de(&a.creee(&a.simple("WEB-1")).await);
+    let (s, b) = a.joindre(id, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    a.validee(id).await;
+    let avant = a.facture(id).await;
+    let (s, b) = lire_reponse(
+        a.c.client
+            .delete(format!(
+                "{}/api/v1/invoices/{id}/original-pdf",
+                a.c.base_url
+            ))
+            .bearer_auth(&a.c.admin),
+    )
+    .await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "INVOICE_CREATED_AS_EXTERNAL");
+    assert_eq!(a.facture(id).await, avant);
+}
+
 /// AC2 — `createdAsExternal` dit la création, non l'origine du PDF.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_liste_marque_l_externe(pool: MySqlPool) {
@@ -1477,30 +1501,6 @@ async fn la_liste_marque_l_externe(pool: MySqlPool) {
     assert!(a.facture(kesh).await.get("external").is_none());
 }
 
-/// AC13 — Comptable : oui ; Consultation et clé `read` : `403`.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn les_droits(pool: MySqlPool) {
-    let a = monter(&pool).await;
-    let cid = a.cid();
-    let creer = async |nom: &str, role: Role| {
-        let texte = role.as_str().to_string();
-        let u = users::create(
-            &pool,
-            NewUser {
-                username: nom.into(),
-                password_hash: "$argon2id$v=19$m=19456,t=2,p=1$fake$fake".into(),
-                role,
-                active: true,
-                company_id: cid,
-                email: None,
-            },
-        )
-        .await
-        .unwrap();
-        forge_jwt(u.id, &texte, cid)
-    };
-    let consultation = creer("lecteur", Role::Consultation).await;
-    let comptable = creer("comptable", Role::Comptable).await;
 /// #2315 — la marque et le filtre `originalPdfMissing` : l'externe sans son PDF, à
 /// tout statut, et l'original d'une facture de Kesh détaché par une correction ;
 /// ni une facture de Kesh sans PDF, ni un original joint.
@@ -1560,6 +1560,30 @@ async fn la_liste_montre_les_originaux_manquants(pool: MySqlPool) {
     }
 }
 
+/// AC13 — Comptable : oui ; Consultation et clé `read` : `403`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_droits(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let cid = a.cid();
+    let creer = async |nom: &str, role: Role| {
+        let texte = role.as_str().to_string();
+        let u = users::create(
+            &pool,
+            NewUser {
+                username: nom.into(),
+                password_hash: "$argon2id$v=19$m=19456,t=2,p=1$fake$fake".into(),
+                role,
+                active: true,
+                company_id: cid,
+                email: None,
+            },
+        )
+        .await
+        .unwrap();
+        forge_jwt(u.id, &texte, cid)
+    };
+    let consultation = creer("lecteur", Role::Consultation).await;
+    let comptable = creer("comptable", Role::Comptable).await;
     let (_, lecture) =
         create_key_via_http(&a.c.client, &a.c.base_url, &a.c.admin, "lecture", "read").await;
     let demande = a.simple("WEB-1");

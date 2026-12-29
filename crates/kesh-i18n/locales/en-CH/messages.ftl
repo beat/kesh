@@ -1024,6 +1024,7 @@ error-invoice-pdf-not-frozen = This invoice has no frozen PDF yet: its next down
 error-invoice-pdf-integrity = The issued PDF of this invoice has been altered: the file { $sha256 }.pdf in the documents directory (KESH_DOCUMENTS_DIR) no longer matches its fingerprint. An administrator can restore it from the backup of that directory; failing that, they can move it out of that directory, then refreeze the invoice.
 error-invoice-pdf-integrity-cancelled = The issued PDF of this cancelled invoice has been altered: the file { $sha256 }.pdf in the documents directory (KESH_DOCUMENTS_DIR) no longer matches its fingerprint. Only restoring it from the backup of that directory repairs it.
 error-invoice-pdf-integrity-original = The original PDF of this invoice has been altered: the file { $sha256 }.pdf in the documents directory (KESH_DOCUMENTS_DIR) no longer matches its fingerprint. An administrator can restore it from the backup; an accountant or an administrator can also attach the same file again (a draft is validated first).
+error-invoice-pdf-integrity-removal = The original PDF was not removed: the PDF that Kesh had produced for this invoice has been altered. The file { $sha256 }.pdf in the documents directory (KESH_DOCUMENTS_DIR) no longer matches its fingerprint. An administrator can restore it from the backup; then remove the original PDF.
 invoice-pdf-error-invoice-not-pdf-ready = The invoice is not ready for PDF generation.
 invoice-pdf-error-pdf-generation-failed = PDF generation failed. Please try again later.
 invoice-pdf-error-popup-blocked = Pop-up blocked by the browser — please allow pop-ups to download the PDF.
@@ -3233,6 +3234,16 @@ invoices-original-pdf-joined-at-label = Original PDF attached on
 invoices-original-pdf-missing = Original missing
 invoices-original-pdf-missing-draft = Original missing: attach it after validation.
 invoices-original-pdf-draft-note = The original PDF is kept. If you change the customer, the date or an amount, Kesh detaches it: attach the right one after validation.
+invoices-original-pdf-remove = Remove the original PDF
+invoices-original-pdf-remove-message = The invoice will take back the PDF that Kesh had produced. If there was none, Kesh will produce one at the next download or sending.
+invoices-original-pdf-remove-message-cancelled = The invoice will take back the PDF that Kesh had produced. If there was none, it will no longer have a PDF: Kesh does not produce one for a cancelled invoice.
+invoices-original-pdf-remove-kept = The removed PDF will stay among the journal entry’s documents.
+invoices-original-pdf-confirm-remove = Remove
+invoices-original-pdf-removing = Removing…
+invoices-original-pdf-removed = Original PDF removed.
+invoices-original-pdf-removed-kept = Original PDF removed. It is among the journal entry’s documents.
+invoices-original-pdf-already-removed = The invoice already has no original PDF.
+invoices-original-pdf-remove-unknown = The response did not arrive: the PDF may have been removed. Trying again is safe.
 invoice-pdf-refreeze-button = Refreeze the document
 invoice-pdf-refreeze-title = Refreeze the document?
 invoice-pdf-refreeze-body = The issued PDF file of this invoice cannot be found. Refreezing produces a NEW document, with today's data and the client's current language: it is not the original. The action is recorded in the audit log, with the fingerprint of the old document and of the new one.
@@ -7888,10 +7899,12 @@ audit-log-action-journal-entry-document-deleted = Journal entry document deleted
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
 error-invoice-pdf-gone-original = The original PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). An administrator can restore it from the backup; an accountant or an administrator can also attach the same file again (a draft is validated first).
+error-invoice-pdf-gone-removal = The original PDF was not removed: the PDF that Kesh had produced for this invoice cannot be found. The file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). An administrator can restore it from the backup; then remove the original PDF.
 error-invoice-original-pdf-invalid = This file is not a PDF: choose the original PDF of the invoice.
 error-invoice-original-pdf-emailed = Kesh has already sent this invoice by e-mail: the PDF that was sent remains the invoice’s PDF. Attach another document to the invoice’s journal entry.
 error-invoice-original-pdf-different = This invoice already has another PDF. To replace it, ask for it explicitly. Attach another document to the invoice’s journal entry.
 error-invoice-original-pdf-missing = This invoice was issued outside Kesh: Kesh does not produce its PDF. An accountant or an administrator can attach its original PDF; if it has disappeared, an administrator can also restore it from the backup.
+error-invoice-created-as-external = This invoice was recorded as issued outside Kesh: Kesh does not produce its PDF, and its original PDF cannot be removed. If it is not the right one, replace it.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = The “external” object is malformed: { $detail }.
 error-invoice-external-number = The “Invoice number” of an invoice issued elsewhere has 1 to 64 characters, with no control or invisible character; its digits are written 0 to 9.
@@ -7906,7 +7919,9 @@ invoices-warning-external-vat-difference = The VAT of the original invoice (CHF 
 invoices-warning-original-pdf-missing = This invoice was issued outside Kesh and does not have its original PDF yet. Attach it: Kesh does not produce one.
 # Le nom de la pièce qui garde un PDF remplacé, dans la langue de l'installation.
 invoice-replaced-pdf-filename = Invoice { $number } - PDF replaced on { $date }.pdf
+invoice-removed-pdf-filename = Invoice { $number } - PDF removed on { $date }.pdf
 audit-log-action-invoice-original-pdf-attached = Original PDF attached to an invoice
+audit-log-action-invoice-original-pdf-removed = Original PDF removed from an invoice
 
 # Story 41-5 (#235) — les écrans des pièces justificatives.
 journal-entries-pieces-title = Supporting documents

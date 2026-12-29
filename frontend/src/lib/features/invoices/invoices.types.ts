@@ -686,3 +686,14 @@ export interface OriginalPdfResponse {
 	/** La pièce de l'écriture qui garde l'ancien PDF ; `null` si son fichier manquait ou était altéré. */
 	replacedDocumentId: number | null;
 }
+
+/** La réponse de `DELETE /api/v1/invoices/{id}/original-pdf` (#2316). */
+export interface OriginalPdfRemovedResponse {
+	invoiceId: number;
+	/** `false` : la facture n'avait déjà plus d'original, rien n'a changé. */
+	removed: boolean;
+	/** La pièce de l'écriture qui garde le PDF retiré ; `null` s'il n'y en avait pas, ou si son fichier manquait. */
+	removedDocumentId: number | null;
+	/** La facture a repris le PDF que Kesh avait produit. */
+	keshPdfRestored: boolean;
+}

@@ -24,6 +24,7 @@ import {
 	getInvoiceEmailPreview,
 	listInvoiceSettlements,
 	listInvoices,
+	removeOriginalPdf,
 	sendInvoiceEmail,
 } from './invoices.api';
 
@@ -66,7 +67,6 @@ describe('invoices.api — filtre paused (21-6a)', () => {
 		expect(apiClient.get).toHaveBeenCalledWith('/api/v1/invoices?paused=paused');
 	});
 
-	it('sérialise ?paused=not-paused', async () => {
 	it('sérialise ?originalPdfMissing=true, et rien sans ce filtre (#2315)', async () => {
 		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({ items: [], total: 0 });
 		await listInvoices({ originalPdfMissing: true });
@@ -75,6 +75,7 @@ describe('invoices.api — filtre paused (21-6a)', () => {
 		expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/invoices');
 	});
 
+	it('sérialise ?paused=not-paused', async () => {
 		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
 		await listInvoices({ paused: 'not-paused' });
 		expect(apiClient.get).toHaveBeenCalledWith('/api/v1/invoices?paused=not-paused');
@@ -181,5 +182,12 @@ describe('invoices.api — PDF d’origine (115-2b)', () => {
 		const form = put.mock.calls[0][1] as FormData;
 		expect([...form.keys()]).toEqual(['file']);
 		expect((form.get('file') as File).name).toBe('facture.pdf');
+	});
+
+	it('#2316 : retirer appelle DELETE, sans rejeu', async () => {
+		const supprimer = apiClient.delete as ReturnType<typeof vi.fn>;
+		supprimer.mockReset().mockResolvedValue({ removed: true });
+		await removeOriginalPdf(42);
+		expect(supprimer).toHaveBeenCalledWith('/api/v1/invoices/42/original-pdf', undefined, { retry: false });
 	});
 });

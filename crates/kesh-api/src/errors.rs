@@ -321,6 +321,9 @@ pub enum MotifPdfDisparu {
     Annulee,
     /// PDF d'origine : restaurer, ou joindre de nouveau le même fichier.
     Original,
+    /// PDF de Kesh que le retrait d'un original doit rendre (#2316) : restaurer,
+    /// puis retirer. La facture étant externe, rien ne se refige.
+    Retrait,
 }
 
 impl MotifPdfDisparu {
@@ -342,6 +345,12 @@ impl MotifPdfDisparu {
                 "error-invoice-pdf-gone-original",
                 format!(
                     "Le PDF d’origine de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
+                ),
+            ),
+            Self::Retrait => (
+                "error-invoice-pdf-gone-removal",
+                format!(
+                    "Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture est introuvable. Le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine."
                 ),
             ),
         };
@@ -369,6 +378,12 @@ impl MotifPdfDisparu {
                 "error-invoice-pdf-integrity-original",
                 format!(
                     "Le PDF d’origine de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
+                ),
+            ),
+            Self::Retrait => (
+                "error-invoice-pdf-integrity-removal",
+                format!(
+                    "Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture a été altéré. Le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine."
                 ),
             ),
         };
@@ -825,6 +840,11 @@ pub enum AppError {
     /// ne le fait jamais.
     #[error("PDF d'origine absent")]
     InvoiceOriginalPdfMissing,
+
+    /// Retirer l'original d'une facture créée comme émise ailleurs (409, #2316) :
+    /// Kesh n'en produit jamais le PDF.
+    #[error("retrait du PDF d'origine refusé : facture créée comme émise ailleurs")]
+    InvoiceCreatedAsExternal,
 
     // --- Story 115-3b (#1609) — créer une facture émise ailleurs ---
     /// Le numéro donné est hors de sa règle : longueur, caractère invisible, chiffre
@@ -5872,6 +5892,15 @@ impl IntoResponse for AppError {
                 &t(
                     "error-invoice-original-pdf-missing",
                     "Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde.",
+                ),
+            ),
+            // #2316 — retirer un PDF d'origine.
+            AppError::InvoiceCreatedAsExternal => build_response(
+                StatusCode::CONFLICT,
+                "INVOICE_CREATED_AS_EXTERNAL",
+                &t(
+                    "error-invoice-created-as-external",
+                    "Cette facture a été enregistrée comme émise hors de Kesh : Kesh ne produit pas son PDF, et son PDF d’origine ne se retire pas. S’il n’est pas le bon, remplacez-le.",
                 ),
             ),
             // Story 115-3b (#1609) — une facture émise ailleurs.

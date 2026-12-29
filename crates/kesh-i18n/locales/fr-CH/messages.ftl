@@ -1096,6 +1096,7 @@ error-invoice-pdf-not-frozen = Cette facture n'a pas encore de PDF figé : son p
 error-invoice-pdf-integrity = Le PDF émis de cette facture a été altéré : le fichier { $sha256 }.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut l’écarter de ce répertoire, puis refiger la facture.
 error-invoice-pdf-integrity-cancelled = Le PDF émis de cette facture annulée a été altéré : le fichier { $sha256 }.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Seule sa restauration depuis la sauvegarde de ce répertoire le répare.
 error-invoice-pdf-integrity-original = Le PDF d’origine de cette facture a été altéré : le fichier { $sha256 }.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord).
+error-invoice-pdf-integrity-removal = Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture a été altéré. Le fichier { $sha256 }.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine.
 invoice-pdf-error-invoice-not-pdf-ready = La facture n'est pas prête pour la génération PDF.
 invoice-pdf-error-pdf-generation-failed = Échec de la génération du PDF. Réessayez ultérieurement.
 invoice-pdf-error-popup-blocked = Pop-up bloqué par le navigateur — autorisez les pop-ups pour télécharger le PDF.
@@ -3387,6 +3388,16 @@ invoices-original-pdf-joined-at-label = PDF d’origine joint le
 invoices-original-pdf-missing = Original manquant
 invoices-original-pdf-missing-draft = Original manquant : joignez-le après la validation.
 invoices-original-pdf-draft-note = Le PDF d’origine est gardé. Si vous changez le client, la date ou un montant, Kesh le détache : vous joindrez le bon après la validation.
+invoices-original-pdf-remove = Retirer le PDF d’origine
+invoices-original-pdf-remove-message = La facture reprendra le PDF que Kesh avait produit. S’il n’y en avait pas, Kesh en produira un au prochain téléchargement ou envoi.
+invoices-original-pdf-remove-message-cancelled = La facture reprendra le PDF que Kesh avait produit. S’il n’y en avait pas, elle n’aura plus de PDF : Kesh n’en produit pas pour une facture annulée.
+invoices-original-pdf-remove-kept = Le PDF retiré restera parmi les pièces de l’écriture.
+invoices-original-pdf-confirm-remove = Retirer
+invoices-original-pdf-removing = Retrait en cours…
+invoices-original-pdf-removed = PDF d’origine retiré.
+invoices-original-pdf-removed-kept = PDF d’origine retiré. Il est parmi les pièces de l’écriture.
+invoices-original-pdf-already-removed = La facture n’a déjà plus de PDF d’origine.
+invoices-original-pdf-remove-unknown = La réponse n’est pas arrivée : le PDF est peut-être retiré. Recommencer est sans danger.
 invoice-pdf-refreeze-button = Refiger le document
 invoice-pdf-refreeze-title = Refiger le document ?
 invoice-pdf-refreeze-body = Le fichier du PDF émis de cette facture est introuvable. Refiger produit un NOUVEAU document, avec les données et la langue du client d'aujourd'hui : ce n'est pas l'original. Le geste est tracé au journal d'audit, avec l'empreinte de l'ancien document et celle du nouveau.
@@ -7987,10 +7998,12 @@ audit-log-action-journal-entry-document-deleted = Pièce d’écriture effacée
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
 error-invoice-pdf-gone-original = Le PDF d’origine de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord).
+error-invoice-pdf-gone-removal = Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture est introuvable. Le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine.
 error-invoice-original-pdf-invalid = Ce fichier n’est pas un PDF : choisissez le PDF d’origine de la facture.
 error-invoice-original-pdf-emailed = Kesh a déjà envoyé cette facture par e-mail : le PDF envoyé reste celui de la facture. Un autre document se joint à l’écriture de la facture.
 error-invoice-original-pdf-different = Cette facture a déjà un autre PDF. Pour le remplacer, demandez-le expressément. Un autre document se joint à l’écriture de la facture.
 error-invoice-original-pdf-missing = Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde.
+error-invoice-created-as-external = Cette facture a été enregistrée comme émise hors de Kesh : Kesh ne produit pas son PDF, et son PDF d’origine ne se retire pas. S’il n’est pas le bon, remplacez-le.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = L’objet « external » est mal formé : { $detail }.
 error-invoice-external-number = Le « Numéro de la facture » d’une facture émise ailleurs compte de 1 à 64 caractères, sans caractère de contrôle ni caractère invisible ; ses chiffres s’écrivent de 0 à 9.
@@ -8005,7 +8018,9 @@ invoices-warning-external-vat-difference = La TVA de la facture d’origine (CHF
 invoices-warning-original-pdf-missing = Cette facture a été émise hors de Kesh et n’a pas encore son PDF d’origine. Joignez-le : Kesh n’en produit pas.
 # Le nom de la pièce qui garde un PDF remplacé, dans la langue de l'installation.
 invoice-replaced-pdf-filename = Facture { $number } - PDF remplacé le { $date }.pdf
+invoice-removed-pdf-filename = Facture { $number } - PDF retiré le { $date }.pdf
 audit-log-action-invoice-original-pdf-attached = PDF d’origine joint à une facture
+audit-log-action-invoice-original-pdf-removed = PDF d’origine retiré d’une facture
 
 # Story 41-5 (#235) — les écrans des pièces justificatives.
 journal-entries-pieces-title = Pièces justificatives

@@ -59,8 +59,8 @@ Rien à faire~: chaque geste change l'état.
     \item Le bouton \emph{Supprimer} n'apparaît que sur un brouillon, et pour l'administrateur seulement. % R474
     \item Dans la liste des factures, sur la page d'une facture et dans l'échéancier, le rôle \emph{Consultation} ne voit ni les boutons ni les icônes des gestes qui lui sont refusés~; s'il ouvre l'adresse d'une page de saisie de facture, Kesh le renvoie à la liste des factures. % R1711
     \item Un ancien favori qui triait sur le hors taxe retombe sur le tri par date~; dans l'échéancier, sur le tri par échéance. % R448
-    \item Le pied du formulaire d'une facture, comme celui de sa fiche, montre le \emph{Net}, la TVA de chaque taux, le \emph{Brut} et le \emph{Total à payer} (\S\ref{sec:pied-facture}). % R450
     \item Dans le formulaire et sur la fiche, la colonne \emph{Total HT} donne le montant de chaque ligne, sans TVA.
+    \item Le pied du formulaire d'une facture, comme celui de sa fiche, montre le \emph{Net}, la TVA de chaque taux, le \emph{Brut} et le \emph{Total à payer} (\S\ref{sec:pied-facture}). % R450
     \item La liste des factures montre 20~factures par page, avec leur nombre («~3 factures~»). % R462
     \item S'il y a plus d'une page, la liste ajoute la plage affichée («~21--40 sur 45~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif sur la première page, \emph{Suivant} sur la dernière. % R463
     \item Quand le bouton qui a le focus s'éteint en bout de liste, le focus passe sur l'autre bouton. % R1980
@@ -932,6 +932,12 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Choisissez le fichier que le client a reçu, vérifiez son nom, puis confirmez. La fiche affiche \emph{PDF d'origine joint le}.
 \end{keshetapes}
 
+\emph{Pour retirer un PDF d'origine joint par erreur}~:
+
+\begin{keshetapes}
+    \item Dans la facture, cliquez sur \emph{Retirer le PDF d'origine}, puis confirmez par \emph{Retirer}.
+\end{keshetapes}
+
 \emph{Pour refiger un document}~:
 
 \begin{keshetapes}
@@ -960,14 +966,17 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Une facture annulée ne se refige pas~: seule la restauration du fichier la répare. % R226
     \item Un PDF d'origine se joint depuis la fiche ou par l'API, à une facture validée ou annulée, ou au brouillon d'une facture émise ailleurs, par un comptable ou un administrateur. Sur un brouillon, il ne se remplace pas. % R1914
     \item Le fichier est un PDF de 10~Mio au plus. Kesh n'en lit ni le numéro ni les montants~: vérifiez-les. % R1915
-    \item Une facture que Kesh a envoyée par e-mail garde le PDF envoyé~: la fiche n'offre plus de joindre ni de remplacer, sauf pour remettre un original disparu. % R1916
+    \item Une facture que Kesh a envoyée par e-mail garde le PDF envoyé~: la fiche n'offre plus de joindre, de remplacer ni de retirer, sauf pour remettre un original disparu. % R1916
     \item Remplacer un PDF demande en plus un exercice ouvert, suivi d'aucun exercice clôturé, et une période non verrouillée. % R1920
     \item L'ancien PDF n'est pas perdu~: il devient une pièce de l'écriture de la facture, «~Facture F-2026-0012 - PDF remplacé le 26.12.2026.pdf~». Elle se télécharge et suit la sauvegarde. Un comptable peut l'effacer comme toute pièce~; le journal d'audit en garde la trace. % R1922
     \item Dévalider la facture détache cette pièce de l'écriture supprimée~: elle passe aux pièces à rattacher. Rattachez-la à la nouvelle écriture après la validation. Tant qu'elle est à rattacher, elle s'efface même si l'exercice est clôturé ou la période verrouillée. % R1924
     \item Si le fichier de l'ancien PDF manquait ou était altéré, aucune pièce n'est créée~: seule son empreinte reste, au journal d'audit. Une écriture qui a déjà 50 pièces refuse le remplacement. % R1923
     \item Un compte de l'écriture gelé complètement empêche aussi de joindre. L'exercice clôturé, la période verrouillée et le décompte de TVA déposé le permettent. % R1917
     \item Un PDF d'origine disparu se répare~: restaurez le fichier, ou joignez de nouveau le même. Sur une facture validée ou annulée, le téléchargement est refusé, et le bouton \emph{Joindre de nouveau le PDF d'origine} paraît alors. Il en va de même d'un PDF d'origine altéré. % R1918
-    \item \keshAttention\ Un PDF d'origine se remplace, mais ne se retire pas. Joint par erreur à une facture de Kesh, il empêche Kesh de produire sa QR-facture. Si la facture avait déjà un PDF de Kesh, il est gardé avec l'écriture~: téléchargez-le, puis joignez-le à la place de l'autre. % R1993
+    \item \emph{Retirer le PDF d'origine} paraît sur une facture créée dans Kesh, validée ou annulée, que Kesh n'a pas envoyée par e-mail. Il demande le même rôle et les mêmes conditions que le remplacement. Une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}) garde son PDF d'origine~: remplacez-le. % R1993
+    \item La facture reprend le PDF que Kesh avait produit, avec sa date. S'il n'y en avait pas, ou si la facture a été dévalidée depuis, Kesh en produit un au prochain téléchargement ou envoi~; une facture annulée reste alors sans PDF.
+    \item Le PDF retiré devient une pièce de l'écriture, «~Facture F-2026-0012 - PDF retiré le 26.12.2026.pdf~». Une pièce déjà jointe y reste. Le journal d'audit inscrit le geste.
+    \item Si le fichier du PDF que Kesh avait produit a disparu ou est altéré, Kesh refuse et le nomme~: restaurez-le, puis retirez l'original.
 \end{itemize}
 
 %%── 21 ──

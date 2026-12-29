@@ -27,6 +27,8 @@ export function originalPdfState(invoice: PdfFields, gone: boolean): OriginalPdf
 		// Envoyé par Kesh, un PDF ne se change plus ; un original perdu se rend, lui, toujours.
 		if (!invoice.emailedAt) gestures.push(present ? 'replace' : 'attach');
 		if (external && present && gone) gestures.push('reattach');
+		// #2316 : seule une facture créée dans Kesh et jamais envoyée peut reprendre le PDF de Kesh.
+		if (external && !invoice.external && !invoice.emailedAt) gestures.push('remove');
 	} else if (invoice.external && !present) {
 		// Story 115-4 : un brouillon créé comme émis ailleurs reçoit son original avant la validation. `pdfOrigin` ne
 		// suffit pas : un brouillon de Kesh dont l'original s'est détaché le porte aussi.
@@ -43,5 +45,6 @@ export function originalPdfState(invoice: PdfFields, gone: boolean): OriginalPdf
 export function originalPdfGestureLabel(gesture: OriginalPdfGesture): string {
 	if (gesture === 'attach') return i18nMsg('invoices-original-pdf-attach', 'Joindre le PDF d’origine');
 	if (gesture === 'replace') return i18nMsg('invoices-original-pdf-replace', 'Remplacer par le PDF d’origine');
+	if (gesture === 'remove') return i18nMsg('invoices-original-pdf-remove', 'Retirer le PDF d’origine');
 	return i18nMsg('invoices-original-pdf-reattach', 'Joindre de nouveau le PDF d’origine');
 }

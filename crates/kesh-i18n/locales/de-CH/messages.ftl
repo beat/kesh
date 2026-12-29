@@ -1024,6 +1024,7 @@ error-invoice-pdf-not-frozen = Diese Rechnung hat noch kein festgeschriebenes PD
 error-invoice-pdf-integrity = Das ausgestellte PDF dieser Rechnung wurde verändert: Die Datei { $sha256 }.pdf im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR) entspricht nicht mehr ihrem Fingerabdruck. Ein Administrator kann sie aus der Sicherung dieses Verzeichnisses wiederherstellen; andernfalls kann er sie aus diesem Verzeichnis entfernen und die Rechnung dann neu festschreiben.
 error-invoice-pdf-integrity-cancelled = Das ausgestellte PDF dieser stornierten Rechnung wurde verändert: Die Datei { $sha256 }.pdf im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR) entspricht nicht mehr ihrem Fingerabdruck. Nur ihre Wiederherstellung aus der Sicherung dieses Verzeichnisses behebt das.
 error-invoice-pdf-integrity-original = Das Original-PDF dieser Rechnung wurde verändert: Die Datei { $sha256 }.pdf im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR) entspricht nicht mehr ihrem Fingerabdruck. Ein Administrator kann sie aus der Sicherung wiederherstellen; ein Buchhalter oder ein Administrator kann auch dieselbe Datei erneut anhängen (ein Entwurf wird zuerst validiert).
+error-invoice-pdf-integrity-removal = Das Original-PDF wurde nicht entfernt: Das PDF, das Kesh für diese Rechnung erzeugt hatte, wurde verändert. Die Datei { $sha256 }.pdf im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR) entspricht nicht mehr ihrem Fingerabdruck. Ein Administrator kann sie aus der Sicherung wiederherstellen; entfernen Sie danach das Original-PDF.
 invoice-pdf-error-invoice-not-pdf-ready = Die Rechnung ist nicht bereit für die PDF-Erzeugung.
 invoice-pdf-error-pdf-generation-failed = PDF-Erzeugung fehlgeschlagen. Bitte später erneut versuchen.
 invoice-pdf-error-popup-blocked = Pop-up vom Browser blockiert — bitte Pop-ups für das PDF erlauben.
@@ -3233,6 +3234,16 @@ invoices-original-pdf-joined-at-label = Original-PDF angehängt am
 invoices-original-pdf-missing = Original fehlt
 invoices-original-pdf-missing-draft = Original fehlt: Hängen Sie es nach der Validierung an.
 invoices-original-pdf-draft-note = Das Original-PDF bleibt erhalten. Ändern Sie den Kunden, das Datum oder einen Betrag, trennt Kesh es ab: Hängen Sie nach der Validierung das richtige an.
+invoices-original-pdf-remove = Original-PDF entfernen
+invoices-original-pdf-remove-message = Die Rechnung erhält wieder das PDF, das Kesh erzeugt hatte. Gab es keines, erzeugt Kesh beim nächsten Herunterladen oder Senden eines.
+invoices-original-pdf-remove-message-cancelled = Die Rechnung erhält wieder das PDF, das Kesh erzeugt hatte. Gab es keines, hat sie kein PDF mehr: Für eine stornierte Rechnung erzeugt Kesh keines.
+invoices-original-pdf-remove-kept = Das entfernte PDF bleibt bei den Belegen der Buchung.
+invoices-original-pdf-confirm-remove = Entfernen
+invoices-original-pdf-removing = Wird entfernt…
+invoices-original-pdf-removed = Original-PDF entfernt.
+invoices-original-pdf-removed-kept = Original-PDF entfernt. Es ist bei den Belegen der Buchung.
+invoices-original-pdf-already-removed = Die Rechnung hat bereits kein Original-PDF mehr.
+invoices-original-pdf-remove-unknown = Die Antwort ist nicht angekommen: Das PDF ist vielleicht entfernt. Es erneut zu versuchen, ist unbedenklich.
 invoice-pdf-refreeze-button = Dokument neu festschreiben
 invoice-pdf-refreeze-title = Dokument neu festschreiben?
 invoice-pdf-refreeze-body = Die Datei des ausgestellten PDF dieser Rechnung ist nicht auffindbar. Neu festschreiben erzeugt ein NEUES Dokument mit den heutigen Daten und der heutigen Sprache des Kunden: Es ist nicht das Original. Der Vorgang wird im Prüfprotokoll festgehalten, mit dem Fingerabdruck des alten und des neuen Dokuments.
@@ -7882,10 +7893,12 @@ audit-log-action-journal-entry-document-deleted = Buchungsbeleg gelöscht
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
 error-invoice-pdf-gone-original = Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung wiederherstellen; ein Buchhalter oder ein Administrator kann auch dieselbe Datei erneut anhängen (ein Entwurf wird zuerst validiert).
+error-invoice-pdf-gone-removal = Das Original-PDF wurde nicht entfernt: Das PDF, das Kesh für diese Rechnung erzeugt hatte, ist nicht auffindbar. Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung wiederherstellen; entfernen Sie danach das Original-PDF.
 error-invoice-original-pdf-invalid = Diese Datei ist kein PDF: Wählen Sie das Original-PDF der Rechnung.
 error-invoice-original-pdf-emailed = Kesh hat diese Rechnung bereits per E-Mail gesendet: Das gesendete PDF bleibt das PDF der Rechnung. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
 error-invoice-original-pdf-different = Diese Rechnung hat bereits ein anderes PDF. Um es zu ersetzen, verlangen Sie das ausdrücklich. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
 error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Ein Buchhalter oder ein Administrator kann ihr Original-PDF anhängen; ist es verschwunden, kann ein Administrator es auch aus der Sicherung wiederherstellen.
+error-invoice-created-as-external = Diese Rechnung wurde als ausserhalb von Kesh ausgestellt erfasst: Kesh erzeugt ihr PDF nicht, und ihr Original-PDF lässt sich nicht entfernen. Ist es nicht das richtige, ersetzen Sie es.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = Das Objekt «external» ist fehlerhaft: { $detail }.
 error-invoice-external-number = Die «Rechnungsnummer» einer anderswo ausgestellten Rechnung hat 1 bis 64 Zeichen, keine Steuerzeichen und keine unsichtbaren Zeichen; ihre Ziffern werden mit 0 bis 9 geschrieben.
@@ -7900,7 +7913,9 @@ invoices-warning-external-vat-difference = Die MWST der Originalrechnung (CHF { 
 invoices-warning-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt und hat noch kein Original-PDF. Hängen Sie es an: Kesh erzeugt keines.
 # Le nom de la pièce qui garde un PDF remplacé, dans la langue de l'installation.
 invoice-replaced-pdf-filename = Rechnung { $number } - PDF ersetzt am { $date }.pdf
+invoice-removed-pdf-filename = Rechnung { $number } - PDF entfernt am { $date }.pdf
 audit-log-action-invoice-original-pdf-attached = Original-PDF an eine Rechnung angehängt
+audit-log-action-invoice-original-pdf-removed = Original-PDF von einer Rechnung entfernt
 
 # Story 41-5 (#235) — les écrans des pièces justificatives.
 journal-entries-pieces-title = Belege

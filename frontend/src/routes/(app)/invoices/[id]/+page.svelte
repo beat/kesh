@@ -1748,6 +1748,8 @@
 							gone: pdfGone,
 							external: originalPdf?.external === true,
 							draft: invoice?.status === 'draft',
+							cancelled: invoice?.status === 'cancelled',
+							missing: originalPdf?.missing,
 						},
 						e.currentTarget as HTMLElement,
 					)}

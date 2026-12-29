@@ -136,6 +136,14 @@ test('remplacer le PDF de Kesh : l’ancien passe aux pièces de l’écriture',
 		expect(attachees, JSON.stringify(pieces)).toHaveLength(1);
 		const contenu = await ctx.get(`/api/v1/journal-entry-documents/${attachees[0].id}`);
 		expect((await contenu.body()).equals(deKesh)).toBe(true);
+
+		// #2316 : joint par erreur, l'original se retire ; la facture reprend le PDF de Kesh.
+		await page.getByTestId('invoice-original-pdf-remove').click();
+		await expect(page.getByTestId('original-pdf-choose')).toHaveCount(0);
+		await page.getByTestId('original-pdf-confirm').click();
+		await expect(page.getByTestId('original-pdf-dialog')).toBeHidden();
+		await expect(page.getByTestId('invoice-pdf-frozen-at')).toBeVisible();
+		expect((await telecharger(page)).equals(deKesh)).toBe(true);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
