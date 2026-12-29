@@ -95,7 +95,7 @@ async function choisirCompte(
 ) {
 	const rang = await findByTestId(`split-row-${ligne}`);
 	const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-	await fireEvent.focus(champ);
+	await fireEvent.click(champ);
 	const options = await waitFor(() => {
 		const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));
 		expect(o.length).toBeGreaterThan(0);
@@ -355,7 +355,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 	async function optionsDeLigne(r: Rendu, ligne: number): Promise<HTMLElement[]> {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		return waitFor(() => {
 			const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));
 			expect(o.length).toBeGreaterThan(0);
@@ -366,7 +366,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 	async function choisir(r: Rendu, ligne: number, numero: string) {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		// Saisir le numéro : le libellé d'un compte déjà choisi filtrerait la liste.
 		await fireEvent.input(champ, { target: { value: numero } });
 		const option = (await optionsDeLigne(r, ligne)).find((o) => o.textContent?.includes(numero));
@@ -516,7 +516,7 @@ describe('TransactionSplitModal — compte retiré de la sélection (Story 35-7,
 	async function choisir(r: Rendu, ligne: number, numero: string) {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const c = await champ(r, ligne);
-		await fireEvent.focus(c);
+		await fireEvent.click(c);
 		await fireEvent.input(c, { target: { value: numero } });
 		const options = await waitFor(() => {
 			const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));

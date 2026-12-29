@@ -600,7 +600,7 @@ describe('ContactPicker — le client change hors du champ (D1)', () => {
 });
 
 describe('ContactPicker — le brouillon gardé au départ du champ (D4, décision de Guy du 2026-11-17)', () => {
-	it('D4-a. `keepDraftOnBlur` : « Mar » tapé, champ quitté → le texte reste, le parent est prévenu ; au retour, la recherche reprend « Mar » et désigne le premier', async () => {
+	it('D4-a. `keepDraftOnBlur` : « Mar » tapé, champ quitté → le texte reste, le parent est prévenu ; au retour, rien ne s’ouvre (#2300) ; au clic, la recherche reprend « Mar » et désigne le premier', async () => {
 		const onDraftChange = vi.fn();
 		const m = monter(DUPONT, { keepDraftOnBlur: true, onDraftChange });
 		await focus(m.input);
@@ -616,7 +616,15 @@ describe('ContactPicker — le brouillon gardé au départ du champ (D4, décisi
 		expect(onDraftChange).toHaveBeenLastCalledWith(true);
 		expect(m.onSelect).not.toHaveBeenCalled();
 
+		listContactsMock.mockClear();
 		await focus(m.input);
+		await laisser();
+		expect(liste(m.container)).toBeNull();
+		expect(listContactsMock).not.toHaveBeenCalled();
+		expect(m.input.value).toBe('Mar');
+		expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+		await fireEvent.click(m.input);
 		expect(listContactsMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Mar' }));
 		await laisser();
 		expect(designees(m.container)).toEqual(['Martin Sàrl']);
@@ -625,6 +633,24 @@ describe('ContactPicker — le brouillon gardé au départ du champ (D4, décisi
 		await laisser();
 		expect(m.input.value).toBe('Martin Sàrl');
 		expect(onDraftChange).toHaveBeenLastCalledWith(false);
+	});
+
+	it.each([
+		['la flèche', async (i: HTMLInputElement) => void (await bas(i))],
+		['Entrée', async (i: HTMLInputElement) => expect(await entree(i)).toBe(false)],
+	])('D4-a bis. retour sur « Mar » gardé : %s relance sa recherche, rien n’est choisi d’office (#2300)', async (_, geste) => {
+		const m = monter(DUPONT, { keepDraftOnBlur: true });
+		await focus(m.input);
+		await saisir(m.input, 'Mar');
+		await quitter(m.input);
+		await focus(m.input);
+		listContactsMock.mockClear();
+		await geste(m.input);
+		expect(listContactsMock).toHaveBeenCalledTimes(1);
+		expect(listContactsMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Mar' }));
+		await laisser();
+		expect(designees(m.container)).toEqual(['Martin Sàrl']);
+		expect(m.onSelect).not.toHaveBeenCalled();
 	});
 
 	it('D4-b. `keepDraftOnBlur` : brouillon blanc, champ quitté → jeté (D1), le client reparaît, le parent est prévenu', async () => {

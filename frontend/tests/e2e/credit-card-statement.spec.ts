@@ -114,7 +114,7 @@ async function ecritureManuelle(page: Page, ligne: Locator, numero: string, libe
 	const modal = page.getByTestId('manual-match-modal');
 	await expect(modal).toBeVisible();
 	const champ = modal.locator('input[aria-autocomplete="list"]');
-	await champ.focus();
+	await champ.click();
 	await champ.fill(numero);
 	const option = modal.getByRole('option').filter({ hasText: numero });
 	await expect(option).toHaveCount(1);

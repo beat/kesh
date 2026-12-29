@@ -140,7 +140,7 @@ async function ouvrir() {
 
 async function pick(name: string, number: string) {
 	const input = screen.getByRole('combobox', { name });
-	await fireEvent.focus(input);
+	await fireEvent.click(input);
 	await fireEvent.input(input, { target: { value: number } });
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
@@ -923,7 +923,7 @@ describe('devise (AC-5)', () => {
 		await ouvrir();
 		await pick('Compte de charge', '1022');
 		const input = screen.getByRole('combobox', { name: 'Compte de contrepartie' });
-		await fireEvent.focus(input);
+		await fireEvent.click(input);
 		const opts = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 		expect(opts.some((o) => o.includes('1021'))).toBe(false);
 		await fireEvent.blur(input);

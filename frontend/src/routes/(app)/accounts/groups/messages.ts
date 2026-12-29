@@ -136,6 +136,12 @@ export function proposalMessageText(m: ProposalMessage): string {
 				'Ce groupe réunirait { $names } : leurs numéros ne suivent pas les dizaines. Décochez les comptes en trop, ou utilisez le mode « un seul groupe ».',
 				{ names: p.names },
 			);
+		case 'otherClass':
+			return i18nMsg(
+				'accounts-groups-msg-other-class',
+				"Sous { $parent }, d'une autre classe : { $numbers }. Vérifiez le numéro du groupe et le parent.",
+				{ numbers: p.numbers, parent: p.parent },
+			);
 		case 'reuseNotPostable':
 			return i18nMsg(
 				'accounts-groups-msg-reuse-not-postable',

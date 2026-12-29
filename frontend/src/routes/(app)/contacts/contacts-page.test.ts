@@ -936,6 +936,63 @@ describe('AC-b4 — rien ne part avant que la frappe se calme', () => {
 // Story v0174-correctifs-3 (#817, AC-3.14, AC-3.15) — le pays inconnu se signale
 // ---------------------------------------------------------------------------
 
+describe('#952 — un signe que la QR-facture refuse', () => {
+	const avis = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+
+	it('dans le nom ou l’adresse : l’avis le nomme, relié aux champs, et disparaît avec lui', async () => {
+		const contact = c({
+			id: 41,
+			name: 'Société Łódź',
+			addressStructured: { street: 'Rue des Essais', building: '7', postalCode: '1200', city: 'Genève', country: 'CH' }
+		} as Partial<ContactResponse> & { id: number; name: string });
+		repondre({}, [contact]);
+		render(Page);
+		await settle(30);
+		await ouvrirEdition();
+		expect(avis('form-name-qr'), 'Ł et ź sont du jeu').toBeNull();
+		expect(avis('form-address-qr')).toBeNull();
+
+		await saisir('form-name', 'Société 東京 東', 20);
+		expect(avis('form-name-qr')?.textContent).toContain('東 京.');
+		expect(document.getElementById('form-name')?.getAttribute('aria-describedby')).toBe('form-name-qr');
+		await saisir('form-city', 'Гене', 20);
+		expect(avis('form-address-qr')?.textContent).toContain('Г');
+		expect(document.getElementById('form-city')?.getAttribute('aria-describedby')).toBe('form-address-qr');
+
+		await saisir('form-name', 'Société', 20);
+		await saisir('form-city', 'Genève', 20);
+		expect(avis('form-name-qr')).toBeNull();
+		expect(avis('form-address-qr')).toBeNull();
+		expect(document.getElementById('form-name')?.hasAttribute('aria-describedby')).toBe(false);
+	});
+
+	it('une personne : l’avis se lit avec le prénom et le nom ; seulement fournisseur, il disparaît', async () => {
+		repondre({});
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await fireEvent.change(champ('form-type'), { target: { value: 'Personne' } });
+		await settle(20);
+		await saisir('form-firstname', '京', 20);
+		await saisir('form-lastname', 'Dupont', 20);
+		await saisir('form-city', 'Гене', 20);
+		expect(avis('form-name-qr')?.textContent).toContain('京');
+		for (const id of ['form-firstname', 'form-lastname']) {
+			expect(champ(id).getAttribute('aria-describedby')).toBe('form-name-qr');
+		}
+		expect(avis('form-address-qr')).not.toBeNull();
+
+		await fireEvent.click(document.querySelector('[data-testid="contact-form-is-supplier"]')!);
+		await settle(20);
+		expect(avis('form-name-qr'), 'client et fournisseur').not.toBeNull();
+		await fireEvent.click(document.querySelector('[data-testid="contact-form-is-client"]')!);
+		await settle(20);
+		expect(avis('form-name-qr')).toBeNull();
+		expect(avis('form-address-qr')).toBeNull();
+		expect(champ('form-firstname').hasAttribute('aria-describedby')).toBe(false);
+	});
+});
+
 describe('#817 — le pays d’une adresse', () => {
 	const ADRESSE = { street: 'Rue des Essais', building: '7', postalCode: '1200', city: 'Genève' };
 	const avis = () => document.querySelector('[data-testid="contact-country-unknown"]');

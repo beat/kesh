@@ -4,6 +4,7 @@ import Big from 'big.js';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
 	BANK_ACCOUNT_DESCRIPTION_MAX,
+	descriptionTooLongMessage,
 	bankAccountName,
 	bankAccountOptionLabel,
 	bankAccountShortId,
@@ -137,6 +138,19 @@ describe('bankAccountOptionLabel', () => {
 describe('BANK_ACCOUNT_DESCRIPTION_MAX', () => {
 	it('vaut 60, la borne de la colonne et du serveur', () => {
 		expect(BANK_ACCOUNT_DESCRIPTION_MAX).toBe(60);
+	});
+});
+
+describe('descriptionTooLongMessage (#1005)', () => {
+	it.each([
+		['', false],
+		['x'.repeat(60), false],
+		[`  ${'x'.repeat(60)}  `, false],
+		['🏦'.repeat(60), false],
+		['x'.repeat(61), true],
+		['🏦'.repeat(61), true],
+	])('%s', (texte, refusee) => {
+		expect(descriptionTooLongMessage(texte) !== null).toBe(refusee);
 	});
 });
 

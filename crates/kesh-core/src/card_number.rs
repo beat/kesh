@@ -44,15 +44,17 @@
 //! - un groupement que la liste n'a pas (American Express par quatre, 4-4-4-3 ;
 //!   Visa 13 groupé) ; Diners en seize chiffres ;
 //! - un numéro coupé entre le nom et la description : chaque champ est contrôlé seul ;
-//! - un numéro précédé de deux lettres quand le **début** de la suite forme un IBAN
-//!   valide (#1035), environ une fois sur 97 pour un pays donné. Deux cas :
-//!   - l'IBAN couvre tout le numéro (`DK 3530 1113 3330 0000` ; DK, FI, FO, GL, NL
-//!     pour seize chiffres) : rien ne le distingue d'un vrai IBAN, le refuser
-//!     refuserait aussi de vrais IBAN danois ;
-//!   - l'IBAN est plus court que le numéro (Norvège, quinze caractères ; Belgique,
-//!     seize) : il est masqué et les chiffres restants ne sont plus une carte. « no »,
-//!     pour « numéro », est le code de la Norvège, casse ignorée :
-//!     `carte no 4111 1111 1116 7006` passe, `carte n 4111 1111 1116 7006` non.
+//! - un numéro précédé de deux lettres qui forment avec **tout** le numéro un IBAN
+//!   valide (#1035), environ une fois sur 97 pour un pays donné (`DK 3530 1113 3330 0000` ;
+//!   DK, FI, FO, GL, NL pour seize chiffres) : rien ne le distingue d'un vrai IBAN, le
+//!   refuser refuserait aussi de vrais IBAN danois.
+//!
+//! Un IBAN **plus court** que le numéro (Norvège, quinze caractères ; Belgique, seize) ne le
+//! masque pas : `carte no 4111 1111 1116 7006` est refusé, quoique « no » soit le code de la
+//! Norvège. Contrepartie : un vrai IBAN de dix-huit caractères (DK, FI, FO, GL) écrit avec une
+//! espace **après** le code du pays, puis suivi de trois chiffres, est refusé si l'ensemble a la
+//! forme 4-4-4-4-3 et passe tous les contrôles d'une carte (`DK 6840 4004 4011 6247 005`,
+//! synthétique). Sous sa forme usuelle, `DK68 4040 …`, la suite n'est pas entière : il passe.
 
 /// Vrai si `c` sépare deux groupes de chiffres d'une suite candidate.
 fn is_separator(c: char) -> bool {
@@ -73,34 +75,52 @@ pub fn looks_like_card_number(text: &str) -> bool {
             i += 1;
             continue;
         }
-        // Début d'une suite : on lit ses groupes.
-        let start = i;
-        let mut groups: Vec<usize> = Vec::new();
-        let mut digits = String::new();
-        let mut separators: Vec<char> = Vec::new();
-        let mut j = i;
-        loop {
-            let group_start = j;
-            while j < chars.len() && chars[j].is_ascii_digit() {
-                digits.push(chars[j]);
-                j += 1;
-            }
-            groups.push(j - group_start);
-            // Un seul séparateur, suivi d'un chiffre : le groupe suivant.
-            if j + 1 < chars.len() && is_separator(chars[j]) && chars[j + 1].is_ascii_digit() {
-                separators.push(chars[j]);
-                j += 1;
-                continue;
-            }
-            break;
-        }
-        let end = j; // indice qui suit le dernier chiffre
-        if is_whole(&chars, start, end) && is_card_shaped(&groups, &separators, &digits) {
+        let suite = read_run(&chars, i);
+        if suite.is_card {
             return true;
         }
-        i = end;
+        i = suite.end;
     }
     false
+}
+
+/// Une suite de chiffres lue par [`read_run`].
+struct Run {
+    /// Indice qui suit son dernier chiffre.
+    end: usize,
+    /// Nombre de chiffres.
+    len: usize,
+    /// Suite entière, de la forme d'un numéro de carte.
+    is_card: bool,
+}
+
+/// Lit la suite candidate qui commence au chiffre `chars[start]` : ses groupes, sous des
+/// séparateurs uniques.
+fn read_run(chars: &[char], start: usize) -> Run {
+    let mut groups: Vec<usize> = Vec::new();
+    let mut digits = String::new();
+    let mut separators: Vec<char> = Vec::new();
+    let mut j = start;
+    loop {
+        let group_start = j;
+        while j < chars.len() && chars[j].is_ascii_digit() {
+            digits.push(chars[j]);
+            j += 1;
+        }
+        groups.push(j - group_start);
+        // Un seul séparateur, suivi d'un chiffre : le groupe suivant.
+        if j + 1 < chars.len() && is_separator(chars[j]) && chars[j + 1].is_ascii_digit() {
+            separators.push(chars[j]);
+            j += 1;
+            continue;
+        }
+        break;
+    }
+    Run {
+        end: j,
+        len: digits.len(),
+        is_card: is_whole(chars, start, j) && is_card_shaped(&groups, &separators, &digits),
+    }
 }
 
 /// Longueur maximale d'un IBAN (norme ISO 13616), et minimale d'un pays connu.
@@ -112,6 +132,11 @@ const IBAN_MIN: usize = 15;
 /// ni lettre, et lit les caractères alphanumériques ASCII qui suivent, sous des
 /// séparateurs uniques ; le plus long préfixe compacté qui est un IBAN valide est
 /// masqué, séparateurs internes laissés tels quels.
+///
+/// Sauf (#1035) si les chiffres qui suivent les deux lettres forment, **au-delà de l'IBAN**, un
+/// numéro de carte entier : « carte no 4111 … » n'est pas un IBAN norvégien. Un IBAN suisse ou
+/// liechtensteinois n'est jamais dans ce cas : il a dix-neuf caractères après le code pays, et
+/// aucun numéro de carte n'a plus de dix-neuf chiffres.
 fn mask_ibans(chars: &[char]) -> Vec<char> {
     let mut out = chars.to_vec();
     let mut i = 0;
@@ -143,7 +168,15 @@ fn mask_ibans(chars: &[char]) -> Vec<char> {
         let found = (IBAN_MIN..=compact.len())
             .rev()
             .find(|&len| crate::types::Iban::new(&compact[..len]).is_ok());
+        // Le premier caractère après les deux lettres, s'il ouvre une carte plus longue que l'IBAN.
+        let longer_card = |len: usize| {
+            chars[idx[2]].is_ascii_digit() && {
+                let suite = read_run(chars, idx[2]);
+                suite.is_card && suite.len > len - 2
+            }
+        };
         match found {
+            Some(len) if longer_card(len) => i += 2,
             Some(len) => {
                 for &k in &idx[..len] {
                     out[k] = 'X';
@@ -332,8 +365,8 @@ mod tests {
     }
 
     /// #1035, limite assumée — le code d'un pays devant un numéro de carte forme
-    /// parfois un IBAN valide : le texte passe, comme tout IBAN valide. Avec une
-    /// autre clé, ou sans les deux lettres, le même numéro est refusé.
+    /// parfois un IBAN valide avec tout le numéro : le texte passe, comme tout IBAN
+    /// valide. Avec une autre clé, ou sans les deux lettres, le même numéro est refusé.
     #[test]
     fn limite_un_numero_de_carte_qui_forme_un_iban_valide_passe() {
         for (pays, carte) in [
@@ -351,21 +384,78 @@ mod tests {
             );
         }
         assert!(!looks_like_card_number("DK 3530 1113 3330 0000"));
-        // L'IBAN formé est plus court que le numéro : « no » vaut Norvège.
+    }
+
+    /// #1035 — un IBAN formé par le seul **début** du numéro ne le masque pas : « no » vaut
+    /// Norvège, « be » Belgique. Un vrai IBAN de ces pays, seul ou suivi de texte, passe.
+    #[test]
+    fn un_iban_plus_court_que_la_carte_ne_la_masque_pas() {
+        for iban in [
+            "NO4111111111167",
+            "BE41111111111124",
+            "DK6840400440116247",
+            "FI6740400440116243",
+        ] {
+            assert!(crate::types::Iban::new(iban).is_ok(), "témoin : {iban}");
+        }
+        for texte in [
+            "NO41 1111 1111 167",
+            "NO 4111 1111 1116 7",
+            "NO 4111 1111 1116 7 loyer",
+            "NO 4111 1111 1116 7, 7006",
+            "BE41 1111 1111 1124",
+            "DK 6840 4004 4011 6247",
+            "DK68 4040 0440 1162 47 005",
+        ] {
+            assert!(!looks_like_card_number(texte), "vrai IBAN : {texte}");
+        }
         for texte in [
             "carte no 4111 1111 1116 7006",
             "Visa no 4111111111167006",
+            "NO-4111-1111-1116-7006",
             "be 4111 1111 1111 2408",
-        ] {
-            assert!(!looks_like_card_number(texte), "limite : {texte}");
-        }
-        for texte in [
+            // Contrepartie écrite : un IBAN danois (synthétique) suivi de trois chiffres.
+            "DK 6840 4004 4011 6247 005",
+            "FI 6740 4004 4011 6243 006",
             "carte n 4111 1111 1116 7006",
             "carte no 4111 1111 1111 1111",
             "4111 1111 1111 2408",
         ] {
             assert!(looks_like_card_number(texte), "témoin : {texte}");
         }
+    }
+
+    /// #1035 — un IBAN suisse valide n'est **jamais** refusé, même quand ses dix-neuf chiffres
+    /// ont la forme d'un numéro de carte, et quelle que soit son écriture.
+    #[test]
+    fn un_iban_suisse_n_est_jamais_refuse() {
+        let mut en_forme_de_carte = 0;
+        for compte in 0..20_000u64 {
+            // Dix-sept chiffres, puis la clé : 98 − (BBAN · CH00) mod 97, « CH » valant 1217.
+            let bban = 25_000_000_000_000_000 + compte * 7_919;
+            let cle = 98 - (u128::from(bban) * 1_000_000 + 121_700) % 97;
+            let chiffres = format!("{cle:02}{bban:017}");
+            assert!(crate::types::Iban::new(&format!("CH{chiffres}")).is_ok());
+            if looks_like_card_number(&chiffres) {
+                en_forme_de_carte += 1;
+            }
+            let g: Vec<&str> = (0..5)
+                .map(|i| &chiffres[i * 4..(i * 4 + 4).min(19)])
+                .collect();
+            for texte in [
+                format!("CH{chiffres}"),
+                format!("CH {chiffres}"),
+                format!("CH {}", g.join(" ")),
+                format!("compte no CH-{}", g.join("-")),
+                format!("ch {} 12", g.join(" ")),
+            ] {
+                assert!(!looks_like_card_number(&texte), "{texte}");
+            }
+        }
+        assert!(
+            en_forme_de_carte > 0,
+            "témoin : aucun n'a la forme d'une carte"
+        );
     }
 
     /// Une suite Luhn-fausse à la forme d'un Visa n'est pas un numéro de carte.

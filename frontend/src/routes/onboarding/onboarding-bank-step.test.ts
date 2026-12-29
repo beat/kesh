@@ -305,6 +305,18 @@ describe('étape bancaire de l’assistant — corps envoyé (Story 34-1, AC-1, 
 		unmount();
 	});
 
+	it('une description de 61 caractères est refusée à l’écran, sans envoi (#1005)', async () => {
+		fetchAccountsMock.mockResolvedValue(PLAN);
+		await atBankStep();
+		const { unmount } = render(Page);
+		await waitFor(() => expect(select().selectedOptions[0]?.textContent).toContain('1020'));
+		await remplir('bank-description', 'é'.repeat(61));
+		await soumettre();
+		await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('60 caractères au plus')));
+		expect(api.setBankAccount).not.toHaveBeenCalled();
+		unmount();
+	});
+
 	it('« Non configuré » choisi et description vide : deux null explicites', async () => {
 		fetchAccountsMock.mockResolvedValue(PLAN);
 		await atBankStep();
@@ -338,12 +350,12 @@ describe('étape bancaire de l’assistant — corps envoyé (Story 34-1, AC-1, 
 });
 
 describe('étape bancaire de l’assistant — champs et phrase (Story 34-1, AC-6, AC-7)', () => {
-	it('la description a la limite et l’aide de la page Comptes bancaires', async () => {
+	it('la description a l’aide de la page Comptes bancaires, sans `maxlength` (#1005)', async () => {
 		fetchAccountsMock.mockResolvedValue(PLAN);
 		await atBankStep();
 		const { unmount } = render(Page);
 		const champ = document.getElementById('bank-description') as HTMLInputElement;
-		expect(champ.getAttribute('maxlength')).toBe('60');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
 		expect(i18nMsgMock).toHaveBeenCalledWith(
 			'bank-accounts-help-description',
 			expect.stringContaining('60 caractères au plus')
