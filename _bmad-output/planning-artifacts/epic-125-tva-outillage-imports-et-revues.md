@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : douze stories sont réunies ; la 125-13 (`story/solde-5k`) reste à relire et à réunir. La tête figée de l'Epic 124 est reprise à `7a4faa3d8`, Epic 123 compris. Gate et E2E complets restent à jouer.
+**État de la réunion** : treize stories sont réunies, la 125-13 comprise. La tête de l'Epic 124 est reprise à `1c6e5a88b`, Epic 123 corrigé compris (sauvegarde automatique, réponses sans corps). Gate et E2E complets restent à jouer sur cette tête.
 
 ## ⚠️ Changement de l'API
 
