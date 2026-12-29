@@ -644,6 +644,9 @@ test.describe('Factures — création brouillon', () => {
 		// KF-043 refuse un sélecteur figé sur un libellé traduit.
 		await expect(page.getByTestId('invoice-form-error')).toBeVisible();
 		await expect(champ).toHaveValue('Martin');
+		// #2300 : le retour du curseur sur ce texte gardé n'ouvre pas la liste.
+		await champ.focus();
+		await expect(page.getByRole('listbox')).toHaveCount(0);
 		await expect(page).toHaveURL(/\/invoices\/new$/);
 		expect(creations).toBe(0);
 
