@@ -2960,18 +2960,17 @@ pub async fn validate_in_tx_avec_avertissements(
     );
     // Story 87-6a1 (revue P2, M-1) : l'impôt préalable (et, Story 87-6c, l'impôt sur
     // les acquisitions) que cette écriture porte au différé alors que la transition
-    // vers le convenu est passée — jamais un refus.
+    // vers le convenu est passée, ou, dans l'autre sens (#2257), qu'elle déclare hors
+    // de la transition — jamais un refus.
     warnings.extend(
-        super::vat_mode_transitions::signaler_differe_remis_in(
+        super::vat_mode_transitions::avis_de_la_validation_in(
             tx,
             company_id,
             super::vat_mode_transitions::COTES_FOURNISSEUR,
-            &[je.entry.id],
+            je.entry.id,
             invoice_date,
         )
-        .await
-        .iter()
-        .map(|r| r.avertissement()),
+        .await,
     );
 
     // (7) Relire + audit.

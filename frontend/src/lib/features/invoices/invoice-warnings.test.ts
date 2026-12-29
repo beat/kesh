@@ -88,6 +88,23 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		expect(t).toContain('Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau');
 	});
 
+	it('VAT_TRANSITION_TO_RECONFIRM à la validation : sa propre phrase, son côté chez un fournisseur (#2257)', () => {
+		const w = (side: string): DocumentWarning => ({
+			code: 'VAT_TRANSITION_TO_RECONFIRM',
+			details: { year: 2027, tax: '81.00', side, reason: 'validated_after' },
+		});
+		const client = texteDAvertissement(w('sale'), CTX);
+		expect(client).toContain('avant la transition vers les contre-prestations reçues de 2027, déjà confirmée : ses 81.00 de TVA');
+		expect(client).toContain('contre-passez toutes les écritures de la transition et confirmez-la de nouveau');
+		expect(client).not.toContain('annulée : elle');
+		// Revue P1 (M-1) : l'art. 106 ne vise que les postes ouverts au passage.
+		expect(client).toContain('Si elle a été payée avant le 1er janvier 2027, rien n’est à corriger : saisissez son paiement à sa date.');
+		// Passe ciblée P2 (N-2) : payée en partie avant le passage.
+		expect(client).toContain('Saisissez d’abord ses paiements d’avant le 1er janvier 2027, à leur date');
+		const fournisseur = texteDAvertissement(w('purchase'), { ...CTX, piece: 'supplier-invoice' });
+		expect(fournisseur).toBe(`Impôt préalable — ${client}`);
+	});
+
 	// Story 87-6c (AC-11) — le côté se nomme pour une facture fournisseur, jamais pour une facture client.
 	const remis = (side?: string): DocumentWarning => ({
 		code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
@@ -208,6 +225,7 @@ describe('texteDAvertissement (AC-8)', () => {
 			'sale_method_differs/separate_vat',
 			'sale_method_differs/tdfn',
 			'untaxed_part',
+			'untaxed_part_undecided',
 		]);
 	});
 
@@ -257,6 +275,21 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(t).toContain('Demandez à un administrateur');
 		// Le chiffre du code de la vente n'est pas écrit en dur (221, 230… selon le code).
 		expect(t).not.toMatch(/\b2[1-3]\d\b/);
+	});
+
+	it('#2186 — `untaxed_part_undecided` : les codes nommés, la correction dite', () => {
+		const exportation = par(JEU, 'EXPORT');
+		const t = texteDAvertissement(
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'untaxed_part_undecided', codeIds: [exportation.id, 99999] } },
+			CTX,
+		);
+		expect(t).toContain('#99999');
+		expect(t).not.toContain(`#${exportation.id}`);
+		expect(t).toContain('Kesh ne devine pas');
+		// Revue P1 (M-2, L-2) : un code désactivé refuserait l'écriture conseillée.
+		expect(t).toContain('demandez d’abord à un administrateur de le réactiver');
+		expect(t).toContain('au plus de ce montant');
+		expect(t).toContain('écriture manuelle codée');
 	});
 
 	// Revue de code P1 (M2, charte ME6, esprit de #1924) : une phrase par famille de refus, sans
@@ -324,6 +357,7 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
 				'VAT_TRANSITION_REGULARIZATION_REVERSED',
 				'VAT_TRANSITION_TO_RECONFIRM',
+				'VAT_TRANSITION_TO_RECONFIRM/validated_after',
 				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',

@@ -2,14 +2,14 @@
 
 Status: review
 
-*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ neufs ; un code existant, neuf sur la route des réglages (#954, à soumettre). Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
+*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ neufs ; un code existant, neuf sur la route des réglages (#954, accordé). Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
 
 ## Issues
 
 | Issue | Prio | Verdict |
 |---|---|---|
 | #939 | P3 | corrigé à l'écran, sauf les brouillons |
-| #954 | P3 | focus corrigé à l'écran ; course et second archivage : deux commits serveur isolés, **à soumettre** (`7f0c5dc4d`, `360eca90c`) |
+| #954 | P3 | focus corrigé à l'écran ; course et second archivage : deux commits serveur isolés, **accordés le 29.12** (`7f0c5dc4d`, `360eca90c`) |
 | #1047 | P3 | corrigé à l'écran, sauf le compte des frais de rappel |
 | #1058 | P3 | corrigé par un avis ; règle ou compteur : à décider |
 | #1121 | P3 | corrigé par un avis ; borne du serveur inchangée |
@@ -23,8 +23,8 @@ Status: review
 - **#1047.** Le dialogue de modification avertit dès que le type choisi ne convient plus à un réglage qui désigne le compte. Le compte des frais de rappel n'est pas couvert : lire ces réglages crée leurs valeurs par défaut. Tests : `designated-types.test.ts`, `AccountRetypeNotice.test.ts`.
 - **#1058, #1121, #1046.** Sous le format des factures et celui des avoirs, un avis dit : un format sans année ni exercice, dont les numéros se répéteront ; deux exercices de la même année ; un exercice ouvert dont le nom donne un numéro trop long ou refusé ; pour les factures, un caractère que la QR-facture n'admet pas. L'enregistrement reste permis. Le tiret « – » cité par #1046 n'est plus en cause : le format le refuse, et la QR-facture l'admet depuis #942. Tests : `number-format-warnings.test.ts`, `settings-invoicing-page.test.ts`.
 - **#954, focus.** Quand l'archivage demande une confirmation, le focus va à *Annuler* : une seconde frappe réflexe n'archive plus. Test : `accounts-page.test.ts`.
-- **#954, course (serveur, à soumettre).** L'enregistrement des réglages relit sous verrou que le compte choisi est encore actif ; sinon, `400 INACTIVE_OR_INVALID_ACCOUNTS`. Ce code existe ailleurs dans l'API, mais il est neuf sur cette route : hors course, elle rend `400 VALIDATION_ERROR`, qui nomme le réglage. Avant, la course rendait `200` et le réglage désignait un compte archivé. Test : `update_refuses_an_account_archived_in_the_meantime`.
-- **#954, second archivage (serveur, à soumettre).** Archiver un compte déjà archivé le rend tel quel, sans hausse de version ni seconde trace d'audit, et sans demander de confirmation s'il est désigné ; à une version périmée, `409 OPTIMISTIC_LOCK_CONFLICT`, jugé en premier. La route est ouverte aux clés d'API `read-write`. Test : `archiving_twice_writes_nothing_more`.
+- **#954, course (serveur, accordée le 29.12).** Limite écrite au guide de l'API : un compte devenu non imputable ou changé de type au même instant passe encore. L'enregistrement des réglages relit sous verrou que le compte choisi est encore actif ; sinon, `400 INACTIVE_OR_INVALID_ACCOUNTS`. Ce code existe ailleurs dans l'API, mais il est neuf sur cette route : hors course, elle rend `400 VALIDATION_ERROR`, qui nomme le réglage. Avant, la course rendait `200` et le réglage désignait un compte archivé. Test : `update_refuses_an_account_archived_in_the_meantime`.
+- **#954, second archivage (serveur, accordé le 29.12).** Archiver un compte déjà archivé le rend tel quel, sans hausse de version ni seconde trace d'audit, et sans demander de confirmation s'il est désigné ; à une version périmée, `409 OPTIMISTIC_LOCK_CONFLICT`, jugé en premier. La route est ouverte aux clés d'API `read-write`. Test : `archiving_twice_writes_nothing_more`.
 - **Manuel** (`.tex` seul) : `plan-comptable.tex`, `facturation.tex`.
 
 ## Sorties du lot

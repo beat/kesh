@@ -383,6 +383,11 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-rates/{id}",
             put(routes::vat::update_vat_rate).delete(routes::vat::deactivate_vat_rate),
         )
+        // #1763 : clôture et création du taux dans une seule transaction.
+        .route(
+            "/api/v1/vat-rates/{id}/change",
+            post(routes::vat::change_vat_rate),
+        )
         // Story tva1-1a (#394) : mutations des codes TVA (Admin). Le GET
         // /vat-codes reste dans les routes authentifiées (tous rôles).
         .route(

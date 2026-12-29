@@ -287,6 +287,13 @@ pub fn avertissement_part_sans_tva(codes: &[i64]) -> Value {
     avertissement("untaxed_part", Some(("codeIds", json!(codes))))
 }
 
+/// `untaxed_part_undecided` (#2186) : la part à 0 % du solde d'une vente recodée
+/// que Kesh ne sait pas coder (plusieurs codes à 0 %, une ligne à 0 % sans code, ou
+/// un code qui n'est plus utilisable), `details.codeIds` croissants.
+pub fn avertissement_part_sans_tva_indecise(codes: &[i64]) -> Value {
+    avertissement("untaxed_part_undecided", Some(("codeIds", json!(codes))))
+}
+
 // ---------------------------------------------------------------------------
 // Les étapes
 // ---------------------------------------------------------------------------
@@ -1082,6 +1089,11 @@ mod tests {
             avertissement_part_sans_tva(&[3, 5]),
             json!({ "code": "VAT_DOCUMENT_NOT_CODED",
                 "details": { "reason": "untaxed_part", "codeIds": [3, 5] } })
+        );
+        assert_eq!(
+            avertissement_part_sans_tva_indecise(&[3]),
+            json!({ "code": "VAT_DOCUMENT_NOT_CODED",
+                "details": { "reason": "untaxed_part_undecided", "codeIds": [3] } })
         );
         assert_eq!(
             avertissement_annee_non_servie(RaisonNonServi::Received { tdfn: true }),

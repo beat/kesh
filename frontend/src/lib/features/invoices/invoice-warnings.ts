@@ -108,6 +108,8 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_TRANSITION_REGULARIZATION_REVERSED: ['transition-regularization-reversed', 'L’écriture n° { $number } de la transition TVA { $year }, qui régularisait l’opération annulée, a été contre-passée avec elle, au { $date }.'],
 	// L'annulation d'un règlement que la transition, confirmée après lui, ne corrige pas.
 	VAT_TRANSITION_TO_RECONFIRM: ['transition-to-reconfirm', 'La transition TVA { $year } a été confirmée après l’opération annulée : elle ne corrige pas la part que cette annulation rouvre, et vos décomptes de { $year } seraient faux. Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau (Paramètres TVA) : elle tiendra compte de l’annulation. Une période déposée se rouvre d’abord.'],
+	// #2257 : une pièce d’avant la transition convenu → reçu, validée après elle.
+	'VAT_TRANSITION_TO_RECONFIRM/validated_after': ['transition-to-reconfirm-validated', 'Cette facture date d’avant la transition vers les contre-prestations reçues de { $year }, déjà confirmée : ses { $tax } de TVA comptent à la période de la facture, et non à celle de son paiement. N’écrivez aucune correction à la main. Si elle a été payée avant le 1er janvier { $year }, rien n’est à corriger : saisissez son paiement à sa date. Si elle était encore ouverte ce jour-là, même en partie, cette TVA est déclarée trop tôt, une seule fois. Saisissez d’abord ses paiements d’avant le 1er janvier { $year }, à leur date ; puis, si aucune facture reprise n’a été réglée, soldée ou annulée par un avoir depuis, contre-passez toutes les écritures de la transition et confirmez-la de nouveau (Paramètres TVA) ; sinon, faites vérifier ce point. Une période déposée se rouvre d’abord.'],
 	// Story 87-8 : la facture vient d'être validée sans statut TVA à sa date (`details.reason`). Le
 	// texte d'avant la validation est celui du serveur (`409`), dans la fenêtre.
 	'VAT_STATUS_TO_CONFIRM/not_registered': ['vat-status-not-registered', "Cette facture a été validée avec { $amount } de TVA, alors que selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. Si c'est une erreur, repassez la facture en brouillon, corrigez les lignes ou l'inscription, puis validez-la de nouveau. Si la prestation date d'avant la fin de l'assujettissement, la facture peut rester ainsi ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."],
@@ -152,6 +154,8 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	'sale_method_differs/separate_vat': ['sale-method-differs-separate-vat', 'La vente d’origine, à TVA séparée, n’a pas la forme de l’année de ce document : l’écriture la contre-passe sans code, et cette diminution n’est pas comptée au décompte de sa date.'],
 	expense_nature_account: ['expense-nature-account', 'Le compte de nature est un compte de charge : la ligne de nature s’écrit sans code et la diminution n’est pas comptée au décompte.'],
 	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Demandez à un administrateur de désigner un compte de diminution de produit pour cette nature (Administration → Facturation, Solde du reste), puis annulez et refaites le solde ; ou corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de charge.'],
+	// #2186 — la part à 0 % du solde d'une vente recodée, que Kesh ne devine pas.
+	untaxed_part_undecided: ['untaxed-part-undecided', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte : les lignes sans TVA de la vente portent plusieurs codes, ne sont codées qu’en partie, ou leur code n’est plus utilisable à la date du solde. Kesh ne devine pas : le chiffre 200 et le chiffre du code de la vente resteront trop élevés, au plus de ce montant. Si ce code est désactivé, demandez d’abord à un administrateur de le réactiver. Puis corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de ce solde.'],
 };
 
 /**
@@ -217,6 +221,8 @@ function entreeDe(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	} else if (w.code === 'VAT_STATUS_TO_CONFIRM') {
 		const { reason: cas } = d;
 		entree = `${w.code}/${String(cas)}`;
+	} else if (w.code === 'VAT_TRANSITION_TO_RECONFIRM' && d.reason === 'validated_after') {
+		entree = `${w.code}/validated_after`;
 	}
 	const sansLigne = `${entree}/no_line`;
 	return (w.line === undefined || w.line === null) && sansLigne in INVOICE_WARNING_LABELS ? sansLigne : entree;
@@ -363,12 +369,13 @@ function phrase(entree: [string, string], args: Record<string, string | number>)
 }
 
 /**
- * Story 87-6c (AC-11) — l'entrée du côté (`details.side`) de `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`,
- * sur la fiche ou pour une facture fournisseur seulement (`ctx.piece`) ; jamais pour une facture
+ * Story 87-6c (AC-11) — l'entrée du côté (`details.side`) de `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`
+ * et, à la validation d'une pièce (#2257), de `VAT_TRANSITION_TO_RECONFIRM`, sur la fiche ou pour une facture fournisseur seulement (`ctx.piece`) ; jamais pour une facture
  * client, ni pour un côté inconnu (le texte seul, rien de perdu).
  */
 function coteNomme(w: DocumentWarning, ctx: ContexteDAvertissement): [string, string] | undefined {
-	if (w.code !== 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION' || ctx.piece !== 'supplier-invoice') return undefined;
+	const codes = ['VAT_DEFERRED_RESTORED_AFTER_TRANSITION', 'VAT_TRANSITION_TO_RECONFIRM'];
+	if (!codes.includes(w.code) || ctx.piece !== 'supplier-invoice') return undefined;
 	const side = detailsDe(w).side;
-	return side === 'sale' || side === 'purchase' ? INVOICE_WARNING_LABELS[`${w.code}/${side}`] : undefined;
+	return side === 'sale' || side === 'purchase' ? INVOICE_WARNING_LABELS[`VAT_DEFERRED_RESTORED_AFTER_TRANSITION/${side}`] : undefined;
 }
