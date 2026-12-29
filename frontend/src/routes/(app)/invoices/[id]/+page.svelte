@@ -1529,7 +1529,8 @@
 		} catch (err) {
 			// 118-7 (#2271) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la fenêtre
 			// ouverte inviterait à renvoyer : on la ferme, l'avis prend le relais. Règle large, car un
-			// 500 peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
+			// 500 ne prouve pas que rien n'est parti. Un envoi réussi que Kesh n'a pas pu enregistrer
+			// se dit par un 409 à lui (#2332), ci-dessous.
 			if (
 				!isApiError(err) ||
 				(isSettlementOutcomeUnknown(err) && !SEND_EMAIL_REFUSED_5XX.includes(err.code))
@@ -1568,6 +1569,15 @@
 					notifyWarning(err.message);
 					sendEmailOpen = false;
 					await goto('/invoices');
+					break;
+				// #2332 : l'e-mail est PARTI, la facture existe mais n'est pas marquée
+				// « envoyée » : même message anti-renvoi, sans quitter la fiche. Avis d'erreur, qui
+				// reste affiché jusqu'à sa fermeture : la fiche relue ne porte rien de l'envoi, et
+				// un avis de 6 s laisserait renvoyer.
+				case 'EMAIL_SENT_NOT_RECORDED':
+					notifyError(err.message);
+					sendEmailOpen = false;
+					void rereadAfterGesture();
 					break;
 				// Facture supprimée AVANT l'envoi (entre preview et confirm) :
 				// re-cliquer rejouerait le même 404 — fermer + retour liste

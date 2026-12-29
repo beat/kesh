@@ -3,9 +3,13 @@
 #
 # Relève, chaque seconde, trois choses côté MariaDB et les écrit dans un fichier horodaté :
 #   - `information_schema.processlist`  : les sessions de l'utilisateur de la base de l'E2E, une ligne par session :
-#       horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO (200 premiers caractères) ;
+#       horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO (200 premiers caractères), CLIENT ;
 #   - `information_schema.innodb_trx`   : les transactions ouvertes ;
 #   - `Threads_connected`               : le nombre de connexions du serveur.
+# Et, côté poste, par `ss` (#2211) : une ligne `client` par connexion ouverte vers la base — adresse et port locaux, adresse jointe,
+# processus (`nom/pid`). CLIENT est ce processus, retrouvé par l'adresse et le port de HOST ; `?` s'il ne se retrouve pas. Il ne se
+# retrouve PAS quand le client passe par le port publié d'un conteneur : MariaDB voit alors le port du relais de Docker. Les
+# lignes `client` disent dans ce cas combien de connexions tient chaque processus, sans dire lesquelles (`docs/testing.md`).
 # Elle n'écrit rien dans la base (ses requêtes sont des SELECT), ne touche à aucun code de Kesh, et ne fait QUE lire. Son seul but :
 # qu'au premier « pool timed out » d'une cascade, on sache qui tenait les connexions (hypothèses H1 à H4
 # de la fiche 111-3). Elle ne conclut sur aucune cause.
@@ -31,14 +35,14 @@
 # les trois sources du tour sont encore interrogées, si bien que l'arrêt par `kill -TERM` suivi de `wait` peut
 # attendre jusqu'à trois fois la borne (30 s) quand le serveur ne répond plus, une seconde dans le cas ordinaire.
 # Variables d'injection (tests) : KESH_VEILLE_CLIENT remplace la commande du client SQL ; KESH_VEILLE_BORNE
-# remplace la borne de 10 s (non validée : variable de test ; 0 désactive la borne).
+# remplace la borne de 10 s (non validée : variable de test ; 0 désactive la borne) ; KESH_VEILLE_SS remplace `ss`.
 
 set -euo pipefail
 
 BORNE=${KESH_VEILLE_BORNE:-10}
 SORTIE=""; PID=""; INTERVALLE=1; CONTENEUR=""; HOTE=""; PORT=""; UTIL=""; UTIL_SESSION=""
 
-usage() { sed -n '2,30p' "$0" >&2; exit 2; }
+usage() { sed -n '2,34p' "$0" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --sortie) SORTIE=${2:?}; shift 2 ;;
@@ -80,6 +84,39 @@ REQ_PROCESSLIST="SELECT 'processlist', ID, USER, IFNULL(DB,''), HOST, COMMAND, T
 REQ_TRX="SELECT 'innodb_trx', trx_mysql_thread_id, trx_state, trx_started, IFNULL(trx_wait_started,''), IFNULL(LEFT(REPLACE(trx_query,'\n',' '),200),'') FROM information_schema.innodb_trx ORDER BY trx_started"
 REQ_THREADS="SELECT 'threads_connected', VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'THREADS_CONNECTED'"
 
+# Ports de la base vus du poste : 3306 (adresse du conteneur), celui de --port, et celui que publie le conteneur.
+SS=${KESH_VEILLE_SS:-ss}
+PORTS="3306 ${PORT:-}"
+if [ -n "$CONTENEUR" ] && [ -z "${KESH_VEILLE_CLIENT:-}" ]; then
+  PORTS="$PORTS $(timeout "$BORNE" docker port "$CONTENEUR" 3306/tcp 2>/dev/null | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | tr '\n' ' ' || true)"
+fi
+
+# Les connexions du poste vers la base : « adresse:port locaux <tab> adresse jointe <tab> nom/pid », une par ligne.
+# Un processus d'un autre compte (le relais de Docker) n'est pas lisible : `?`.
+connexions_du_poste() {
+  command -v "$SS" >/dev/null 2>&1 || return 0
+  timeout "$BORNE" "$SS" -tnpH 2>/dev/null | awk -v ports="$PORTS" '
+    BEGIN { n = split(ports, p, " "); for (i = 1; i <= n; i++) voulu[p[i]] = 1 }
+    $1 == "ESTAB" {
+      locale = $4; gsub(/\[|\]|::ffff:/, "", locale); port_joint = $5; sub(/.*:/, "", port_joint)
+      if (!(port_joint in voulu)) next
+      qui = "?"
+      if (match($0, /\(\("[^"]*",pid=[0-9]+/)) {
+        qui = substr($0, RSTART + 3, RLENGTH - 3); sub(/",pid=/, "/", qui)
+      }
+      printf "%s\t%s\t%s\n", locale, $5, qui
+    }' || true
+}
+
+# Ajoute aux lignes `processlist` (HOST en 5e colonne) le processus dont l'adresse et le port
+# locaux sont ceux de HOST. Le port seul ne suffit pas : le même sert vers deux adresses différentes.
+nommer_les_clients() {
+  awk -F '\t' -v OFS='\t' -v connexions="$1" '
+    BEGIN { n = split(connexions, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], c, "\t"); if (c[3] != "") qui[c[1]] = c[3] } }
+    $1 != "processlist" { print; next }
+    { print $0, ($5 in qui) ? qui[$5] : "?" }'
+}
+
 MOTIF="signal"
 ARRET=0
 trap 'ARRET=1; MOTIF="signal"' TERM INT HUP
@@ -91,11 +128,13 @@ echo "$(horodatage)	veille	debut	intervalle=${INTERVALLE}s	sessions_de=${UTIL_SE
 while [ "$ARRET" -eq 0 ]; do
   if [ -n "$PID" ] && ! kill -0 "$PID" 2>/dev/null; then MOTIF="fin du pid ${PID}"; break; fi
   TS=$(horodatage)
+  POSTE=$(connexions_du_poste)
+  [ -z "$POSTE" ] || while IFS= read -r ligne; do printf '%s\tclient\t%s\n' "$TS" "$ligne"; done <<< "$POSTE" >> "$SORTIE"
   for REQ in "$REQ_PROCESSLIST" "$REQ_TRX" "$REQ_THREADS"; do
     NOM=${REQ#SELECT \'}; NOM=${NOM%%\'*}
     if SORTIE_SQL=$(timeout "$BORNE" "${CLIENT[@]}" --batch --skip-column-names -e "$REQ" 2>&1); then
       if [ -n "$SORTIE_SQL" ]; then
-        while IFS= read -r ligne; do printf '%s\t%s\n' "$TS" "$ligne"; done <<< "$SORTIE_SQL" >> "$SORTIE"
+        while IFS= read -r ligne; do printf '%s\t%s\n' "$TS" "$ligne"; done < <(nommer_les_clients "$POSTE" <<< "$SORTIE_SQL") >> "$SORTIE"
       else
         printf '%s\tvide\t%s\n' "$TS" "$NOM" >> "$SORTIE"
       fi

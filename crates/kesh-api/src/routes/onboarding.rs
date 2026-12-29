@@ -247,16 +247,15 @@ async fn mode_in_tx(
 
 /// POST /api/v1/onboarding/seed-demo — step 2→3
 ///
-/// Story 15-7b1 : la dernière transaction de `kesh_seed::seed_demo` lève le
-/// drapeau provisoire de la société (`clear_stub_in_tx`), franchit l'étape et
-/// écrit `installation.demo_seeded` puis `installation.step_completed`,
+/// Story 15-7b1, #538 : `kesh_seed::seed_demo` écrit tout dans **une**
+/// transaction, qui verrouille l'état en premier, lève le drapeau provisoire de
+/// la société (`clear_stub_in_tx`), franchit l'étape et écrit `installation.demo_seeded` puis `installation.step_completed`,
 /// attribuées à l'acteur (jeton d'API compris). La version et le mode
 /// d'affichage y sont relus **sous verrou**.
 ///
-/// La pré-vérification **non verrouillée** de l'étape est conservée — à
-/// l'inverse des routes de la 15-7a2 : sans elle, le renommage de la société,
-/// le plan et l'exercice s'exécuteraient avant que la garde sous verrou ne
-/// refuse. Correspondance d'erreurs : `StepAlreadyCompleted` (étape franchie
+/// La pré-vérification **non verrouillée** de l'étape n'est qu'un refus rapide ;
+/// la garde qui compte est celle, sous verrou, de la transaction. Un échec
+/// n'écrit rien : la route se relance. Correspondance d'erreurs : `StepAlreadyCompleted` (étape franchie
 /// sous verrou, par `start-production`) ⇒ 400 ; comptes de rôle introuvables
 /// ⇒ 422 ; toute autre erreur ⇒ 500 (un 1213 épuisé compris).
 pub async fn seed_demo(
@@ -291,7 +290,7 @@ pub async fn seed_demo(
         other => AppError::Internal(format!("Seed demo failed: {other}")),
     })?;
 
-    // seed_demo a franchi l'étape 3 dans sa dernière transaction — relire l'état.
+    // seed_demo a franchi l'étape 3 dans sa transaction — relire l'état.
     let updated = get_or_init_state(&state).await?;
     Ok(Json(response_with_stub(&state.pool, updated).await?))
 }

@@ -3108,7 +3108,7 @@ api-keys-toast-copy-failed = Copy failed — please select and copy manually.
 api-keys-toast-revoke-success = Key revoked.
 
 # Story 17-4b — Password recovery by email (backend rendering, DC10)
-error-smtp-send-failed = Email delivery failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
+error-smtp-send-failed = Email delivery failed. If the mail server was slow to answer or the connection was cut, the message may have been sent: check before sending again.
 
 # Story 20-3b1 — invoice sending by email
 error-smtp-not-configured = Email sending is not configured on this instance (KESH_SMTP_* variables).
@@ -3118,6 +3118,7 @@ error-invoice-due-date-before-date = The due date cannot be earlier than the inv
 error-invoice-list-payment-needs-validated = A draft or cancelled invoice has no payment: choose another status or all payments
 error-contact-archived = The invoice's contact is archived. Reactivate it before sending the invoice by email.
 error-email-sent-invoice-gone = The email was delivered to the contact, but the invoice was deleted in the meantime — it could not be marked as sent. Do not resend the email.
+error-email-sent-not-recorded = The email was sent to the contact, but Kesh could not record it: the invoice is not marked as sent. Do not resend the email.
 error-company-email-invalid = The company email address is not valid.
 error-invalid-or-expired-token = Invalid or expired password reset link.
 email-password-reset-subject = Reset your Kesh password
@@ -3455,7 +3456,8 @@ error-reminder-nothing-due = Nothing is left to claim on this invoice: no remind
 error-reminder-amounts-changed = The amount due has changed since the preview (a payment came in): reopen the preview before sending.
 reminders-error-rate-limited = Send limit reached
 reminders-error-database-error = Technical error
-reminders-error-smtp-failed = E-mail sending failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
+reminders-error-smtp-failed = E-mail sending failed. If the connection was cut, the message may have been sent: check before sending again.
+reminders-error-smtp-timeout = The mail server did not answer in time: the message may have been sent. Check with the customer before sending again.
 reminders-error-not-attempted = Not sent: the batch stopped before this invoice. Send it again.
 reminders-error-sent-but-gone = E-mail sent, but the invoice vanished in the meantime (not recorded)
 reminders-error-sent-not-recorded = E-mail sent, but not recorded (technical error)

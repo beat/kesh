@@ -9,7 +9,8 @@
 //! - [`check_downgrade_protection`] : appelée **avant** `MIGRATOR.run()`.
 //!   Vérifie que le binaire courant (`CARGO_PKG_VERSION`) est suffisamment
 //!   récent pour la DB déjà migrée. Retourne `Err(DowngradeRefused)` si
-//!   le binaire est plus ancien que `kesh_version_min_required` — le
+//!   le binaire est plus ancien que `kesh_version_min_required`, ou
+//!   `Err(TableMissing)` si la table manque sur une base déjà migrée — le
 //!   caller doit exit non-zero avec un message explicite (pas de boot
 //!   silencieux sur une DB qu'on ne sait pas lire).
 //!
@@ -46,6 +47,15 @@ pub enum VersionError {
         "La table _kesh_version existe mais la row id=1 est absente. Diagnostic : (a) vérifier `SELECT success FROM _sqlx_migrations WHERE version = 20260522000001` — si `success = 0`, la migration initiale a crashé entre CREATE TABLE et INSERT : DELETE cette ligne dirty puis re-démarrer le binaire. (b) Sinon (TRUNCATE/DELETE manuel post-migration) : INSERT INTO _kesh_version (id, kesh_version_min_required, kesh_version_last_applied) VALUES (1, '0.1.0', '0.1.0'); — remplacer '0.1.0' par la version cible si différente."
     )]
     RowMissing,
+
+    /// #921 — la table `_kesh_version` manque alors que la migration qui la crée
+    /// ([`MIGRATION_KESH_VERSION`]), ou une suivante, est notée appliquée : la base n'est pas neuve,
+    /// et rien ne dit plus quelle version de Kesh elle exige. Démarrer passerait
+    /// outre la protection contre un binaire trop ancien.
+    #[error(
+        "La table _kesh_version manque, alors que la base porte déjà des migrations de Kesh : sans elle, Kesh ne sait pas quelle version la base exige et refuse de démarrer. Kesh n'a rien modifié. La table a été supprimée, ou une restauration ne l'a pas ramenée : restaurez une sauvegarde complète de la base, avec toutes ses tables."
+    )]
+    TableMissing,
 
     /// Erreur sqlx (DB inaccessible, query échouée, etc.).
     #[error("Erreur base de données pendant la vérification de version : {0}")]
@@ -250,8 +260,8 @@ mod tests {
 /// qui doit faire échouer le boot.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DowngradeCheckOutcome {
-    /// La table `_kesh_version` n'existe pas encore — DB vierge, la
-    /// migration `_kesh_version.sql` la créera ensuite via `MIGRATOR.run()`.
+    /// La table `_kesh_version` n'existe pas encore — base vierge, ou installation
+    /// interrompue avant la migration qui la crée ; `MIGRATOR.run()` la créera.
     FreshInstall,
     /// `binary_version == kesh_version_min_required`.
     Aligned,
@@ -259,11 +269,44 @@ pub enum DowngradeCheckOutcome {
     BinaryAhead { db_min: Version, binary: Version },
 }
 
+/// La migration qui crée `_kesh_version`.
+pub const MIGRATION_KESH_VERSION: i64 = 20260522000001;
+
+/// ER_NO_SUCH_TABLE (1146).
+fn table_absente(e: &sqlx::Error) -> bool {
+    matches!(e, sqlx::Error::Database(db) if db
+        .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+        .is_some_and(|e| e.number() == 1146))
+}
+
+/// Vrai si `_sqlx_migrations` note comme **réussie** [`MIGRATION_KESH_VERSION`] ou une migration
+/// postérieure (#921) : l'une des deux suffit, même si la ligne de la première a été effacée.
+///
+/// On ne se contente pas d'« au moins une migration appliquée » : une
+/// installation neuve interrompue avant elle porte déjà des migrations sans avoir encore la
+/// table, et doit pouvoir reprendre. Une ligne `success = 0` (interruption pendant la
+/// migration) est laissée à `sqlx`, qui la refuse avec son propre message. Table
+/// `_sqlx_migrations` absente ou vide : base neuve. Toute autre erreur est rendue.
+async fn table_de_version_attendue(pool: &MySqlPool) -> Result<bool, sqlx::Error> {
+    let lue = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM _sqlx_migrations WHERE version >= ? AND success = 1",
+    )
+    .bind(MIGRATION_KESH_VERSION)
+    .fetch_one(pool)
+    .await;
+    match lue {
+        Ok(n) => Ok(n > 0),
+        Err(e) if table_absente(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// Vérifie que le binaire courant peut lire la DB sans risque de downgrade.
 ///
 /// Appelée AVANT `MIGRATOR.run()` au boot — si la table n'existe pas
 /// encore, retourne `Ok(FreshInstall)` et le caller continue (la migration
-/// `_kesh_version.sql` créera la table juste après).
+/// `_kesh_version.sql` créera la table juste après). Si elle manque **alors que
+/// cette migration ou une suivante est notée appliquée** : `Err(TableMissing)` (#921).
 ///
 /// Arguments :
 /// - `pool` : pool MariaDB déjà ouvert.
@@ -285,12 +328,12 @@ pub async fn check_downgrade_protection(
         // n'existe pas encore (sera créée par MIGRATOR.run() juste après).
         // À distinguer du cas `RowNotFound` (table présente, row id=1
         // absente — état pathologique géré par le bras suivant).
-        Err(sqlx::Error::Database(ref db_err))
-            if db_err
-                .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                .is_some_and(|e| e.number() == 1146) =>
-        {
-            Ok(DowngradeCheckOutcome::FreshInstall)
+        Err(ref e) if table_absente(e) => {
+            if table_de_version_attendue(pool).await? {
+                Err(VersionError::TableMissing)
+            } else {
+                Ok(DowngradeCheckOutcome::FreshInstall)
+            }
         }
         // Table présente mais row id=1 absente (TRUNCATE accidentel ou
         // restore partiel) — état pathologique. Refus de boot avec

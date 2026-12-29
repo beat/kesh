@@ -309,6 +309,20 @@ describe('fiche facture — la réponse d’un envoi par e-mail se perd (118-7, 
 		},
 	);
 
+	it('e-mail parti mais non enregistré : la fenêtre se ferme, on reste sur la fiche, relue (#2332)', async () => {
+		await preparer();
+		api.sendInvoiceEmail.mockRejectedValueOnce(erreur('EMAIL_SENT_NOT_RECORDED', 409));
+		await envoyer();
+		await fermee();
+		// L'avis d'erreur reste affiché jusqu'à sa fermeture ; un avertissement partirait en 6 s.
+		expect(notify.notifyError).toHaveBeenCalledTimes(1);
+		expect(notify.notifyWarning).not.toHaveBeenCalled();
+		expect(notify.notifySuccess).not.toHaveBeenCalled();
+		await waitFor(() => expect(api.getInvoice).toHaveBeenCalledTimes(1));
+		expect(tid('invoice-detail')).not.toBeNull();
+		expect(avis()).toBeNull();
+	});
+
 	it('un nouvel envoi réussi efface l’avis, un refus le laisse (M8, M9)', async () => {
 		await reponsePerdue();
 		// Refus certain : l'avis de l'envoi précédent reste vrai.

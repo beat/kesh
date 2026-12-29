@@ -35,7 +35,8 @@
 //! # Angles morts assumés
 //!
 //! - Un export manuel ou un import figés tiennent, eux, `backup_lock` sans limite :
-//!   les tours sont alors sautés, avec une ligne au journal.
+//!   les tours sont alors sautés, avec une ligne au journal, et un autre export ou
+//!   import complet rend 409 après `routes::admin::DELAI_ATTENTE_DU_VERROU` (#725).
 //! - La lecture de la base compte pour **un seul** pas : au-delà de
 //!   [`DELAI_SANS_PROGRES`], elle est abandonnée même si elle avance.
 //! - Une archive dont l'état n'a pas été enregistré (tour abandonné puis fini, base
@@ -1728,6 +1729,13 @@ mod tests {
         assert!(
             tache.contains("backup_lock.clone().lock_owned()"),
             "full_import : garde pris dans la tâche"
+        );
+        assert_eq!(
+            admin
+                .matches("attendre_son_tour(state.backup_lock.clone().lock_owned())")
+                .count(),
+            admin.matches("lock_owned()").count(),
+            "routes/admin.rs : toute attente du verrou est bornée (#725)"
         );
 
         let export = corps(&admin, "pub async fn full_export(");

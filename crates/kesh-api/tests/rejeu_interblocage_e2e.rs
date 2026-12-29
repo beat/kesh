@@ -46,8 +46,8 @@ use kesh_db::entities::{ContactType, NewContact};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::contacts;
 use kesh_db::test_fixtures::{
-    SeededCompany, attendre_une_requete_en_cours, designate_rounding_account,
-    disable_rounding_to_5_centimes, seed_accounting_company,
+    SeededCompany, attendre_des_requetes_en_cours_depuis, attendre_une_requete_en_cours,
+    designate_rounding_account, disable_rounding_to_5_centimes, seed_accounting_company,
 };
 use serde_json::{Value, json};
 use sqlx::{Connection, MySql, MySqlPool, Transaction};
@@ -324,6 +324,12 @@ async fn compter(pool: &MySqlPool, sql: &str, id: i64) -> i64 {
         .unwrap()
 }
 
+/// Durée à partir de laquelle une requête vue en cours **attend** un verrou, et n'est pas
+/// seulement en train de s'exécuter (#989) : sans elle, une requête aperçue avant d'avoir
+/// verrouillé la ressource de `fermeture` laissait la transaction de test la prendre d'abord ;
+/// aucun cycle ne se formait, et le test rougissait faute de rejeu.
+const ATTENTE_CERTAINE_MS: i64 = 100;
+
 /// Les étapes 2 à 4 du patron : attendre la route sur `motifs`, fermer le cycle
 /// par `fermeture` (la ressource que la route tient déjà), annuler la
 /// transaction de test, rendre la réponse de la route.
@@ -335,7 +341,11 @@ async fn victime(
     fermeture: &str,
     id_ferme: i64,
 ) -> (u16, Value) {
-    let bloquee = attendre_une_requete_en_cours(pool, motifs, || route.is_finished()).await;
+    let bloquee =
+        attendre_des_requetes_en_cours_depuis(pool, motifs, 1, ATTENTE_CERTAINE_MS, || {
+            route.is_finished()
+        })
+        .await;
     assert!(
         bloquee,
         "la route devait attendre sur {motifs:?} — le montage ne prouve rien sinon"
@@ -1503,7 +1513,8 @@ async fn fiscal_year_close_is_replayed_when_it_is_the_deadlock_victim(pool: MySq
 /// La transaction lourde tient Y ; la création de X, lancée en tâche, lit — donc
 /// verrouille — M dans son pré-contrôle de chevauchement, et bute sur Y (borne
 /// de ce parcours, ou sa garde `find_later_closed_in_tx` : le motif tolère les
-/// deux, seule la création s'exécute pendant l'attente). La transaction demande
+/// deux, seule la création s'exécute pendant l'attente, et [`victime`] n'admet
+/// qu'une requête qui attend déjà depuis [`ATTENTE_CERTAINE_MS`], #989). La transaction demande
 /// M : cycle ; la création, plus légère, est annulée ; la transaction obtient M,
 /// annule ; la route rejoue et rend **201**.
 ///

@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use kesh_db::entities::contact::{Contact, ContactType, Salutation};
 use kesh_db::entities::email_template::EmailTemplateType;
 use kesh_db::entities::{Company, Language};
-use kesh_db::errors::DbError;
+use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{
     company_dunning_settings, contacts, dunning_eligibility, dunning_levels, email_templates,
     invoice_reminders, invoices,
@@ -698,8 +698,42 @@ async fn envoyer_un_rappel(
     }
 }
 
+/// Enregistre un rappel **déjà parti**, rejoué sur interblocage (#2332) : chaque tentative est une
+/// transaction neuve ([`enregistrer_rappel_une_fois`]). L'envoi, chez l'appelant, n'est jamais
+/// rejoué.
+#[allow(clippy::too_many_arguments)]
+async fn record_reminder_email(
+    state: &AppState,
+    current_user: &CurrentUser,
+    company_id: i64,
+    invoice_id: i64,
+    level_number: i16,
+    fee_amount: &rust_decimal::Decimal,
+    level_fee: &rust_decimal::Decimal,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<crate::routes::dunning_reminders::ReminderResponse, AppError> {
+    crate::retry::retry_app_on_deadlock("invoice_reminders::record_sent", || {
+        enregistrer_rappel_une_fois(
+            state,
+            current_user,
+            company_id,
+            invoice_id,
+            level_number,
+            fee_amount,
+            level_fee,
+            to,
+            subject,
+            body,
+        )
+    })
+    .await
+}
+
 /// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx
-/// (unitaire et lot, après le SMTP).
+/// (unitaire et lot, après le SMTP) — **une** tentative, que [`record_reminder_email`] rejoue.
+/// Les erreurs sqlx y restent des `DbError` : converties en `Internal`, elles échapperaient au rejeu.
 ///
 /// Story 67-1a (M-P3-1) : **verrou de la facture en première instruction** (ordre
 /// facture puis rappels, celui du règlement et de l'annulation d'un rappel), lecture
@@ -713,7 +747,7 @@ async fn envoyer_un_rappel(
 /// `jour_suisse` est croissante), et un refus après le SMTP laisserait un e-mail
 /// parti sans trace.
 #[allow(clippy::too_many_arguments)]
-async fn record_reminder_email(
+async fn enregistrer_rappel_une_fois(
     state: &AppState,
     current_user: &CurrentUser,
     company_id: i64,
@@ -729,11 +763,7 @@ async fn record_reminder_email(
     use kesh_db::entities::audit_log::NewAuditLogEntry;
     use kesh_db::entities::{NewInvoiceReminder, ReminderChannel};
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
+    let mut tx = state.pool.begin().await.map_err(map_db_error)?;
     invoices::find_scoped_for_update_in_tx(&mut tx, company_id, invoice_id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
@@ -782,9 +812,7 @@ async fn record_reminder_email(
         ),
     )
     .await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
+    tx.commit().await.map_err(map_db_error)?;
     Ok(created.into())
 }
 
@@ -822,6 +850,46 @@ async fn best_effort_reminder_audit(
         .await
         .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
     Ok(())
+}
+
+/// Trace d'audit `invoice.emailed` d'une facture **partie** par e-mail mais non marquée « envoyée »,
+/// `motif` étant la clé posée à `true` dans les détails : `invoiceGone` (facture supprimée pendant
+/// l'envoi) ou `recordFailed` (toute autre panne, #2332). `audit_log` n'a pas de clé étrangère sur
+/// `entity_id` : la trace s'écrit même sans la facture.
+///
+/// Écrite au mieux : son propre échec se dit au journal et ne change pas la réponse.
+async fn tracer_envoi_non_marque(
+    state: &AppState,
+    current_user: &CurrentUser,
+    company_id: i64,
+    invoice_id: i64,
+    to: &str,
+    subject: &str,
+    motif: &str,
+) {
+    let ecriture = async {
+        let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
+        let mut details = serde_json::json!({ "to": to, "subject": subject });
+        details[motif] = serde_json::Value::Bool(true);
+        let entry = kesh_db::entities::NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "invoice.emailed".to_string(),
+            "invoice".to_string(),
+            invoice_id,
+            Some(details),
+        );
+        kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entry).await?;
+        tx.commit().await.map_err(DbError::Sqlx)
+    };
+    if let Err(e) = ecriture.await {
+        tracing::error!(
+            company_id,
+            invoice_id,
+            error = %e,
+            "écriture de la trace d'audit best-effort échouée — envoi non tracé"
+        );
+    }
 }
 
 /// `POST /api/v1/invoices/{id}/send-email` — Comptable+.
@@ -922,6 +990,10 @@ async fn envoyer_une_facture(
     let rendered =
         issued_invoice_pdf::get_or_freeze(&ctx, id, issued_invoice_pdf::Usage::Send).await?;
 
+    // La réponse se calcule une première fois AVANT l'envoi : une facture dont les montants ne se
+    // calculent pas est refusée ici, et non une fois l'e-mail parti.
+    InvoiceResponse::from_parts(invoice.clone(), lines.clone(), state.horloge.aujourd_hui())?;
+
     let email = OutgoingEmail {
         to: to.clone(),
         subject: subject.clone(),
@@ -944,14 +1016,17 @@ async fn envoyer_une_facture(
     // l'e-mail est PARTI : un échec de marquage ne doit plus se présenter
     // comme un échec d'envoi (review Pass 1 ECH-1/BH-3 — facture supprimée
     // #219 pendant l'envoi → 404 trompeur → renvoi en double par l'appelant).
-    let updated = match invoices::mark_emailed(
-        &state.pool,
-        company.id,
-        id,
-        &to,
-        &subject,
-        current_user.acteur(),
-    )
+    // Le marquage est rejoué sur interblocage ; l'envoi, hors de l'enveloppe, ne l'est jamais.
+    let updated = match kesh_db::retry::retry_on_deadlock("invoices::mark_emailed", || {
+        invoices::mark_emailed(
+            &state.pool,
+            company.id,
+            id,
+            &to,
+            &subject,
+            current_user.acteur(),
+        )
+    })
     .await
     {
         Ok(updated) => updated,
@@ -962,42 +1037,16 @@ async fn envoyer_une_facture(
                 to = %to,
                 "e-mail de facture envoyé mais facture disparue avant le marquage — trace audit best-effort"
             );
-            // Trace comptable best-effort : l'e-mail avec le PDF est parti,
-            // il DOIT en rester une trace même sans row invoices (audit_log
-            // n'a pas de FK sur entity_id). Un échec de CETTE écriture est
-            // loggué explicitement (review Pass 2 BH2-2) — sans faire
-            // échouer davantage la requête (le 409 part quoi qu'il arrive).
-            let audit_result = async {
-                let mut tx = state
-                    .pool
-                    .begin()
-                    .await
-                    .map_err(kesh_db::errors::DbError::Sqlx)?;
-                let entry = kesh_db::entities::NewAuditLogEntry::for_actor(
-                    current_user.user_id,
-                    current_user.api_key_id,
-                    "invoice.emailed".to_string(),
-                    "invoice".to_string(),
-                    id,
-                    Some(serde_json::json!({
-                        "to": to,
-                        "subject": subject,
-                        "invoiceGone": true,
-                    })),
-                );
-                kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entry).await?;
-                tx.commit().await.map_err(kesh_db::errors::DbError::Sqlx)?;
-                Ok::<(), kesh_db::errors::DbError>(())
-            }
+            tracer_envoi_non_marque(
+                &state,
+                &current_user,
+                company.id,
+                id,
+                &to,
+                &subject,
+                "invoiceGone",
+            )
             .await;
-            if let Err(audit_err) = audit_result {
-                tracing::error!(
-                    company_id = company.id,
-                    invoice_id = id,
-                    error = %audit_err,
-                    "écriture de la trace d'audit best-effort échouée — envoi non tracé"
-                );
-            }
             return Err(AppError::EmailSentInvoiceGone);
         }
         Err(e) => {
@@ -1009,7 +1058,18 @@ async fn envoyer_une_facture(
                 error = %e,
                 "e-mail de facture parti mais enregistrement échoué"
             );
-            return Err(e.into());
+            // #2332 : un e-mail parti ne s'annonce pas en échec (500), qui inviterait à renvoyer.
+            tracer_envoi_non_marque(
+                &state,
+                &current_user,
+                company.id,
+                id,
+                &to,
+                &subject,
+                "recordFailed",
+            )
+            .await;
+            return Err(AppError::EmailSentNotRecorded);
         }
     };
 
@@ -1120,6 +1180,15 @@ impl BatchItemError {
             error_code: error_code.to_string(),
             details: Some(details),
             timeout: false,
+        }
+    }
+
+    /// L'envoi a atteint l'échéance de Kesh : le message a pu partir. `details.timeout` le dit
+    /// au client (#2275), et le lot s'arrête.
+    fn envoi_sans_reponse() -> Self {
+        Self {
+            timeout: true,
+            ..Self::failed_with("SMTP_SEND_FAILED", serde_json::json!({ "timeout": true }))
         }
     }
 
@@ -1593,9 +1662,11 @@ async fn send_one_batch_reminder(
         // (review Pass 3). Le code reste per-facture — AC 12 l'impose.
         if let Err(e) = etat.mailer.send_email(&email).await {
             tracing::error!(invoice_id, error = %e, "échec SMTP en cours de lot");
-            let mut item = BatchItemError::failed("SMTP_SEND_FAILED");
-            item.timeout = matches!(e, AppError::SmtpSendTimeout(_));
-            return Err(item);
+            return Err(if matches!(e, AppError::SmtpSendTimeout(_)) {
+                BatchItemError::envoi_sans_reponse()
+            } else {
+                BatchItemError::failed("SMTP_SEND_FAILED")
+            });
         }
 
         // (c) Enregistrement best-effort post-SMTP.

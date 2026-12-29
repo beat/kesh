@@ -3217,7 +3217,7 @@ api-keys-toast-copy-failed = Copie impossible — sélectionnez et copiez manuel
 api-keys-toast-revoke-success = Clé révoquée.
 
 # Story 17-4b — Recovery de mot de passe par email (rendu backend, DC10)
-error-smtp-send-failed = L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.
+error-smtp-send-failed = L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre ou si la connexion s'est coupée, le message a pu partir : vérifiez avant de renvoyer.
 
 # Story 20-3b1 — envoi de facture par e-mail
 error-smtp-not-configured = L'envoi d'e-mails n'est pas configuré sur cette instance (variables KESH_SMTP_*).
@@ -3227,6 +3227,7 @@ error-invoice-due-date-before-date = L'échéance ne peut pas être antérieure 
 error-invoice-list-payment-needs-validated = Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements
 error-contact-archived = Le contact de la facture est archivé. Réactivez-le avant d'envoyer la facture par e-mail.
 error-email-sent-invoice-gone = L'e-mail a bien été envoyé au contact, mais la facture a été supprimée entre-temps — elle n'a pas pu être marquée « envoyée ». Ne renvoyez pas l'e-mail.
+error-email-sent-not-recorded = L'e-mail a bien été envoyé au contact, mais Kesh n'a pas pu l'enregistrer : la facture n'est pas marquée « envoyée ». Ne renvoyez pas l'e-mail.
 error-company-email-invalid = L'adresse e-mail de la société n'est pas valide.
 error-invalid-or-expired-token = Lien de réinitialisation invalide ou expiré.
 email-password-reset-subject = Réinitialisation de votre mot de passe Kesh
@@ -3606,7 +3607,8 @@ error-reminder-nothing-due = Il ne reste rien à réclamer sur cette facture : a
 error-reminder-amounts-changed = Le montant dû a changé depuis l'aperçu (un règlement est arrivé) : rouvrez l'aperçu avant d'envoyer.
 reminders-error-rate-limited = Limite d'envoi atteinte
 reminders-error-database-error = Erreur technique
-reminders-error-smtp-failed = Échec de l’envoi e-mail. Si le serveur d’envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.
+reminders-error-smtp-failed = Échec de l’envoi e-mail. Si la connexion s’est coupée, le message a pu partir : vérifiez avant de renvoyer.
+reminders-error-smtp-timeout = Le serveur d’envoi n’a pas répondu à temps : le message a pu partir. Vérifiez auprès du client avant de renvoyer.
 reminders-error-not-attempted = Non envoyé : le lot s’est arrêté avant cette facture. Renvoyez-la.
 reminders-error-sent-but-gone = E-mail envoyé, mais la facture a disparu entre-temps (non enregistré)
 reminders-error-sent-not-recorded = E-mail envoyé, mais non enregistré (erreur technique)

@@ -49,7 +49,7 @@ pub async fn set_mode(
     // ⚠️ L'audit se pose DANS LE HANDLER, jamais dans `update_step` : dix
     // appelants tracés la partagent (huit routes d'onboarding et cette route,
     // Story 15-7a2 ; le seed de démonstration, qui trace sa synthèse et son
-    // étape dans sa dernière transaction, Story 15-7b1), et la trace y serait
+    // étape dans sa transaction, Story 15-7b1), et la trace y serait
     // écrite à chaque étape de l'installation.
     //
     // ⚠️ Une trace part même quand rien ne change : `update_step` incrémente
