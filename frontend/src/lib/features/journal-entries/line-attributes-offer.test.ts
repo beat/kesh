@@ -113,14 +113,22 @@ describe('lineAttributesOffered — visibilité du bouton', () => {
 		expect(lineAttributesOffered(input(blocked('OWNED_BY_INVOICE', 'OWNED_BY_INVOICE', VERROU)))).toBe(true);
 	});
 
-	// Story 87-3b (revue P1, L-1) — l'écriture d'une transition TVA : ses codes TVA sont fermés ; le
-	// bouton s'offre pour le libellé et les projets, et le statut de la date n'est jamais lu pour elle.
-	// Limite écrite : sur sa contre-passation, `IS_A_REVERSAL` masque le motif (le serveur refuse).
-	it('écriture de transition TVA : TVA fermée, bouton pour le libellé et les projets', () => {
-		expect(isVatTransitionEntry(blocked('VAT_TRANSITION_ENTRY'))).toBe(true);
-		expect(isVatTransitionEntry(blocked('PERIOD_LOCKED'))).toBe(false);
-		expect(lineAttributesOffered(input(coded(blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL))))).toBe(true);
-		expect(lineAttributesNeedsVatStatus({ entry: blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL), role: 'Admin', vatCodes: ACTIF })).toBe(false);
+	// #2345 — le serveur y refuse tout attribut (`409 VAT_TRANSITION_ENTRY`), libellé et projets compris :
+	// aucun bouton. Mutation : la condition retirée de `preliminary` → quatre rouges.
+	it.each([
+		['exercice ouvert', blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL), null],
+		['exercice clos, qui masque le motif', { ...blocked('FISCAL_YEAR_CLOSED', null, CLOS), vatTransitionDate: '2026-01-01' }, null],
+		['déjà contre-passée', { ...blocked('ALREADY_REVERSED', 'ALREADY_REVERSED'), vatTransitionDate: '2026-01-01' }, null],
+		['sa contre-passation', blocked('IS_A_REVERSAL', 'IS_A_REVERSAL'), { vatTransitionDate: '2026-01-01' }]
+	] as const)('écriture de transition TVA, %s : jamais de bouton', (_n, e, linkedEntry) => {
+		expect(lineAttributesOffered(input(coded(e), { linkedEntry }))).toBe(false);
+		expect(lineAttributesNeedsVatStatus({ entry: e, linkedEntry, role: 'Admin', vatCodes: ACTIF })).toBe(false);
+	});
+
+	it('témoin : la contre-passation d’une écriture ordinaire garde le bouton (code TVA)', () => {
+		const e = coded(blocked('IS_A_REVERSAL', 'IS_A_REVERSAL'));
+		expect(isVatTransitionEntry(e, { vatTransitionDate: null })).toBe(false);
+		expect(lineAttributesOffered(input(e, { linkedEntry: { vatTransitionDate: null } }))).toBe(true);
 	});
 
 	it('réévaluation reconnue : absent', () => {

@@ -350,44 +350,6 @@ describe('LineAttributesDialog — rôle et groupe dérivés, corps envoyé', ()
 			lines: [{ lineId: 1, projectId: 3 }],
 		});
 	});
-
-	// Story 87-3b (revue P1, L-1) — une écriture de transition TVA : ses codes ne se changent pas (le
-	// serveur refuse, rang 5 bis) ; les cellules TVA sont fermées et disent pourquoi ; le libellé reste.
-	it('écriture de transition TVA : cellules de code fermées avec le motif, libellé ouvert', async () => {
-		open({
-			entry: entry({
-				modifiable: false,
-				modificationBlockedBy: 'VAT_TRANSITION_ENTRY',
-				editPermission: perm('allowed', 'allowed', 'allowed', null),
-			}),
-		});
-		const cellule = (await screen.findByTestId('line-attributes-2-vat-code')) as HTMLInputElement;
-		expect(cellule.disabled).toBe(true);
-		const texte = screen.getByTestId('line-attributes-dialog').textContent ?? '';
-		expect(texte).toContain('Le code TVA d’une écriture de transition TVA');
-		// Revue P2 (L-2) : pas la phrase du verrou de la fiche, que le libellé ouvert contredirait.
-		expect(texte).not.toContain('ne se modifie ni ne se supprime');
-		expect((screen.getByTestId('line-attributes-description') as HTMLInputElement).disabled).toBe(false);
-	});
-
-	// Story 87-6a2 (AC-4, 87-3b P3 N-1) — l'en-tête dit ce qui reste modifiable. Mutation : la branche
-	// `isVatTransitionEntry` retirée (l'en-tête ordinaire, qui dit le code TVA corrigeable).
-	it('en-tête : écriture de transition → libellé et comptes analytiques seulement ; écriture ordinaire → code TVA compris', async () => {
-		const { r } = open({
-			entry: entry({
-				modifiable: false,
-				modificationBlockedBy: 'VAT_TRANSITION_ENTRY',
-				editPermission: perm('allowed', 'allowed', 'allowed', null),
-			}),
-		});
-		const transition = (await screen.findByTestId('line-attributes-intro')).textContent ?? '';
-		expect(transition).toContain('seuls le libellé et les comptes analytiques se corrigent ici');
-		expect(transition).not.toContain('seuls le code TVA');
-		r.unmount();
-		open();
-		const ordinaire = (await screen.findByTestId('line-attributes-intro')).textContent ?? '';
-		expect(ordinaire).toContain('seuls le code TVA, la base déclarée');
-	});
 });
 
 // Story 87-6a2 (AC-5, 87-2a n° 5) — le rôle de chaque ligne codée, libellé de `lineRoleLabel`.

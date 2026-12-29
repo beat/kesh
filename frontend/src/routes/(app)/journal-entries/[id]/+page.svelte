@@ -514,7 +514,7 @@
 	const lineAttributesRole = $derived(authState.currentUser?.role ?? null);
 	const needsEntryVatStatus = $derived(
 		!!entry &&
-			lineAttributesNeedsVatStatus({ entry, role: lineAttributesRole, vatCodes })
+			lineAttributesNeedsVatStatus({ entry, linkedEntry, role: lineAttributesRole, vatCodes })
 	);
 	$effect(() => {
 		const e = entry;
@@ -539,6 +539,7 @@
 		!!entry &&
 			lineAttributesOffered({
 				entry,
+				linkedEntry,
 				role: lineAttributesRole,
 				vatCodes,
 				registration: registrationOfStatus(

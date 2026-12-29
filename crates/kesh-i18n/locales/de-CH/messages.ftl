@@ -7808,7 +7808,6 @@ vat-mode-transition-piece-unnumbered = ohne Nummer
 vat-form-concordance-deferred-entry-number = Nr. { $number }
 vat-form-concordance-deferred-entry-number-year = Nr. { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Wenden Sie sich an einen Administrator.
-journal-entries-line-attributes-vat-transition = Der MWST-Code einer MWST-Übergangsbuchung (Art. 106 MWSTV) ändert sich nicht: Ein Übergang wird durch das Stornieren seiner Buchungen aufgehoben.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7823,7 +7822,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Auf 
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Auf dieser Lieferantenrechnung bleibt eine aufgeschobene Bemessungsgrundlage ohne aufgeschobene Vorsteuer (Code { $code }): Kesh kann die Vorsteuer dieser Zahlung nicht buchen. Ist die Rechnung weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen neu. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = Die aufgeschobene Vorsteuer dieser Lieferantenrechnung (Code { $code }) liegt auf mehreren Konten mit der Rolle «Vorsteuer auf offenen Verbindlichkeiten»: Kesh weiss nicht, welches auszugleichen ist. Lassen Sie diese Rolle im Kontenrahmen (Feld Rolle des Kontos) dem Konto, das die aufgeschobene Vorsteuer Ihrer anderen Lieferantenrechnungen trägt, und entziehen Sie sie den anderen Konten; ist die Rechnung dann weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen auf dieses Konto. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 # AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = Konten, Beträge, Datum und MWST-Code einer MWST-Übergangsbuchung ändern sich nicht: Hier werden nur Text und analytische Konten korrigiert.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Diese ursprüngliche Abrechnung ist durch eine Korrekturabrechnung ersetzt: Die Differenz der Korrekturabrechnung wird separat bezahlt.
 

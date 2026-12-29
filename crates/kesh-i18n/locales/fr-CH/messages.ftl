@@ -7913,7 +7913,6 @@ vat-mode-transition-piece-unnumbered = sans numéro
 vat-form-concordance-deferred-entry-number = n° { $number }
 vat-form-concordance-deferred-entry-number-year = n° { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Demandez-le à un administrateur.
-journal-entries-line-attributes-vat-transition = Le code TVA d’une écriture de transition TVA (art. 106 OTVA) ne se change pas : une transition se défait par la contre-passation de ses écritures.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7928,7 +7927,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Il r
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Il reste une base différée sans impôt préalable différé sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = L'impôt préalable différé de cette facture fournisseur (code { $code }) est porté par plusieurs comptes qui ont le rôle « Impôt préalable sur dettes ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte l'impôt préalable différé de vos autres factures fournisseur et retirez-le aux autres comptes ; puis, si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 # AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = Les comptes, les montants, la date et le code TVA d’une écriture de transition TVA ne changent pas : seuls le libellé et les comptes analytiques se corrigent ici.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Ce décompte initial est remplacé par un rectificatif : la différence du rectificatif se paie à part.
 

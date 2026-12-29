@@ -2202,3 +2202,21 @@ describe('fiche d’écriture — le numéro de l’écriture liée par la contr
 	});
 });
 
+// #2345 — le serveur refuse tout attribut d'une écriture de transition TVA : ni bouton ni renvoi vers lui.
+describe('fiche d’écriture — transition TVA, sans « Modifier les attributs » (#2345)', () => {
+	it.each([
+		['la transition', { modificationBlockedBy: 'VAT_TRANSITION_ENTRY', vatTransitionDate: '2026-01-01' }, null],
+		['sa contre-passation', { modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL', reversable: false, reversesEntryId: 5 }, '2026-01-01']
+	] as const)('%s', async (_n, over, origine) => {
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
+		const e = entry({ modifiable: false, ...over });
+		getJournalEntryMock.mockImplementation((id) =>
+			Promise.resolve(id === 5 ? entry({ id: 5, vatTransitionDate: origine }) : e)
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+		expect(document.body.textContent).not.toContain('Modifier les attributs');
+	});
+});

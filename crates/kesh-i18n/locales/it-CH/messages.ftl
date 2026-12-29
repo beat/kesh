@@ -7809,7 +7809,6 @@ vat-mode-transition-piece-unnumbered = senza numero
 vat-form-concordance-deferred-entry-number = n. { $number }
 vat-form-concordance-deferred-entry-number-year = n. { $number } ({ $year })
 vat-mode-transition-blocker-ask-admin = Rivolgetevi a un amministratore.
-journal-entries-line-attributes-vat-transition = Il codice IVA di una registrazione di transizione IVA (art. 106 OIVA) non si cambia: una transizione si annulla stornando le sue registrazioni.
 
 # Story 87-6a2 — solde de l'Epic 87, écrans.
 # AC-1 — le refus VAT_DEFERRED_BALANCE_INCONSISTENT d'un lot de rapprochement, par motif (`details.reason`).
@@ -7824,7 +7823,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Su q
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Su questa fattura fornitore resta una base differita senza imposta precedente differita (codice { $code }): Kesh non può registrare l'imposta precedente di questo pagamento. Se la fattura non è né trattenuta da un lotto di pagamento, né riconciliata con una transazione bancaria, nessun passaggio tra controprestazioni convenute e ricevute l'ha ripresa, e la sua registrazione non è né in un esercizio chiuso o anteriore a un esercizio chiuso, né in un periodo bloccato o depositato nel rendiconto IVA, riportatela in bozza e convalidatela di nuovo: Kesh riscrive le sue righe differite. Altrimenti, o se Kesh rifiuta questa operazione, fate verificare questo punto prima di pagarla.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = L'imposta precedente differita di questa fattura fornitore (codice { $code }) è portata da più conti con il ruolo «Imposta precedente su debiti aperti»: Kesh non sa quale saldare. Nel Piano dei conti (campo Ruolo del conto), lasciate questo ruolo al conto che porta l'imposta precedente differita delle altre fatture fornitore e toglietelo agli altri conti; poi, se la fattura non è né trattenuta da un lotto di pagamento, né riconciliata con una transazione bancaria, nessun passaggio tra controprestazioni convenute e ricevute l'ha ripresa, e la sua registrazione non è né in un esercizio chiuso o anteriore a un esercizio chiuso, né in un periodo bloccato o depositato nel rendiconto IVA, riportatela in bozza e convalidatela di nuovo: Kesh riscrive le sue righe differite su quel conto. Altrimenti, o se Kesh rifiuta questa operazione, fate verificare questo punto prima di pagarla.
 # AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
-journal-entries-line-attributes-intro-vat-transition = I conti, gli importi, la data e il codice IVA di una registrazione di transizione IVA non cambiano: qui si correggono solo la descrizione e i conti analitici.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Questo rendiconto iniziale è sostituito da un rendiconto correttivo: la differenza del correttivo si paga a parte.
 
