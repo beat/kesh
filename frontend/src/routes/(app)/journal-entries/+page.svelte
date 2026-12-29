@@ -402,8 +402,9 @@
 
 	// --- Saisie (story 3.3) — l'édition et la suppression vivent sur la fiche
 	// (Stories 15-8a, 15-8b) ---
+	/** #2340 — le serveur réserve la création à l'Administrateur et au Comptable : l'écran aussi. */
 	function openCreate() {
-		mode = 'create';
+		if (canEnterEntries) mode = 'create';
 	}
 
 	function handleSuccess() {
@@ -416,7 +417,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+		if (canEnterEntries && (e.ctrlKey || e.metaKey) && e.key === 'n') {
 			e.preventDefault();
 			// En création, le raccourci passe par une navigation : la garde de la saisie demande d'abord.
 			if (mode === 'list') openCreate();
@@ -490,10 +491,12 @@
 						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
 					</Button>
 				{/if}
-				<Button onclick={openCreate}>
-					<Plus class="w-4 h-4 mr-1" />
-					{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
-				</Button>
+				{#if canEnterEntries}
+					<Button onclick={openCreate}>
+						<Plus class="w-4 h-4 mr-1" />
+						{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	</div>

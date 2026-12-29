@@ -487,8 +487,12 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 });
 
 describe('journal — Ctrl+N pendant une saisie (relecture de la Story 121-5, M1)', () => {
-	afterEach(() => {
+	beforeEach(() => {
+		authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 });
+	});
+	afterEach(async () => {
 		adresse.url = new URL('http://localhost/journal-entries');
+		await authState.logout();
 	});
 
 	it('en création, Ctrl+N passe par une navigation, que la garde peut retenir', async () => {
@@ -605,3 +609,37 @@ describe('liste du journal — réglages de la société non lus (#2134)', () =>
 		expect(queryByTestId('books-locked-banner')).toBeNull();
 	});
 });
+
+// #2340 — le serveur réserve la création à l'Administrateur et au Comptable : l'écran ne l'offre qu'à eux.
+describe('liste du journal — « Nouvelle écriture » selon le rôle (#2340)', () => {
+	afterEach(async () => {
+		adresse.url = new URL('http://localhost/journal-entries');
+		await authState.logout();
+	});
+
+	// Mutations : la condition du bouton, celle du raccourci, celle d'`openCreate` retirée → rouge.
+	it.each([
+		['Admin', true],
+		['Comptable', true],
+		['Consultation', false],
+	] as const)('%s : bouton et Ctrl+N offerts = %s', async (role, offert) => {
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 });
+		const { container, queryByText } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(queryByText('Nouvelle écriture') !== null).toBe(offert);
+		// `false` : l'action par défaut empêchée, la touche est prise par l'écran.
+		expect(await fireEvent.keyDown(window, { key: 'n', ctrlKey: true })).toBe(!offert);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(container.querySelector('#entry-description') !== null).toBe(offert);
+	});
+
+	it('Consultation, `?new=1` : la liste reste, l’adresse se vide', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 3600 });
+		adresse.url = new URL('http://localhost/journal-entries?new=1');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(container.querySelector('#entry-description')).toBeNull();
+		expect(gotoMock.mock.calls.every(([u]) => !String(u).includes('new'))).toBe(true);
+	});
+});
+
