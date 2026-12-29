@@ -46,12 +46,19 @@ function open(submit = vi.fn(async () => {}), onDone = vi.fn()) {
 afterEach(() => cleanup());
 
 describe('ProjectReassignDialog', () => {
-	it('Enregistrer est inactif tant qu’aucune rangée n’a changé (mutation : bouton toujours actif)', async () => {
-		const { r, submit } = open();
+	it('Enregistrer envoie aussi le compte actuel, pour réaligner une ligne divergente (#1217 ; mutation : bouton inactif sans changement)', async () => {
+		const { r, submit, onDone } = open();
 		const save = r.getByTestId('project-reassign-save') as HTMLButtonElement;
-		expect(save.disabled).toBe(true);
+		expect(save.disabled).toBe(false);
 		await fireEvent.click(save);
-		expect(submit).not.toHaveBeenCalled();
+		await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+		expect(submit).toHaveBeenCalledWith(
+			[
+				{ id: 7, projectId: 11 },
+				{ id: 8, projectId: 13 },
+			],
+			false,
+		);
 	});
 
 	it('deux rangées : `submit` reçoit chacune avec son `id`, sans accusé (mutation : `id` perdu)', async () => {
@@ -295,11 +302,12 @@ describe('ProjectReassignDialog', () => {
 	const enregistrer = (r: Awaited<ReturnType<typeof enConflit>>) =>
 		r.getByTestId('project-reassign-save') as HTMLButtonElement;
 
-	it('409 de version, le choix est déjà enregistré : rien à enregistrer (mutation : « enregistrez de nouveau », bouton inactif)', async () => {
+	it('409 de version, le choix est déjà enregistré : rien à enregistrer (mutation : « enregistrez de nouveau »)', async () => {
 		const r = await enConflit(12, '12');
 		expect(message(r)).toContain('Elle porte déjà le compte choisi');
 		expect(message(r)).not.toContain('nregistrez de nouveau');
-		expect(enregistrer(r).disabled).toBe(true);
+		// Le bouton reste actif : une ligne d'écriture peut encore diverger (#1217).
+		expect(enregistrer(r).disabled).toBe(false);
 	});
 
 	it('409 de version, un autre compte a été mis : il est nommé (mutation : compte tu)', async () => {

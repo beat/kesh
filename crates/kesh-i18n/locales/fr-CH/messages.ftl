@@ -5198,6 +5198,7 @@ projects-reassign-warning-locked = Écritures verrouillées jusqu'au { $date }.
 projects-reassign-warning-reports = Les rapports analytiques de cette période changeront.
 projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
+projects-reassign-nothing = Rien à changer : la facture et ses écritures portent déjà ce compte.
 projects-reassign-load-error = Les comptes analytiques n’ont pas pu être lus. Réessayez.
 projects-reassign-conflict-reread = La pièce a changé entre-temps. Elle a été relue : vérifiez votre choix, puis enregistrez de nouveau.
 projects-reassign-conflict-reread-failed = La pièce a changé entre-temps, et elle n’a pas pu être relue : rechargez la page.

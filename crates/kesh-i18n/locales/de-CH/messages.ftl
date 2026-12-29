@@ -5112,6 +5112,7 @@ projects-reassign-warning-locked = Buchungen gesperrt bis zum { $date }.
 projects-reassign-warning-reports = Die analytischen Berichte dieser Periode ändern sich.
 projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
+projects-reassign-nothing = Nichts zu ändern: Die Rechnung und ihre Buchungen tragen dieses Konto bereits.
 projects-reassign-load-error = Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut.
 projects-reassign-conflict-reread = Der Beleg wurde inzwischen geändert. Er wurde neu gelesen: Prüfen Sie Ihre Auswahl und speichern Sie erneut.
 projects-reassign-conflict-reread-failed = Der Beleg wurde inzwischen geändert und konnte nicht neu gelesen werden: Laden Sie die Seite neu.

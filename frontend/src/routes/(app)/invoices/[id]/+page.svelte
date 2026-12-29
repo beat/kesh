@@ -807,7 +807,15 @@
 		);
 		invoice = garderLaVente(res.invoice);
 		clearSettleNotice();
-		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
+		// Aucune écriture changée (#1217) : la facture portait déjà ce compte, partout.
+		notifySuccess(
+			res.journalEntryIds.length > 0
+				? i18nMsg('projects-reassign-done', 'Compte analytique changé.')
+				: i18nMsg(
+						'projects-reassign-nothing',
+						'Rien à changer : la facture et ses écritures portent déjà ce compte.',
+					),
+		);
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
 	}

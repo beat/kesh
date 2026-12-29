@@ -5113,6 +5113,7 @@ projects-reassign-warning-locked = Registrazioni bloccate fino al { $date }.
 projects-reassign-warning-reports = I rapporti analitici di questo periodo cambieranno.
 projects-reassign-confirm = Conferma
 projects-reassign-done = Conto analitico cambiato.
+projects-reassign-nothing = Niente da cambiare: la fattura e le sue registrazioni portano già questo conto.
 projects-reassign-load-error = Non è stato possibile leggere i conti analitici. Riprovare.
 projects-reassign-conflict-reread = Il documento è cambiato nel frattempo. È stato riletto: verificare la scelta, poi salvare di nuovo.
 projects-reassign-conflict-reread-failed = Il documento è cambiato nel frattempo e non è stato possibile rileggerlo: ricaricare la pagina.

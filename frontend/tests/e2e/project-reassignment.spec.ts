@@ -154,7 +154,8 @@ async function lineProjects(ctx: Ctx, invoiceId: number): Promise<(number | null
 async function chooseAndSave(page: Page, invoiceId: number, projectId: number): Promise<void> {
 	await page.getByTestId('invoice-reassign-project-button').click();
 	const select = page.getByTestId(`project-reassign-select-${invoiceId}`);
-	await expect(page.getByTestId('project-reassign-save')).toBeDisabled();
+	// Actif d'emblée (#1217) : l'envoi du compte actuel réaligne une ligne divergente.
+	await expect(page.getByTestId('project-reassign-save')).toBeEnabled();
 	await select.selectOption(String(projectId));
 	await page.getByTestId('project-reassign-save').click();
 }

@@ -5118,6 +5118,7 @@ projects-reassign-warning-locked = Entries locked through { $date }.
 projects-reassign-warning-reports = The analytical reports for this period will change.
 projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
+projects-reassign-nothing = Nothing to change: the invoice and its entries already carry this account.
 projects-reassign-load-error = The analytical accounts could not be read. Try again.
 projects-reassign-conflict-reread = The document has changed in the meantime. It has been read again: check your choice, then save again.
 projects-reassign-conflict-reread-failed = The document has changed in the meantime and could not be read again: reload the page.
