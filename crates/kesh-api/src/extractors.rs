@@ -308,6 +308,14 @@ mod tests {
         b.body(Body::from(corps)).unwrap()
     }
 
+    /// #2020 — ce que le guide de l'API écrit : un `_` entre deux chiffres d'un montant
+    /// est ignoré (comportement de `rust_decimal`, gardé tel quel).
+    #[test]
+    fn un_souligne_entre_deux_chiffres_d_un_montant_est_ignore() {
+        let lu: rust_decimal::Decimal = serde_json::from_str("\"1_000.50\"").unwrap();
+        assert_eq!(lu.to_string(), "1000.50");
+    }
+
     /// #2019 — le message du refus d'une route sans paramètre, `None` si elle passe.
     async fn sans_requete(uri: &str) -> Option<String> {
         let (mut parts, ()) = axum::http::Request::builder()

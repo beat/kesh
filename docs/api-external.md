@@ -117,6 +117,8 @@ Par exemple `https://kesh.example.ch/api/v1` (l'hôte et le port sont ceux confi
 
 Toutes les requêtes sont **automatiquement restreintes à la company de la clé**. Vous n'avez aucun identifiant d'entreprise à transmettre.
 
+**Les montants** : un montant envoyé en chaîne (`"1000.50"`) a le point pour seul séparateur. Un `_` entre deux chiffres est ignoré : `"1_000.50"` est lu 1000.50 ([#2020](https://github.com/guycorbaz/kesh/issues/2020)). N'en envoyez pas : quelques champs, lus plus strictement (relevé bancaire saisi à la main, montant dû à l'AFC), le refusent.
+
 **Les dates** (*depuis la v0.17.5*, [#606](https://github.com/guycorbaz/kesh/issues/606)) : une date reçue doit porter une année de **1000 à 9999**, celles que la base sait tenir. Hors de cette plage, jamais de `500` ni d'écriture, et le refus dépend de la route :
 
 - `400` JSON `VALIDATION_ERROR` dont le message nomme la plage (`1000 à 9999`), sur la plupart des écritures, le grand livre et la liste des écritures ;
