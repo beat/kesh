@@ -1225,7 +1225,6 @@ settlement-cancel-blocked-fiscal-year-closed = Ce règlement appartient à un ex
 settlement-cancel-blocked-lettering-closed = Ce règlement est lettré avec sa facture, et toutes les lignes de ce lettrage sont dans une période close : il est figé. Pour pouvoir l'annuler, prenez la date la plus récente du lettrage (en général celle du dernier règlement) : si elle est sous le verrou de période, un administrateur doit faire reculer le verrou avant elle ; et si son exercice est suivi d'un exercice clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.
 settlement-cancel-blocked-bank-match = Ce règlement est rapproché d'une transaction bancaire : annulez d'abord le rapprochement, depuis le détail de l'import bancaire — ou, pour une facture client, depuis sa fiche.
 settlement-cancel-blocked-account-archived = Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.
-settlement-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.
 # Story 63-1 (#1752, #1753) — l'annulation est datée du règlement : sous la borne du verrou, la fiche l'annonce.
 settlement-cancel-blocked-period-locked = Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.
 settlement-cancel-blocked-period-locked-through = La période est verrouillée jusqu'au { $date } inclus.
@@ -1237,7 +1236,6 @@ reconciliation-cancel-blocked-fiscal-year-closed = Ce rapprochement appartient �
 reconciliation-cancel-blocked-lettering-closed = Ce rapprochement est lettré avec sa facture, et toutes les lignes de ce lettrage sont dans une période close : il est figé. Pour pouvoir l'annuler, prenez la date la plus récente du lettrage (en général celle du dernier règlement) : si elle est sous le verrou de période, un administrateur doit faire reculer le verrou avant elle ; et si son exercice est suivi d'un exercice clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.
 reconciliation-cancel-blocked-bank-match = L'écriture de ce rapprochement est aussi rapprochée d'une autre transaction bancaire : annulez d'abord cet autre rapprochement.
 reconciliation-cancel-blocked-account-archived = Un compte de l'écriture de ce rapprochement a été archivé : réactivez-le pour pouvoir annuler le rapprochement.
-reconciliation-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.
 reconciliation-cancel-blocked-period-locked = L'écriture de ce rapprochement est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.
 reconciliation-cancel-blocked-period-locked-through = La période est verrouillée jusqu'au { $date } inclus.
 reconciliation-cancel-button = Annuler le rapprochement
@@ -3808,7 +3806,6 @@ supplier-invoices-cancel-blocked-fiscal-year-closed = Cette facture appartient �
 supplier-invoices-cancel-blocked-lettering-closed = Cette facture est lettrée avec son paiement, et toutes les lignes de ce lettrage sont dans une période close : il est figé. Pour pouvoir l'annuler, prenez la date la plus récente du lettrage (en général celle du paiement) : si elle est sous le verrou de période, un administrateur doit faire reculer le verrou avant elle ; et si son exercice est suivi d'un exercice clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.
 supplier-invoices-cancel-blocked-bank-match = L'écriture d'achat de cette facture est rapprochée d'une transaction bancaire : annulez d'abord ce rapprochement.
 supplier-invoices-cancel-blocked-account-archived = Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.
-supplier-invoices-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.
 # Story 63-1 (#1754) — l'annulation est datée de l'achat : sous la borne du verrou, la fiche l'annonce.
 supplier-invoices-cancel-blocked-period-locked = L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.
 supplier-invoices-cancel-blocked-in-payment-batch = Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.

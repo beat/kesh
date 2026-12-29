@@ -652,8 +652,7 @@ pub async fn echeances(
 /// ⛔ **Lire comme on écrit** (Story 63-1, #1752, D2) : les motifs se lisent
 /// sous la datation du geste, `OriginDate` — l'annulation depuis la fiche est
 /// datée du règlement. Le rang `PeriodLocked` (règlement sous la borne du
-/// verrou) s'annonce ici ; le rang 5 (« aucun exercice ouvert au jour ») n'y est
-/// plus produit. Le service ne lit donc plus la date du jour.
+/// verrou) s'annonce ici. Le service ne lit pas la date du jour.
 pub async fn reglements(
     acces: &ContexteAcces,
     lecture: &Lecture,
@@ -671,14 +670,9 @@ pub async fn reglements(
     let liste = invoice_settlements::list_for_invoice(&mut *tx, company.id, id).await?;
     let mut out = Vec::with_capacity(liste.len());
     for reglement in liste {
-        let motif = invoice_settlements_write::settlement_cancel_blocker(
-            &mut tx,
-            company.id,
-            reglement.id,
-            // L'annulation depuis la fiche est datée du règlement (Story 63-1).
-            kesh_db::repositories::journal_entries::CancellationDating::OriginDate,
-        )
-        .await?;
+        let motif =
+            invoice_settlements_write::settlement_cancel_blocker(&mut tx, company.id, reglement.id)
+                .await?;
         out.push(ReglementFacture { reglement, motif });
     }
     tx.commit().await.map_err(map_db_error)?;

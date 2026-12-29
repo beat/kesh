@@ -1106,9 +1106,8 @@ pub enum SettlementCancelBlocker {
     MatchedBankTransaction,
     /// Un compte de l'écriture de règlement a été archivé depuis.
     AccountArchived,
-    /// Story 53-6a (#1674, D5) — **sous la datation `OriginDate` seulement**
-    /// (le dé-rapprochement, et depuis la Story 63-1 les annulations depuis la
-    /// fiche : règlement, solde, paiement et facture fournisseur) : l'écriture
+    /// Story 53-6a (#1674, D5), étendue aux annulations depuis la fiche par la
+    /// Story 63-1 (règlement, solde, paiement et facture fournisseur) : l'écriture
     /// examinée est datée **au plus tard**
     /// de la borne du verrou de période (`companies.books_locked_through`,
     /// seuil inclusif), et sa contre-passation, datée d'elle, serait refusée
@@ -1116,8 +1115,7 @@ pub enum SettlementCancelBlocker {
     /// ([`SettlementCancelHit`](crate::repositories::settlement_cancellation::SettlementCancelHit)).
     ///
     /// **Place** : l'ordre réel du socle — après les comptes archivés (étape
-    /// 3), à la place du rang 5, inatteignable sous `OriginDate`. **Code
-    /// réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
+    /// 3). **Code réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
     /// même état du monde.
     PeriodLocked,
     /// Story 85-5, revue de code P3 (M1) — l'écriture examinée porte une ligne
@@ -1148,13 +1146,6 @@ pub enum SettlementCancelBlocker {
     /// [`DbError::AccountFrozen`]. Refusé au clic par le socle (409, avec ses
     /// `details`), dé-rapprochements groupés compris ; annoncé par la lecture.
     AccountFrozen,
-    /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
-    /// serait datée — sous la datation `Today` seulement ; inatteignable sous
-    /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
-    /// (D7) : plus aucune annulation ne passe `Today` à la queue ; la variante
-    /// reste pour l'exhaustivité des `match` et les tests de précédence (retrait :
-    /// issue #1759).
-    NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
     /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
@@ -1189,8 +1180,7 @@ impl SettlementCancelBlocker {
     /// (`INVOICE_CREDITED` de [`UnvalidationBlocker`], `FISCAL_YEAR_CLOSED`,
     /// `LETTERING_ALL_LINES_IN_CLOSED_PERIODS` de
     /// [`DbError::LetteringAllLinesInClosedPeriods`], `MATCHED_BANK_TRANSACTION`,
-    /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`],
-    /// `FISCAL_YEAR_INVALID`) :
+    /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`]) :
     /// un même fait ne reçoit pas un second nom. Seul fait neuf :
     /// `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (Story 87-2b), qu'aucun autre
     /// code ne nommait.
@@ -1209,7 +1199,6 @@ impl SettlementCancelBlocker {
             Self::PeriodLocked => "PERIOD_LOCKED",
             Self::VatPeriodFiled => "VAT_PERIOD_FILED",
             Self::AccountFrozen => "ACCOUNT_FROZEN",
-            Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
             Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",
             Self::VatTransitionPostedForPiece => "VAT_TRANSITION_POSTED_FOR_PIECE",

@@ -13,9 +13,9 @@
 //! occurrences** du jeton `CancellationDating::Today` dans le texte masqué de
 //! `tests/lexique/mod.rs` (commentaires, chaînes et blocs `#[cfg(test)]`
 //! exclus), chacune rattachée à sa fonction englobante, en **égalité stricte**
-//! avec [`ATTENDU`] : une construction (R10) et deux motifs (la conversion
-//! `From<CancellationDating> for ReversalDating` et le bras `Today` de la queue
-//! commune, conservés par D7 de la fiche ; issue #1759 pour leur retrait).
+//! avec [`ATTENDU`] : une construction (R10) et un motif (la conversion
+//! `From<CancellationDating> for ReversalDating`). La queue commune des motifs
+//! ne reçoit plus de datation (#1759).
 //!
 //! **Contournements fermés** : un alias de l'énumération (`CancellationDating as D`,
 //! `type D = CancellationDating;`), une importation de ses variantes
@@ -55,12 +55,6 @@ const ATTENDU: &[(&str, &str, usize)] = &[
     ),
     // Motif : `From<CancellationDating> for ReversalDating`.
     ("kesh-db/src/repositories/journal_entries.rs", "from", 1),
-    // Motif : bras `Today` de la queue commune (rang 5, inatteignable, D7).
-    (
-        "kesh-db/src/repositories/settlement_cancellation.rs",
-        "settlement_entry_cancel_blocker",
-        1,
-    ),
 ];
 
 fn est_ident(c: char) -> bool {

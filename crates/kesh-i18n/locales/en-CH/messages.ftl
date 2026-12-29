@@ -1149,7 +1149,6 @@ settlement-cancel-blocked-fiscal-year-closed = This settlement belongs to a clos
 settlement-cancel-blocked-lettering-closed = This settlement is matched with its invoice, and all lines of this matching group are in a closed period: it is fixed. Before it can be cancelled, take the most recent date of the matching group (usually that of the last settlement): if it falls under the period lock, an administrator must move the lock back before it; and if its fiscal year is followed by a closed fiscal year, or is closed itself, the administrator must reopen the closed fiscal years down to this one, starting with the most recent.
 settlement-cancel-blocked-bank-match = This settlement is reconciled with a bank transaction: undo the reconciliation first, from the bank import detail — or, for a customer invoice, from its record.
 settlement-cancel-blocked-account-archived = An account of this settlement has been archived: reactivate it to be able to cancel the settlement.
-settlement-cancel-blocked-no-fiscal-year = No open fiscal year covers today's date: create it to be able to cancel this settlement.
 # Story 63-1 (#1752, #1753) — the cancellation is dated as the settlement: under the lock bound, the page says so in advance.
 settlement-cancel-blocked-period-locked = This entry is in a locked period: to be able to cancel it, an administrator must move the lock back before its date.
 settlement-cancel-blocked-period-locked-through = The period is locked up to and including { $date }.
@@ -1161,7 +1160,6 @@ reconciliation-cancel-blocked-fiscal-year-closed = This reconciliation belongs t
 reconciliation-cancel-blocked-lettering-closed = This reconciliation is matched with its invoice, and all lines of this matching group are in a closed period: it is fixed. Before it can be cancelled, take the most recent date of the matching group (usually that of the last settlement): if it falls under the period lock, an administrator must move the lock back before it; and if its fiscal year is followed by a closed fiscal year, or is closed itself, the administrator must reopen the closed fiscal years down to this one, starting with the most recent.
 reconciliation-cancel-blocked-bank-match = The entry of this reconciliation is also reconciled with another bank transaction: cancel that other reconciliation first.
 reconciliation-cancel-blocked-account-archived = An account of the entry of this reconciliation has been archived: reactivate it to be able to cancel the reconciliation.
-reconciliation-cancel-blocked-no-fiscal-year = No open fiscal year covers today's date: create it to be able to cancel this reconciliation.
 reconciliation-cancel-blocked-period-locked = The entry of this reconciliation is in a locked period: to be able to cancel it, an administrator must move the lock back before its date.
 reconciliation-cancel-blocked-period-locked-through = The period is locked up to and including { $date }.
 reconciliation-cancel-button = Cancel the reconciliation
@@ -3769,7 +3767,6 @@ supplier-invoices-cancel-blocked-fiscal-year-closed = This invoice belongs to a 
 supplier-invoices-cancel-blocked-lettering-closed = This invoice is matched with its payment, and all lines of this matching group are in a closed period: it is fixed. Before it can be cancelled, take the most recent date of the matching group (usually that of the payment): if it falls under the period lock, an administrator must move the lock back before it; and if its fiscal year is followed by a closed fiscal year, or is closed itself, the administrator must reopen the closed fiscal years down to this one, starting with the most recent.
 supplier-invoices-cancel-blocked-bank-match = The purchase entry of this invoice is matched with a bank transaction: cancel that reconciliation first.
 supplier-invoices-cancel-blocked-account-archived = An account of this invoice's purchase entry has been archived: reactivate it to be able to cancel the invoice.
-supplier-invoices-cancel-blocked-no-fiscal-year = No open fiscal year covers today's date: create it to be able to cancel this invoice.
 # Story 63-1 (#1754) — the cancellation is dated as the purchase: under the lock bound, the page says so in advance.
 supplier-invoices-cancel-blocked-period-locked = This invoice's purchase entry is in a locked period: to be able to cancel it, an administrator must move the lock back before its date.
 supplier-invoices-cancel-blocked-in-payment-batch = This invoice is part of a payment batch in progress: cancel the batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch.

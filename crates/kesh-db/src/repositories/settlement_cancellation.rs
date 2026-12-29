@@ -3,8 +3,8 @@
 //!
 //! ⛔ **Pourquoi un module à part.** Annuler un règlement contre-passe son
 //! écriture ; ce qui peut l'empêcher tient pour l'essentiel à cette **écriture**
-//! — son exercice, son rapprochement bancaire, ses comptes, l'exercice du jour
-//! où la contre-passation serait datée —, et non à la pièce qui la possède. Le
+//! — son exercice, son rapprochement bancaire, ses comptes, le verrou de sa
+//! période —, et non à la pièce qui la possède. Le
 //! règlement client (ligne `invoice_settlements`), le règlement fournisseur
 //! (colonnes de `supplier_invoices`, Story 25-3-a-2), le dé-rapprochement
 //! (Story 25-3-b) **et l'annulation d'une facture fournisseur, sur son
@@ -19,15 +19,15 @@ use sqlx::MySqlConnection;
 
 use crate::errors::{DbError, ReversalBlocker, SettlementCancelBlocker, map_db_error};
 use crate::repositories::journal_entries::{CancellationDating, ReversalDateVerdict};
-use crate::repositories::{fiscal_years, journal_entries, letterings};
+use crate::repositories::{journal_entries, letterings};
 
 /// Un motif d'annulation refusée : le motif, l'identifiant de la pièce qui le
 /// porte (la transaction bancaire au rang 3), et son étiquette lisible (le
 /// numéro du compte archivé au rang 4).
 pub type SettlementCancelHit = (SettlementCancelBlocker, Option<i64>, Option<String>);
 
-/// Les rangs 2 à 5 de [`SettlementCancelBlocker`], dont le 2 bis (Story
-/// 15-1a2-0), évalués sur l'écriture
+/// Les rangs 2 à 4 de [`SettlementCancelBlocker`], dont le 2 bis (Story
+/// 15-1a2-0), puis la TVA déposée, le gel et le verrou, évalués sur l'écriture
 /// `entry_id` — celle d'un **règlement**, d'un **rapprochement**, ou l'écriture
 /// d'**achat** d'une facture fournisseur qu'on annule (Story 25-3-c) — le
 /// premier qui s'applique, ou `None`.
@@ -43,51 +43,37 @@ pub type SettlementCancelHit = (SettlementCancelBlocker, Option<i64>, Option<Str
 /// pose du verrou. **Dormant** tant qu'aucun groupe `document` n'existe
 /// (15-1a2-i).
 ///
-/// ⚠️ **Rangs 4 et 5 dans l'ordre RÉEL du socle** : `reverse_in_tx` contrôle
-/// les comptes archivés (étape 3) avant l'exercice du jour (étape 4). Les
-/// annoncer dans l'autre ordre ferait dire un motif à l'écran et en refuser un
-/// autre au clic.
+/// ⚠️ **Les comptes archivés avant le verrou, dans l'ordre RÉEL du socle** :
+/// `reverse_in_tx` contrôle les comptes archivés (étape 3) avant la création
+/// datée (étape 4). Les annoncer dans l'autre ordre ferait dire un motif à
+/// l'écran et en refuser un autre au clic.
 ///
-/// ⚠️ **Le verrou de période** (24-4c) dépend de la **datation** (Story 53-6a,
-/// #1674, D5) :
-/// - sous [`CancellationDating::OriginDate`] (le dé-rapprochement, et depuis la
-///   Story 63-1 — #1752, #1753, #1754 — les gestes depuis la fiche : règlement,
-///   solde, paiement et facture fournisseur), la
-///   contre-passation est datée de l'écriture examinée : une écriture **sous la
-///   borne** (seuil inclusif) est refusée — rang `PeriodLocked`, à la place du
-///   rang 5, qui y est inatteignable (l'exercice de l'écriture, ouvert au rang
-///   2, couvre sa date). La borne et la date sont lues **sans verrou**, même
-///   tolérance que l'étape 0-bis du socle ; la borne voyage en étiquette.
-///   Cette tolérance vaut désormais **pour une écriture du passé** : avant la
-///   53-6a, la contre-passation du dé-rapprochement, datée du jour, ne tombait
-///   jamais sous une borne (strictement antérieure au jour) ; datée de
-///   l'écriture, elle peut entrer dans une période dont le verrou est posé dans
-///   le même instant — la tolérance de toute saisie antidatée, sans remède
-///   attendu (revue P1, L13) ;
-/// - sous [`CancellationDating::Today`], il n'est **pas** évalué — limite
-///   assumée : il se contrôle au clic (`PERIOD_LOCKED`, 400). Une borne ne peut
-///   pas être future ; seule une borne égale au jour l'atteindrait.
-///   ⚠️ **Inatteignable en production depuis la Story 63-1** (D7) : plus aucun
-///   lecteur ni geste d'annulation ne passe `Today` à cette queue ; le bras et
-///   le rang 5 restent pour l'exhaustivité des `match` et les tests de
-///   précédence, leur retrait est l'issue #1759.
+/// ⚠️ **Une seule datation : celle de l'écriture examinée**
+/// ([`CancellationDating::OriginDate`]). Le dé-rapprochement (Story 53-6a,
+/// #1674, D5) et les gestes depuis la fiche (Story 63-1 — #1752, #1753, #1754 :
+/// règlement, solde, paiement et facture fournisseur) datent leur
+/// contre-passation de l'écriture : la queue ne reçoit donc aucune date, et ne
+/// demande pas qu'un exercice couvre le jour (#1759). Une écriture **sous la
+/// borne** du verrou de période (seuil inclusif) est refusée — rang
+/// `PeriodLocked`. La borne et la date sont lues **sans verrou**, même tolérance
+/// que l'étape 0-bis du socle ; la borne voyage en étiquette. Cette tolérance
+/// vaut **pour une écriture du passé** : datée de l'écriture, la contre-passation
+/// peut entrer dans une période dont le verrou est posé dans le même instant —
+/// la tolérance de toute saisie antidatée, sans remède attendu (revue P1 de la
+/// 53-6a, L13).
 ///
 /// ⚠️ **Angle mort assumé — l'exercice de la contre-passation suivi d'un
 /// exercice clos** (Story 15-12b, #543, C120 ; rang tracé par l'issue
-/// **#568**). Le rang 5 (sous `Today`) contrôle qu'un exercice **ouvert** couvre
-/// le jour où la contre-passation serait datée, et le rang 2 (sous
-/// `OriginDate`) que l'exercice de l'écriture est ouvert ; ni l'un ni l'autre ne
-/// contrôle qu'**aucun exercice postérieur à celui de la contre-passation n'est
-/// clos**. Dans cet état hérité (sous `Today`, l'exercice du jour suivi d'un
-/// exercice futur clôturé d'avance ; sous `OriginDate`, un exercice ouvert
-/// suivi d'un exercice clos), ce prédicteur rend `None` — l'écran annonce
-/// l'annulation possible — et le clic est refusé par le filet de
+/// **#568**). Le rang 2 contrôle que l'exercice de l'écriture est ouvert, non
+/// qu'**aucun exercice postérieur n'est clos**. Dans cet état hérité (un
+/// exercice ouvert suivi d'un exercice clos), ce prédicteur rend `None` —
+/// l'écran annonce l'annulation possible — et le clic est refusé par le filet de
 /// `journal_entries::create_in_tx_inner` (`400 LATER_FISCAL_YEAR_CLOSED`, dont
-/// le message porte sa propre marche à suivre). Même nature que la limite
-/// précédente : un refus du socle, au clic, que la lecture ne reproduit pas.
-/// Fixé, pour chaque datation, par `predicteur_muet_sous_un_exercice_futur_clos`
-/// et `…_a_la_date_de_l_origine` (`kesh-db/tests/filet_bilan_clos.rs`), qui
-/// rougiront le jour où le rang sera ajouté.
+/// le message porte sa propre marche à suivre). Un refus
+/// du socle, au clic, que la lecture ne reproduit pas.
+/// Fixé par `predicteur_muet_sous_un_exercice_futur_clos_a_la_date_de_l_origine`
+/// (`kesh-db/tests/filet_bilan_clos.rs`), qui rougira le jour où le rang sera
+/// ajouté.
 ///
 /// **Lecture seule** : aucun verrou n'est posé ici. ⛔ **Un geste qui s'en sert
 /// pour REFUSER doit donc verrouiller avant** — la pièce, puis l'écriture de
@@ -107,18 +93,12 @@ pub type SettlementCancelHit = (SettlementCancelBlocker, Option<i64>, Option<Str
 /// d'autre. Les annulations de règlement passent `None` : leur comportement
 /// est inchangé.
 ///
-/// `dating` (Story 53-6a, #1674) : la datation que la contre-passation recevra
-/// **aussi** — `OriginDate` (rang `PeriodLocked`, ci-dessus), seule employée en
-/// production depuis la Story 63-1, ou `Today(jour)` (Story 35-5a0 : le rang 5
-/// juge l'exercice du jour même où elle serait datée ; tests seulement, #1759).
-///
 /// Écriture introuvable (ou d'une autre société) → [`DbError::NotFound`].
 pub async fn settlement_entry_cancel_blocker(
     conn: &mut MySqlConnection,
     company_id: i64,
     entry_id: i64,
     unlinking: Option<i64>,
-    dating: CancellationDating,
 ) -> Result<Option<SettlementCancelHit>, DbError> {
     // Rang 2 — l'exercice de l'écriture EXAMINÉE (règlement, rapprochement ou
     // achat), non celui du jour.
@@ -213,95 +193,71 @@ pub async fn settlement_entry_cancel_blocker(
     // socle ; après les comptes archivés par héritage de la queue (dans le
     // socle, l'étape 1-tva précède la validation des comptes : les deux refus
     // existent, seul celui qui parle le premier diffère).
-    // Sous la datation de l'origine seulement, la seule que la production passe
-    // à la queue depuis la Story 63-1 (D7). Sous la datation du jour (tests de
-    // la queue seulement), le rang n'est pas annoncé ; il disparaîtra avec elle
-    // (issue #1759).
-    if dating == CancellationDating::OriginDate
-        && let Some(hit) = rang_periode_tva_deposee(conn, company_id, entry_id, entry_date).await?
-    {
+    if let Some(hit) = rang_periode_tva_deposee(conn, company_id, entry_id, entry_date).await? {
         return Ok(Some(hit));
     }
 
-    match dating {
-        // Rang `PeriodLocked` (Story 53-6a, D5) — la contre-passation serait
-        // datée de l'écriture examinée : sous la borne, le socle la refuserait
-        // (`create_in_tx_inner`, étape 1-bis). Même règle, même seuil inclusif :
-        // `journal_entries::cancellation_date_verdict`. Lecture ordinaire de la
-        // borne, comme l'étape 0-bis du socle.
-        CancellationDating::OriginDate => {
-            let books_locked_through: Option<NaiveDate> =
-                sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
-                    .bind(company_id)
-                    .fetch_optional(&mut *conn)
-                    .await
-                    .map_err(map_db_error)?
-                    .flatten();
-            // Rang `AccountFrozen` (#2016) — la fonction du refus juge ensemble
-            // le verrou et les gels, dans l'ordre du socle : elle ne rend un gel
-            // des montants que si le verrou de période ne parle pas.
-            let comptes: Vec<i64> = sqlx::query_scalar(
-                "SELECT DISTINCT jel.account_id FROM journal_entry_lines jel \
-                 JOIN journal_entries je ON je.id = jel.entry_id \
-                 WHERE jel.entry_id = ? AND je.company_id = ?",
-            )
-            .bind(entry_id)
+    // Rang `PeriodLocked` (Story 53-6a, D5) — la contre-passation serait
+    // datée de l'écriture examinée : sous la borne, le socle la refuserait
+    // (`create_in_tx_inner`, étape 1-bis). Même règle, même seuil inclusif :
+    // `journal_entries::cancellation_date_verdict`. Lecture ordinaire de la
+    // borne, comme l'étape 0-bis du socle.
+    let books_locked_through: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
             .bind(company_id)
-            .fetch_all(&mut *conn)
+            .fetch_optional(&mut *conn)
             .await
-            .map_err(map_db_error)?;
-            match journal_entries::refuser_si_date_ou_compte_gele(
-                &mut *conn,
-                company_id,
-                entry_date,
-                &comptes,
-                books_locked_through,
-                journal_entries::Lecture::Conseil,
-            )
-            .await
-            {
-                Err(DbError::AccountFrozen { account_number, .. }) => {
-                    return Ok(Some((
-                        SettlementCancelBlocker::AccountFrozen,
-                        None,
-                        Some(account_number),
-                    )));
-                }
-                // Le verrou de période se rend ci-dessous, avec sa borne.
-                Ok(()) | Err(DbError::PeriodLocked { .. }) => {}
-                Err(e) => return Err(e),
-            }
-            // L'exercice est ouvert (rang 2 passé) : le verdict ne peut plus
-            // dire `FiscalYearClosed`.
-            if let ReversalDateVerdict::PeriodLocked { locked_through, .. } =
-                journal_entries::cancellation_date_verdict(
-                    dating,
-                    entry_date,
-                    false,
-                    books_locked_through,
-                )
-            {
-                return Ok(Some((
-                    SettlementCancelBlocker::PeriodLocked,
-                    None,
-                    Some(locked_through.to_string()),
-                )));
-            }
+            .map_err(map_db_error)?
+            .flatten();
+    // Rang `AccountFrozen` (#2016) — la fonction du refus juge ensemble
+    // le verrou et les gels, dans l'ordre du socle : elle ne rend un gel
+    // des montants que si le verrou de période ne parle pas.
+    let comptes: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT jel.account_id FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         WHERE jel.entry_id = ? AND je.company_id = ?",
+    )
+    .bind(entry_id)
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    match journal_entries::refuser_si_date_ou_compte_gele(
+        &mut *conn,
+        company_id,
+        entry_date,
+        &comptes,
+        books_locked_through,
+        journal_entries::Lecture::Conseil,
+    )
+    .await
+    {
+        Err(DbError::AccountFrozen { account_number, .. }) => {
+            return Ok(Some((
+                SettlementCancelBlocker::AccountFrozen,
+                None,
+                Some(account_number),
+            )));
         }
-        // Rang 5 — l'exercice où la contre-passation serait DATÉE : le jour,
-        // comme dans le socle (la date reçue, Story 35-5a0). Inatteignable sous
-        // `OriginDate` : l'exercice de l'écriture, ouvert, couvre sa date.
-        // ⚠️ Inatteignable en production depuis la Story 63-1 (D7) : aucun
-        // appelant ne passe plus `Today` ; gardé pour les tests (#1759).
-        CancellationDating::Today(aujourd_hui) => {
-            if !fiscal_years::has_open_covering_date(&mut *conn, company_id, aujourd_hui).await? {
-                return Ok(Some((
-                    SettlementCancelBlocker::NoOpenFiscalYearToday,
-                    None,
-                    None,
-                )));
-            }
-        }
+        // Le verrou de période se rend ci-dessous, avec sa borne.
+        Ok(()) | Err(DbError::PeriodLocked { .. }) => {}
+        Err(e) => return Err(e),
+    }
+    // L'exercice est ouvert (rang 2 passé) : le verdict ne peut plus
+    // dire `FiscalYearClosed`.
+    if let ReversalDateVerdict::PeriodLocked { locked_through, .. } =
+        journal_entries::cancellation_date_verdict(
+            CancellationDating::OriginDate,
+            entry_date,
+            false,
+            books_locked_through,
+        )
+    {
+        return Ok(Some((
+            SettlementCancelBlocker::PeriodLocked,
+            None,
+            Some(locked_through.to_string()),
+        )));
     }
 
     Ok(None)

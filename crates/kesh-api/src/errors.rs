@@ -10422,13 +10422,6 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-account-archived",
                             "Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.",
                         ),
-                        // Inatteignable en production depuis la Story 63-1
-                        // (D7) : plus aucun geste ne passe `Today` à la queue ;
-                        // clé et repli gardés (issue #1759).
-                        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-                            "settlement-cancel-blocked-no-fiscal-year",
-                            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
-                        ),
                         // Story 63-1 (#1752, #1753, D5) — `PeriodLocked`, la clé
                         // de l'écran (queue partagée). ⚠️ Inatteignable ICI :
                         // le `match` de refus de chaque geste est une liste
@@ -11445,14 +11438,6 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-account-frozen",
             "Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
         ),
-        // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
-        // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
-        // couvre la date. Clé et repli conservés, le `match` reste exhaustif
-        // (la variante sert encore les gestes depuis la fiche).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "reconciliation-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.",
-        ),
         // Motifs propres à l'annulation d'une facture fournisseur : jamais
         // produits par un dé-rapprochement ; le `match` reste exhaustif.
         SettlementCancelBlocker::SupplierInvoiceDraft
@@ -11611,13 +11596,6 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::AccountArchived => (
             "supplier-invoices-cancel-blocked-account-archived",
             "Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.",
-        ),
-        // Inatteignable depuis la Story 63-1 (D7) : l'annulation d'une facture
-        // est datée de l'achat, dont l'exercice, ouvert, couvre la date ; clé et
-        // repli gardés (issue #1759).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "supplier-invoices-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
         ),
         // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
         // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui

@@ -1149,7 +1149,6 @@ settlement-cancel-blocked-fiscal-year-closed = Questo pagamento appartiene a un 
 settlement-cancel-blocked-lettering-closed = Questo pagamento è abbinato alla sua fattura, e tutte le righe di questo abbinamento sono in un periodo chiuso: è bloccato. Per poterlo annullare, considerate la data più recente dell'abbinamento (in genere quella dell'ultimo pagamento): se cade nel blocco di periodo, un amministratore deve riportare il blocco prima di essa; e se il suo esercizio è seguito da un esercizio chiuso, o è chiuso esso stesso, deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
 settlement-cancel-blocked-bank-match = Questo pagamento è riconciliato con una transazione bancaria: annulla prima la riconciliazione, dal dettaglio dell'importazione bancaria — oppure, per una fattura cliente, dalla sua scheda.
 settlement-cancel-blocked-account-archived = Un conto di questo pagamento è stato archiviato: riattivalo per poter annullare il pagamento.
-settlement-cancel-blocked-no-fiscal-year = Nessun esercizio aperto copre la data di oggi: crealo per poter annullare questo pagamento.
 # Story 63-1 (#1752, #1753) — l'annullamento porta la data del pagamento: sotto il limite del blocco, la scheda lo annuncia.
 settlement-cancel-blocked-period-locked = Questa scrittura è in un periodo bloccato: per poterla annullare, un amministratore deve riportare il blocco prima della sua data.
 settlement-cancel-blocked-period-locked-through = Il periodo è bloccato fino al { $date } incluso.
@@ -1161,7 +1160,6 @@ reconciliation-cancel-blocked-fiscal-year-closed = Questa riconciliazione appart
 reconciliation-cancel-blocked-lettering-closed = Questa riconciliazione è abbinata alla sua fattura, e tutte le righe di questo abbinamento sono in un periodo chiuso: è bloccata. Per poterla annullare, considerate la data più recente dell'abbinamento (in genere quella dell'ultimo pagamento): se cade nel blocco di periodo, un amministratore deve riportare il blocco prima di essa; e se il suo esercizio è seguito da un esercizio chiuso, o è chiuso esso stesso, deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
 reconciliation-cancel-blocked-bank-match = La scrittura di questa riconciliazione è riconciliata anche con un'altra transazione bancaria: annulla prima quell'altra riconciliazione.
 reconciliation-cancel-blocked-account-archived = Un conto della scrittura di questa riconciliazione è stato archiviato: riattivalo per poter annullare la riconciliazione.
-reconciliation-cancel-blocked-no-fiscal-year = Nessun esercizio aperto copre la data di oggi: crealo per poter annullare questa riconciliazione.
 reconciliation-cancel-blocked-period-locked = La scrittura di questa riconciliazione è in un periodo bloccato: per poterla annullare, un amministratore deve riportare il blocco prima della sua data.
 reconciliation-cancel-blocked-period-locked-through = Il periodo è bloccato fino al { $date } incluso.
 reconciliation-cancel-button = Annulla la riconciliazione
@@ -3764,7 +3762,6 @@ supplier-invoices-cancel-blocked-fiscal-year-closed = Questa fattura appartiene 
 supplier-invoices-cancel-blocked-lettering-closed = Questa fattura è abbinata al suo pagamento, e tutte le righe di questo abbinamento sono in un periodo chiuso: è bloccata. Per poterla annullare, considerate la data più recente dell'abbinamento (in genere quella del pagamento): se cade nel blocco di periodo, un amministratore deve riportare il blocco prima di essa; e se il suo esercizio è seguito da un esercizio chiuso, o è chiuso esso stesso, deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
 supplier-invoices-cancel-blocked-bank-match = La scrittura d'acquisto di questa fattura è riconciliata con una transazione bancaria: annullate prima questa riconciliazione.
 supplier-invoices-cancel-blocked-account-archived = Un conto della scrittura d'acquisto di questa fattura è stato archiviato: riattivatelo per poter annullare la fattura.
-supplier-invoices-cancel-blocked-no-fiscal-year = Nessun esercizio aperto copre la data odierna: createlo per poter annullare questa fattura.
 # Story 63-1 (#1754) — l'annullamento porta la data dell'acquisto: sotto il limite del blocco, la scheda lo annuncia.
 supplier-invoices-cancel-blocked-period-locked = La scrittura d'acquisto di questa fattura è in un periodo bloccato: per poterla annullare, un amministratore deve riportare il blocco prima della sua data.
 supplier-invoices-cancel-blocked-in-payment-batch = Questa fattura figura in un lotto di pagamento in corso: annullate prima il lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto.

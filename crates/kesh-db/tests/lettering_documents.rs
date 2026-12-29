@@ -1604,17 +1604,11 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
     assert_eq!(statut_fournisseur(&pool, s2).await, "paid");
 
     let mut conn = pool.acquire().await.unwrap();
-    let p1 = supplier_invoices::supplier_settlement_cancel_blocker(
-        &mut conn,
-        seeded.company_id,
-        s1,
-        kesh_db::repositories::journal_entries::CancellationDating::Today(
-            crate::jour::aujourd_hui_test(),
-        ),
-    )
-    .await
-    .unwrap()
-    .map(|h| h.0);
+    let p1 =
+        supplier_invoices::supplier_settlement_cancel_blocker(&mut conn, seeded.company_id, s1)
+            .await
+            .unwrap()
+            .map(|h| h.0);
     let p2 = supplier_invoices::supplier_invoice_cancel_blocker(&mut conn, seeded.company_id, s2)
         .await
         .unwrap()

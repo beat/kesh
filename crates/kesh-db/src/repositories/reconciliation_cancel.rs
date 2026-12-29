@@ -601,8 +601,7 @@ pub async fn entry_cancel_outlook(
 
 /// Les rangs 1 à 4 et `PeriodLocked`, avec l'exemption étroite du rang 3 pour
 /// `unlinking` : bras client, fournisseur ou écriture propre, selon le
-/// classement `kind` (un groupe est traité par l'appelant). Datation
-/// `OriginDate` : le rang 5 y est inatteignable (Story 53-6a, D5).
+/// classement `kind` (un groupe est traité par l'appelant).
 async fn entry_cancel_chain(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -630,7 +629,6 @@ async fn entry_cancel_chain(
                 company_id,
                 settlement_id,
                 unlinking,
-                CancellationDating::OriginDate,
             )
             .await
         }
@@ -642,21 +640,13 @@ async fn entry_cancel_chain(
                 company_id,
                 supplier_invoice_id,
                 unlinking,
-                CancellationDating::OriginDate,
             )
             .await
         }
         // Story tva4b-4 (AC-12) — l'écriture d'un paiement de TVA est une
         // écriture propre : mêmes motifs, même exemption étroite du rang 3.
         ReconciliationKind::Entry | ReconciliationKind::VatLiability { .. } => {
-            settlement_entry_cancel_blocker(
-                conn,
-                company_id,
-                entry_id,
-                unlinking,
-                CancellationDating::OriginDate,
-            )
-            .await
+            settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking).await
         }
     }
 }
@@ -1238,7 +1228,6 @@ pub async fn cancel_in_tx(
                 invoice_id,
                 settlement_id,
                 acteur,
-                CancellationDating::OriginDate,
             )
             .await?;
             transition_notices = done.transition_notices;
@@ -1251,14 +1240,8 @@ pub async fn cancel_in_tx(
         ReconciliationKind::SupplierSettlement {
             supplier_invoice_id: id,
         } => {
-            let done = supplier_invoices::cancel_settlement_in_tx(
-                tx,
-                company_id,
-                id,
-                acteur,
-                CancellationDating::OriginDate,
-            )
-            .await?;
+            let done =
+                supplier_invoices::cancel_settlement_in_tx(tx, company_id, id, acteur).await?;
             transition_notices = done.transition_notices;
             (Some(done.reversal_journal_entry_id), None, None)
         }
