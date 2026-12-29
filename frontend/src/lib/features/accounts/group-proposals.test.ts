@@ -188,6 +188,18 @@ describe('mode « numéro sans son dernier chiffre »', () => {
 		expect(codes(q, 'warning')).toContain('reuseNotPostable');
 	});
 
+	it('un groupe ou un parent d’une autre classe : signalé, sans erreur (#1434)', () => {
+		const selection = sel('1050', '1051', '1058');
+		const avant = byKey(run(selection).checked, 'digit:105');
+		expect(codes(avant)).not.toContain('otherClass');
+		const p = byKey(run(selection, 'digit', edit(avant, { number: '205' })).checked, 'digit:105');
+		const avis = p.messages.filter((m) => m.code === 'otherClass');
+		expect(avis.length).toBeGreaterThan(0);
+		expect(avis.every((m) => m.level === 'warning')).toBe(true);
+		expect(avis.at(-1)?.params).toEqual({ numbers: '1050, 1051, 1058', parent: '205' });
+		expect(p.hasError).toBe(false);
+	});
+
 	it('1050, 1051, 1058 : un trou dans les numéros, sans erreur', () => {
 		const { checked } = run(sel('1050', '1051', '1058'));
 		const p = byKey(checked, 'digit:105');

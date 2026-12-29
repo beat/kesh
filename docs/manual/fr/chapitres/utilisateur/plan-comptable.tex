@@ -126,6 +126,7 @@ Par exemple, pour suivre à part les ventes d'un rayon textile~:
     \item Le numéro est obligatoire et compte 10 caractères au plus. Le nom est obligatoire et compte 255 caractères au plus. Une lettre accentuée compte pour deux. % R009
     \item Le numéro ne change plus après la création. % R010
     \item Le numéro est libre~: il ne doit pas forcément suivre celui du parent. % R011
+    \item Si le compte et son parent sont de classes différentes (premier chiffre du numéro), Kesh vous avertit sous le champ. Il enregistre quand même. % R1434
     \item Kesh refuse un numéro déjà pris, même par un compte archivé~: «~Ce numéro de compte existe déjà.~» % R012
     \item Tous les comptes ne peuvent pas être un compte parent (\S\ref{sec:compte-imputable}). % R013
     \item En comptabilité multi-devises, le formulaire porte aussi la devise du compte (\S\ref{sec:devise-compte}). % R014
@@ -316,6 +317,7 @@ Le \textbf{rôle} dit à Kesh à quoi sert un compte~: créances clients, TVA du
     \item Si le rôle est déjà pris, Kesh refuse et nomme le compte qui le porte. Retirez-le d'abord de ce compte. % R056
     \item Plusieurs comptes peuvent porter \emph{Capital} ou \emph{Autres fonds propres}. % R057
     \item \emph{Produit par défaut} va sur un compte de produit. Les autres rôles vont sur un actif ou un passif. % R058
+    \item Un rôle de fonds propres (\emph{Capital}, \emph{Autres fonds propres}, \emph{Bénéfice/perte reporté}, \emph{Résultat de l'exercice}) sur un compte d'\emph{actif} est admis, avec un avertissement~: le bilan laisse ce compte à l'actif, en négatif s'il est créditeur. % R276
     \item Le rôle ne remplace pas la désignation d'un compte dans \emph{Administration} → \emph{Facturation}. Changer l'un ne change pas l'autre. % R059
     \item \emph{Décompte TVA} désigne le compte où l'écriture d'un décompte déposé reporte la TVA. Il doit être actif, postable et au passif (\S\ref{sec:decompte-tva-comptabiliser}). % R060
 \end{itemize}
@@ -549,7 +551,7 @@ Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par
 \begin{itemize}
     \item Le \emph{Comptable} et l'\emph{Administrateur} créent des groupes. Une clé API ne le peut pas. % R103
     \item Un compte de groupe, en gras, ne se coche pas. Pour le déplacer, changez son parent (\S\ref{sec:modification-compte}). % R104
-    \item Kesh propose pour nom les mots communs aux comptes, et pour parent leur parent commun. Sans parent commun, choisissez-en un. La racine est permise, avec un avertissement. % R105
+    \item Kesh propose pour nom les mots communs aux comptes, et pour parent leur parent commun. Sans parent commun, choisissez-en un. La racine est permise, avec un avertissement. Un groupe d'une autre classe que son parent ou que ses comptes est signalé de même. % R105
     \item Si le numéro est celui d'un groupe, les comptes le rejoignent. Rien n'est créé. % R106
     \item Si le numéro est celui d'un compte sans écriture, cochez \emph{Réutiliser ce compte comme groupe}, ou changez le numéro. Un compte réutilisé n'est plus postable. % R107
     \item La confirmation est entière ou nulle. Si Kesh refuse un point, il n'écrit rien et nomme la proposition en cause. % R108

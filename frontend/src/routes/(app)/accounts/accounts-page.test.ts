@@ -1247,6 +1247,36 @@ describe('groupes à corriger (#1706)', () => {
 	});
 });
 
+describe('avis du formulaire : parent et rôle (#1434, #276)', () => {
+	const ouvrir = async () => {
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-row-6500-edit-button'));
+		await screen.findByTestId('account-edit-dialog-submit');
+	};
+
+	it('parent d’une autre classe et rôle de fonds propres sur un actif : dits, et l’envoi part', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '1', name: 'Actifs', accountType: 'Asset', postable: false }),
+			account({ accountType: 'Asset', parentId: 1, role: 'EquityOther' }),
+		]);
+		await ouvrir();
+		expect(screen.getByTestId('account-edit-parent-other-class').textContent).toContain('6500');
+		expect(screen.getByTestId('account-edit-equity-on-asset').textContent).toContain("à l'actif");
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('même classe, et rôle sur un passif : aucun avis', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '6', name: 'Charges', postable: false }),
+			account({ accountType: 'Liability', parentId: 1, role: 'EquityOther' }),
+		]);
+		await ouvrir();
+		expect(screen.queryByTestId('account-edit-parent-other-class')).toBeNull();
+		expect(screen.queryByTestId('account-edit-equity-on-asset')).toBeNull();
+	});
+});
+
 describe('ouverture sur un compte (`?account=`, #1774)', () => {
 	const scroll = vi.fn();
 	const avant = Element.prototype.scrollIntoView;
