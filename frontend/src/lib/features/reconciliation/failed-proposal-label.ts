@@ -172,7 +172,7 @@ import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { foreignProblemMessage, fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
 import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 import { kindLabel } from '$lib/features/vat-codes/vat-codes-labels';
-import { MAX_GROUP_INVOICES } from './group-settlement';
+import { MAX_GROUP_INVOICES, displayDue } from './group-settlement';
 import { vatLiabilityPhrases, type VatLiabilityRefSource } from './vat-liability-label';
 
 /**
@@ -1196,7 +1196,7 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-group-difference-too-large',
 					'L’écart entre la transaction et les factures dépasse le plafond admis ({ $max }).',
-					{ max }
+					{ max: displayDue(max) }
 				);
 			}
 			return i18nMsg(

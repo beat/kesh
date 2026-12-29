@@ -37,7 +37,7 @@
 		reconciliationCancelMessage,
 	} from './reconciliation-cancel';
 	import type { GroupedPieceRef } from './reconciliation.types';
-	import { displayDue, formatUnits, parseUnits } from './group-settlement';
+	import { displayDue, displayUnits, parseUnits } from './group-settlement';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { gapSenseLabel } from './gap-label';
 	import { vatLiabilityPhrases } from './vat-liability-label';
@@ -340,7 +340,7 @@
 								<!-- Story 67-1b (#401, AC 7) : la part de frais de rappel encaissée. -->
 								<span data-testid="reconciliation-cancel-group-invoice-fee">
 									{i18nMsg('reconciliation-cancel-group-invoice-fee', '(dont frais de rappel : { $fee })', {
-										fee: formatUnits(fee),
+										fee: displayUnits(fee),
 									})}
 								</span>
 							{/if}
@@ -352,7 +352,7 @@
 						{i18nMsg(
 							'reconciliation-cancel-confirm-group-fees',
 							'L’encaissement des frais de rappel par ce règlement ({ $fees }) est défait avec l’écriture : ces frais redeviennent non encaissés.',
-							{ fees: formatUnits(groupFees) },
+							{ fees: displayUnits(groupFees) },
 						)}
 					</p>
 				{/if}
