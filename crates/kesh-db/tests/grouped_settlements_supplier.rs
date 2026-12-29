@@ -790,8 +790,9 @@ async fn each_invoice_and_transaction_refusal_writes_nothing(pool: MySqlPool) {
     match payer(&pool, &m, bt, &[a, b], None).await {
         Err(GroupRefusal::InvoiceNotEligible {
             piece,
-            reason: IneligibleReason::SupplierInPaymentBatch,
+            reason: IneligibleReason::SupplierInPaymentBatch { payment_batch_id },
         }) => {
+            assert_eq!(payment_batch_id, lot, "#1260 : le lot est nommé");
             assert_eq!(piece.document, GroupedDocument::SupplierInvoice(b));
             assert_eq!(piece.number, numero(&pool, b).await);
         }

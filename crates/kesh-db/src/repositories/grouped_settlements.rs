@@ -135,8 +135,9 @@ pub enum IneligibleReason {
     NothingDue,
     /// Fournisseur : pas `open` (`supplier_invoice_not_open`) — 43-1b.
     SupplierNotOpen,
-    /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b.
-    SupplierInPaymentBatch,
+    /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b ;
+    /// le lot est nommé, comme pour une facture seule (#1260).
+    SupplierInPaymentBatch { payment_batch_id: i64 },
     /// La pièce a changé depuis sa lecture (`race_during_update`) : son
     /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19). Côté
     /// fournisseur, seul le contrôle de l'instantané le rend : la version qui
@@ -153,7 +154,7 @@ impl IneligibleReason {
             Self::JournalEntryNotSet => "invoice_journal_entry_not_set",
             Self::NothingDue => "nothing_due",
             Self::SupplierNotOpen => "supplier_invoice_not_open",
-            Self::SupplierInPaymentBatch => "supplier_invoice_in_payment_batch",
+            Self::SupplierInPaymentBatch { .. } => "supplier_invoice_in_payment_batch",
             Self::RaceDuringUpdate => "race_during_update",
         }
     }
@@ -3329,9 +3330,9 @@ async fn supplier_lock_refusal(
         R::BankAccountNotFound => GroupRefusal::BankAccountNotFound,
         R::BankAccountClosed => GroupRefusal::BankAccountClosed,
         R::BankAccountNotConfigured => GroupRefusal::BankAccountNotConfigured,
-        R::InGeneratedBatch { .. } => GroupRefusal::InvoiceNotEligible {
+        R::InGeneratedBatch { payment_batch_id } => GroupRefusal::InvoiceNotEligible {
             piece: piece_of(tx, company_id, id).await?,
-            reason: IneligibleReason::SupplierInPaymentBatch,
+            reason: IneligibleReason::SupplierInPaymentBatch { payment_batch_id },
         },
         R::HeldByPaymentBatch {
             supplier_invoice_id,

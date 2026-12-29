@@ -389,13 +389,19 @@ pub(super) fn group_refusal_to_failed_proposal(
             details[document_key(document)] = serde_json::json!(document.id());
             fail(code, Some(details))
         }
-        GroupRefusal::InvoiceNotEligible { piece, reason } => fail(
-            "RECONCILIATION_INVOICE_NOT_ELIGIBLE",
-            Some(with_piece(
-                serde_json::json!({ "reason": reason.code() }),
-                &piece,
-            )),
-        ),
+        GroupRefusal::InvoiceNotEligible { piece, reason } => {
+            let mut details = serde_json::json!({ "reason": reason.code() });
+            if let grouped_settlements::IneligibleReason::SupplierInPaymentBatch {
+                payment_batch_id,
+            } = reason
+            {
+                details["paymentBatchId"] = serde_json::json!(payment_batch_id);
+            }
+            fail(
+                "RECONCILIATION_INVOICE_NOT_ELIGIBLE",
+                Some(with_piece(details, &piece)),
+            )
+        }
         GroupRefusal::PaymentBeforeInvoiceDate {
             piece,
             tolerance_days,
@@ -1348,11 +1354,15 @@ mod tests {
             (
                 GroupRefusal::InvoiceNotEligible {
                     piece: fournisseur.clone(),
-                    reason: IneligibleReason::SupplierInPaymentBatch,
+                    reason: IneligibleReason::SupplierInPaymentBatch {
+                        payment_batch_id: 4,
+                    },
                 },
                 "RECONCILIATION_INVOICE_NOT_ELIGIBLE",
-                Some(json!({ "reason": "supplier_invoice_in_payment_batch",
-                             "supplierInvoiceId": 9, "invoiceNumber": null })),
+                Some(
+                    json!({ "reason": "supplier_invoice_in_payment_batch", "paymentBatchId": 4,
+                             "supplierInvoiceId": 9, "invoiceNumber": null }),
+                ),
             ),
             (
                 GroupRefusal::HeldByPaymentBatch {
