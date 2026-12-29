@@ -516,7 +516,7 @@
 		await reloadStale();
 	}
 
-	/** Une modale s'est fermée sur une ligne périmée (règlement groupé, rattachement) : la liste est relue. */
+	/** Une modale s'est fermée sur une ligne périmée (règlement groupé, rattachement, éclatement, écriture manuelle) : la liste est relue. */
 	async function reloadStale() {
 		// Story 48-14 (revue P1, B4) : la relecture comptera un règlement abouti en arrière-plan ;
 		// elle ouvre alors un nouveau bilan, plutôt que d'ajouter au bilan d'un geste ancien.
@@ -1553,6 +1553,7 @@
 			{accounts}
 			{bankLedgerAccountId}
 			onSuccess={onManualSuccess}
+			onStale={() => void reloadStale()}
 		/>
 
 		<TransactionSplitModal
@@ -1569,6 +1570,7 @@
 			{accounts}
 			{bankLedgerAccountId}
 			onSuccess={onSplitSuccess}
+			onStale={() => void reloadStale()}
 		/>
 
 		<LinkSettlementModal

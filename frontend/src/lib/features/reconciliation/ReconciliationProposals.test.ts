@@ -2737,12 +2737,17 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	});
 
 	// #839 : le rattachement fermé sur une ligne périmée relit la liste, comme le règlement groupé.
-	it('rattachement, ligne périmée : la liste est relue une fois', async () => {
+	// Éclater et l'écriture manuelle font de même après une issue inconnue.
+	it.each([
+		['rattachement', 'link-settlement-button', 'stub-link-close-then-stale'],
+		['éclatement', 'split-button', 'stub-split-close-then-stale'],
+		['écriture manuelle', 'manual-match-button', 'stub-manual-close-then-stale'],
+	])('%s, ligne périmée : la liste est relue une fois', async (_nom, bouton, fermeture) => {
 		const view = await monter();
-		await fireEvent.click(view.getAllByTestId('link-settlement-button')[0]);
-		await view.findByTestId('stub-link-close-then-stale');
+		await fireEvent.click(view.getAllByTestId(bouton)[0]);
+		await view.findByTestId(fermeture);
 		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-link-close-then-stale'));
+		await fireEvent.click(view.getByTestId(fermeture));
 		await laisser();
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);

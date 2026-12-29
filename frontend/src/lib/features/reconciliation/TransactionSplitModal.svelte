@@ -43,6 +43,7 @@
 		keepOfferedCounterparty,
 	} from './reconciliation-counterparties';
 	import CounterpartyClaimNotice from './CounterpartyClaimNotice.svelte';
+	import { unconfirmedNotice } from './modal-guards';
 	import Big from 'big.js';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 
@@ -60,6 +61,8 @@
 		 */
 		bankLedgerAccountId?: number | null;
 		onSuccess: () => void;
+		/** L'issue d'un envoi est inconnue : à la fermeture, le parent relit sa liste. */
+		onStale?: () => void;
 	};
 
 	let {
@@ -70,7 +73,17 @@
 		accounts,
 		bankLedgerAccountId = null,
 		onSuccess,
+		onStale,
 	}: Props = $props();
+
+	// L'écriture a peut-être été passée : la ligne du parent est peut-être périmée. Relue à la
+	// fermeture seulement : une relecture ouverte démonterait la modale et son message.
+	let stale = false;
+
+	function changeOpen(v: boolean) {
+		onOpenChange(v);
+		if (!v && stale) onStale?.();
+	}
 
 	const MIN_SPLITS = 2;
 	const MAX_SPLITS = 50;
@@ -121,6 +134,7 @@
 		if (open && proposal) {
 			splits = [blankLine(), blankLine()];
 			errorMsg = '';
+			stale = false;
 			bankNotConfigured = false;
 			valueDate = proposal.transaction.valueDate ?? proposal.transaction.bookingDate;
 		}
@@ -346,7 +360,9 @@
 				bankNotConfigured = true;
 				errorMsg = e.message;
 			} else {
-				errorMsg = errorMessageOf(e);
+				const doute = unconfirmedNotice(e);
+				if (doute !== null) stale = true;
+				errorMsg = doute ?? errorMessageOf(e);
 			}
 		} finally {
 			submitting = false;
@@ -354,7 +370,7 @@
 	}
 </script>
 
-<Dialog.Root {open} {onOpenChange}>
+<Dialog.Root {open} onOpenChange={changeOpen}>
 	<!-- Story 36-2 (#1151, D6, C-36-2-18) : quatre à cinq colonnes ; la largeur par défaut
 	     (`sm:max-w-sm`) les écrasait. `sm:max-w-3xl` laissait encore une description de trente
 	     caractères tronquée (R0 (g)) : `sm:max-w-4xl`, et des largeurs de colonnes qui donnent la
@@ -566,7 +582,7 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
-				onclick={() => onOpenChange(false)}
+				onclick={() => changeOpen(false)}
 				disabled={submitting}
 				data-testid="split-cancel"
 			>

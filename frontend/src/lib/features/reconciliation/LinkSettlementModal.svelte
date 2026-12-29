@@ -55,7 +55,7 @@
 		linkEntry,
 		linkTransaction,
 	} from './reconciliation.api';
-	import { createSessionGuard } from './modal-guards';
+	import { createSessionGuard, unconfirmedNotice } from './modal-guards';
 	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { reconciliationCancelMessage } from './reconciliation-cancel';
 
@@ -66,7 +66,7 @@
 		/** #1038 — la réserve de la liste (`sharedLedgerNotice`), redite sous une écriture de virement. */
 		sharedLedgerText?: string | null;
 		onSuccess: () => void;
-		/** La transaction a été rapprochée ailleurs : à la fermeture, le parent relit sa liste (#839). */
+		/** La transaction a été rapprochée ailleurs (#839), ou peut-être ici : à la fermeture, le parent relit sa liste. */
 		onStale?: () => void;
 	};
 
@@ -214,7 +214,9 @@
 			onOpenChange(false);
 		} catch (e) {
 			if (!session.isCurrent(mySession)) return;
-			errorMsg = errorMessageOf(e);
+			const doute = unconfirmedNotice(e);
+			if (doute !== null) stale = true;
+			errorMsg = doute ?? errorMessageOf(e);
 			noteStale(e);
 			if (isApiError(e) && RELIRE_SUR.has(e.code)) {
 				await loadCandidates(txId, credit);

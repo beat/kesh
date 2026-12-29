@@ -564,10 +564,10 @@ describe('ManualMatchModal — soumission rejetée (Story 28-2, B13)', () => {
 		return r;
 	}
 
-	it('(i) rejet new Error → manual-match-error affiche le générique', async () => {
+	it('(i) rejet new Error → manual-match-error dit l’issue inconnue, sans le texte de l’erreur', async () => {
 		const r = await soumettre(new Error('boom'));
 		const erreur = await r.findByTestId('manual-match-error');
-		expect(erreur.textContent).toContain('Erreur inattendue.');
+		expect(erreur.textContent).toContain('Kesh n’a pas confirmé l’enregistrement');
 		expect(erreur.textContent).not.toContain('boom');
 		expect(erreur.textContent).not.toContain('[object Object]');
 	});

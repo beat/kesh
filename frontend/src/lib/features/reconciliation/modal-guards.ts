@@ -22,6 +22,22 @@
  * seule garde de session, pour la modale et pour ses chargements (#1235).
  */
 
+import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
+
+/**
+ * L'avis d'un envoi à l'issue inconnue (réponse perdue, délai dépassé, 5xx), `null` si le refus est
+ * certain. Commun au rattachement, à l'éclatement et à l'écriture manuelle, qui font alors relire la
+ * liste du parent à la fermeture. *Régler des factures* a son propre texte, qui renvoie aux factures.
+ */
+export function unconfirmedNotice(err: unknown): string | null {
+	if (!isSettlementOutcomeUnknown(err)) return null;
+	return i18nMsg(
+		'common-create-unknown-outcome',
+		'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
+	);
+}
+
 /** Le compteur de session d'une modale. Ni `$state` ni lu par un effet : il ne déclenche rien. */
 export interface SessionGuard {
 	/** Ouvre une session neuve et la rend ; toute session précédente est périmée. */

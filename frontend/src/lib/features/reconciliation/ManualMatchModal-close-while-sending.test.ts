@@ -90,11 +90,38 @@ describe('ManualMatchModal — fermeture pendant l’envoi (#1417)', () => {
 		await geste(fenetre);
 		expect(onOpenChange).not.toHaveBeenCalled();
 
-		refuser({ code: 'INTERNAL', status: 500, message: 'panne d’essai' });
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'panne d’essai' });
 		await waitFor(() => expect(fenetre.textContent).toContain('panne d’essai'));
 		await waitFor(() => expect(croix()).not.toBeNull());
 		await geste(fenetre);
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 		expect(onSuccess).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'délai' }, 1],
+		['500', { code: 'INTERNAL', status: 500, message: 'panne' }, 1],
+		['refus certain', { code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' }, 0],
+	])('%s : la liste du parent n’est relue, à la fermeture, que si l’issue est inconnue', async (_nom, rejet, relectures) => {
+		manualMatchTransaction.mockReset();
+		manualMatchTransaction.mockRejectedValue(rejet);
+		const onStale = vi.fn();
+		const r = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: vi.fn(),
+			proposal: PROPOSITION,
+			onSuccess: vi.fn(),
+			onStale,
+			bankAccountId: 17,
+			accounts: [compte(6900, '6900')],
+		});
+		await choisir(await r.findByTestId('manual-match-modal'));
+		await fireEvent.click(r.getByTestId('manual-match-submit'));
+		const texte = relectures ? 'Kesh n’a pas confirmé l’enregistrement' : 'Refus du serveur.';
+		expect((await r.findByTestId('manual-match-error')).textContent).toContain(texte);
+		expect(onStale).not.toHaveBeenCalled();
+		await waitFor(() => expect((r.getByTestId('manual-match-cancel') as HTMLButtonElement).disabled).toBe(false));
+		await fireEvent.click(r.getByTestId('manual-match-cancel'));
+		expect(onStale).toHaveBeenCalledTimes(relectures);
 	});
 });

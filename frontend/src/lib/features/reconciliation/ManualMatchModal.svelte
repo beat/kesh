@@ -38,6 +38,7 @@
 	import { manualMatchTransaction } from './reconciliation.api';
 	import { counterpartyAccounts, keepOfferedCounterparty } from './reconciliation-counterparties';
 	import CounterpartyClaimNotice from './CounterpartyClaimNotice.svelte';
+	import { unconfirmedNotice } from './modal-guards';
 
 	type Props = {
 		open: boolean;
@@ -54,6 +55,8 @@
 		 */
 		bankLedgerAccountId?: number | null;
 		onSuccess: () => void;
+		/** L'issue d'un envoi est inconnue : à la fermeture, le parent relit sa liste. */
+		onStale?: () => void;
 	};
 
 	let {
@@ -64,7 +67,17 @@
 		accounts,
 		bankLedgerAccountId = null,
 		onSuccess,
+		onStale,
 	}: Props = $props();
+
+	// L'écriture a peut-être été passée : la ligne du parent est peut-être périmée. Relue à la
+	// fermeture seulement : une relecture ouverte démonterait la modale et son message.
+	let stale = false;
+
+	function changeOpen(v: boolean) {
+		onOpenChange(v);
+		if (!v && stale) onStale?.();
+	}
 
 	const MAX_DESCRIPTION_LEN = 200;
 
@@ -104,6 +117,7 @@
 			description = '';
 			projectId = null;
 			errorMsg = '';
+			stale = false;
 			bankNotConfigured = false;
 			// P-M7 Pass 1 code review : `valueDate` est désormais exposé
 			// par GET /proposals (champ optionnel sur TransactionSummary).
@@ -159,7 +173,9 @@
 				bankNotConfigured = true;
 				errorMsg = e.message;
 			} else {
-				errorMsg = errorMessageOf(e);
+				const doute = unconfirmedNotice(e);
+				if (doute !== null) stale = true;
+				errorMsg = doute ?? errorMessageOf(e);
 			}
 		} finally {
 			submitting = false;
@@ -167,7 +183,7 @@
 	}
 </script>
 
-<Dialog.Root {open} {onOpenChange}>
+<Dialog.Root {open} onOpenChange={changeOpen}>
 	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
 	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1417). -->
 	<Dialog.Content
@@ -289,7 +305,7 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
-				onclick={() => onOpenChange(false)}
+				onclick={() => changeOpen(false)}
 				disabled={submitting}
 				data-testid="manual-match-cancel"
 			>

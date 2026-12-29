@@ -263,10 +263,10 @@ describe('TransactionSplitModal — soumission rejetée (Story 28-2, B14)', () =
 		return r;
 	}
 
-	it('(i) rejet new Error → split-error affiche le générique', async () => {
+	it('(i) rejet new Error → split-error dit l’issue inconnue, sans le texte de l’erreur', async () => {
 		const r = await soumettre(new Error('boom'));
 		const erreur = await r.findByTestId('split-error');
-		expect(erreur.textContent).toContain('Erreur inattendue.');
+		expect(erreur.textContent).toContain('Kesh n’a pas confirmé l’enregistrement');
 		expect(erreur.textContent).not.toContain('boom');
 		expect(erreur.textContent).not.toContain('[object Object]');
 	});

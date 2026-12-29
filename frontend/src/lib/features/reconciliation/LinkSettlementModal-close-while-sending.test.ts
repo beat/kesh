@@ -73,7 +73,7 @@ describe('LinkSettlementModal — fermeture pendant l’envoi (#1412)', () => {
 		await geste(fenetre);
 		expect(onOpenChange).not.toHaveBeenCalled();
 
-		refuser({ code: 'INTERNAL', status: 500, message: 'panne d’essai' });
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'panne d’essai' });
 		await waitFor(() => expect(fenetre.textContent).toContain('panne d’essai'));
 		await waitFor(() => expect(croix()).not.toBeNull());
 		await geste(fenetre);

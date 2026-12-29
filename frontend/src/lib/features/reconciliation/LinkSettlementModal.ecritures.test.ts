@@ -235,6 +235,37 @@ describe('LinkSettlementModal — les écritures (#839)', () => {
 		expect(v.onStale).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'délai' }],
+		['500', { code: 'INTERNAL', status: 500, message: 'panne' }],
+		['hors ApiError', new Error('boom')],
+	])('issue inconnue à l’envoi (%s) : le dit, et la liste du parent est relue à la fermeture', async (_nom, rejet) => {
+		mockApi.linkEntry.mockRejectedValue(rejet);
+		const v = mount();
+		await fireEvent.click(await v.findByTestId('entry-candidate-radio'));
+		await fireEvent.click(v.getByTestId('link-submit'));
+		expect((await v.findByTestId('link-error')).textContent).toContain('Kesh n’a pas confirmé l’enregistrement');
+		expect(v.onStale).not.toHaveBeenCalled();
+		await waitFor(() =>
+			expect((v.getByTestId('link-cancel') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).toHaveBeenCalledTimes(1);
+	});
+
+	it('refus certain à l’envoi : son texte, et le parent ne relit rien', async () => {
+		mockApi.linkEntry.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		const v = mount();
+		await fireEvent.click(await v.findByTestId('entry-candidate-radio'));
+		await fireEvent.click(v.getByTestId('link-submit'));
+		expect((await v.findByTestId('link-error')).textContent).toContain('Refus du serveur.');
+		await waitFor(() =>
+			expect((v.getByTestId('link-cancel') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).not.toHaveBeenCalled();
+	});
+
 	it('fermée sans refus : le parent ne relit rien', async () => {
 		const v = mount();
 		await v.findByTestId('entry-candidate-radio');
