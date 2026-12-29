@@ -2114,8 +2114,8 @@ const ATTENDU = {
 	// Reprise de l'Epic 123 dans le lot 3B : les deux côtés gardés, 6808 − 2 = **6806**, relevé par la garde.
 	// Lot 3B (#2262) : 6806 → 6808 — l'échéancier dit un chiffre non fiable, et les
 	// montants TVA comprise en TDFN et au forfait.
-	// Reprise du lot 3B (points T1 à T6) : 6832 + 2 = **6834**.
-	sitesTotal: 6834,
+	// Reprise du lot 3B (points T1 à T6) : − 2 + 2, inchangé = **6832**.
+	sitesTotal: 6832,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
