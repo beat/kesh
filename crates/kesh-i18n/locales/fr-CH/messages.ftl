@@ -3819,6 +3819,8 @@ supplier-invoices-held-cancelled-batch = Le lot de paiement n° { $batch }, annu
 supplier-invoices-held-cancelled-batch-debited = Le lot de paiement n° { $batch }, annulé, retient encore cette facture : son débit figure sur votre relevé. Ne la payez pas une seconde fois : réglez-la par la réconciliation bancaire.
 supplier-invoices-held-cancelled-batch-unknown = Kesh n'a pas pu contrôler si un lot de paiement annulé retient cette facture. Avant de la payer, vérifiez vos lots de paiement et votre relevé.
 supplier-invoices-held-cancelled-batch-reconcile = Ouvrir la réconciliation
+supplier-invoices-held-cancelled-batch-checking = Kesh contrôle si un lot de paiement annulé retient cette facture. Attendez le résultat avant de payer.
+supplier-invoices-held-cancelled-batch-release = Si la banque n'a pas exécuté ce paiement, un administrateur peut libérer la facture depuis la fiche du lot.
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annuler le règlement

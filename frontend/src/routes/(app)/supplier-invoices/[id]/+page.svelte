@@ -207,9 +207,9 @@
 	/**
 	 * #2342 — le lot annulé qui retient encore la facture : son fichier a pu partir à la banque.
 	 * Relu à chaque lecture d'une facture à payer ou en brouillon, sans lot en cours ;
-	 * `'unknown'` si la lecture des lots échoue.
+	 * `'checking'` tant que la lecture dure, `'unknown'` si elle échoue, `null` si rien ne la retient.
 	 */
-	let cancelledBatchHold = $state<CancelledBatchHold | 'unknown' | null>(null);
+	let cancelledBatchHold = $state<CancelledBatchHold | 'checking' | 'unknown' | null>(null);
 	let lectureDuLotAnnule = 0;
 	$effect(() => {
 		const f = invoice;
@@ -218,6 +218,7 @@
 			cancelledBatchHold = null;
 			return;
 		}
+		cancelledBatchHold = 'checking';
 		findCancelledBatchHold(f.id).then(
 			(r) => {
 				if (lecture === lectureDuLotAnnule) cancelledBatchHold = r;
@@ -1083,6 +1084,31 @@
 	}
 </script>
 
+<!-- #2342 — l'avis du lot annulé, en haut de la fiche et au-dessus de *Payer*. -->
+{#snippet avisDuLotAnnule(hold: CancelledBatchHold | 'unknown')}
+	<p>{cancelledBatchHoldText(hold)}</p>
+	{#if hold !== 'unknown'}
+		{#if hold.releasable}
+			<p>
+				{i18nMsg(
+					'supplier-invoices-held-cancelled-batch-release',
+					"Si la banque n'a pas exécuté ce paiement, un administrateur peut libérer la facture depuis la fiche du lot.",
+				)}
+			</p>
+		{/if}
+		<p class="flex flex-wrap gap-4">
+			<a class="underline" href="/payment-batches/{hold.batchId}">
+				{openBatchLabel(hold.batchId)}
+			</a>
+			{#if hold.debitOnStatement}
+				<a class="underline" href="/reconciliation">
+					{i18nMsg('supplier-invoices-held-cancelled-batch-reconcile', 'Ouvrir la réconciliation')}
+				</a>
+			{/if}
+		</p>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{i18nMsg('supplier-invoices-detail-title', 'Facture fournisseur')} — Kesh</title>
 </svelte:head>
@@ -1263,25 +1289,13 @@
 			{/if}
 		</div>
 	{/if}
-	{#if cancelledBatchHold}
+	{#if cancelledBatchHold && cancelledBatchHold !== 'checking'}
 		<div
 			class="mb-6 space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
 			role="note"
 			data-testid="supplier-invoice-cancelled-batch-hold"
 		>
-			<p>{cancelledBatchHoldText(cancelledBatchHold)}</p>
-			{#if cancelledBatchHold !== 'unknown'}
-				<p class="flex flex-wrap gap-4">
-					<a class="underline" href="/payment-batches/{cancelledBatchHold.batchId}">
-						{openBatchLabel(cancelledBatchHold.batchId)}
-					</a>
-					{#if cancelledBatchHold.debitOnStatement}
-						<a class="underline" href="/reconciliation">
-							{i18nMsg('supplier-invoices-held-cancelled-batch-reconcile', 'Ouvrir la réconciliation')}
-						</a>
-					{/if}
-				</p>
-			{/if}
+			{@render avisDuLotAnnule(cancelledBatchHold)}
 		</div>
 	{/if}
 	<!-- Revue P1 (E-1 = A-6) : les refus des gestes du cycle se rendent HORS des blocs de
@@ -1638,6 +1652,23 @@
 			{#if payError}
 				<p class="mb-2 text-sm text-destructive" data-testid="supplier-invoice-pay-error">{payError}</p>
 			{/if}
+
+			<!-- #2342 — l'avis se répète au-dessus de *Payer* : celui du haut de la fiche peut être
+			     hors de l'écran. *Payer* reste offert, pendant le contrôle aussi. -->
+			<div role="status" data-testid="supplier-invoice-pay-cancelled-batch">
+				{#if cancelledBatchHold === 'checking'}
+					<p class="mb-3 text-sm text-text-muted">
+						{i18nMsg(
+							'supplier-invoices-held-cancelled-batch-checking',
+							'Kesh contrôle si un lot de paiement annulé retient cette facture. Attendez le résultat avant de payer.',
+						)}
+					</p>
+				{:else if cancelledBatchHold}
+					<div class="mb-3 space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm">
+						{@render avisDuLotAnnule(cancelledBatchHold)}
+					</div>
+				{/if}
+			</div>
 
 			<div class="flex gap-2">
 				<button

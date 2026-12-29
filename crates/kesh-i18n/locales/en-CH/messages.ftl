@@ -3780,6 +3780,8 @@ supplier-invoices-held-cancelled-batch = Payment batch no. { $batch }, cancelled
 supplier-invoices-held-cancelled-batch-debited = Payment batch no. { $batch }, cancelled, still holds this invoice: its debit is on your bank statement. Do not pay it a second time: settle it through bank reconciliation.
 supplier-invoices-held-cancelled-batch-unknown = Kesh could not check whether a cancelled payment batch holds this invoice. Before paying it, check your payment batches and your bank statement.
 supplier-invoices-held-cancelled-batch-reconcile = Open reconciliation
+supplier-invoices-held-cancelled-batch-checking = Kesh is checking whether a cancelled payment batch holds this invoice. Wait for the result before paying.
+supplier-invoices-held-cancelled-batch-release = If the bank did not carry out this payment, an administrator can release the invoice from the batch page.
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Cancel the settlement

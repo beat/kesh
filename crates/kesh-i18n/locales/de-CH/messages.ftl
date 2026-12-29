@@ -3774,6 +3774,8 @@ supplier-invoices-held-cancelled-batch = Der stornierte Zahlungsstapel Nr. { $ba
 supplier-invoices-held-cancelled-batch-debited = Der stornierte Zahlungsstapel Nr. { $batch } hält diese Rechnung noch zurück: Seine Belastung steht auf Ihrem Kontoauszug. Bezahlen Sie sie nicht ein zweites Mal: Begleichen Sie sie über die Abstimmung.
 supplier-invoices-held-cancelled-batch-unknown = Kesh konnte nicht prüfen, ob ein stornierter Zahlungsstapel diese Rechnung zurückhält. Prüfen Sie Ihre Zahlungsstapel und Ihren Kontoauszug, bevor Sie sie bezahlen.
 supplier-invoices-held-cancelled-batch-reconcile = Abstimmung öffnen
+supplier-invoices-held-cancelled-batch-checking = Kesh prüft, ob ein stornierter Zahlungsstapel diese Rechnung zurückhält. Warten Sie das Ergebnis ab, bevor Sie bezahlen.
+supplier-invoices-held-cancelled-batch-release = Hat die Bank diese Zahlung nicht ausgeführt, kann ein Administrator die Rechnung auf der Seite des Stapels freigeben.
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Zahlung stornieren

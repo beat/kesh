@@ -13,6 +13,8 @@ export interface CancelledBatchHold {
 	batchId: number;
 	/** Le lot a été annulé parce que son débit figure au relevé. */
 	debitOnStatement: boolean;
+	/** Un administrateur peut libérer la facture sur la fiche du lot (règle du serveur). */
+	releasable: boolean;
 }
 
 /** Le lot annulé qui retient la facture, le plus récent d'abord ; `null` sans lot. Rejette si une lecture échoue. */
@@ -27,8 +29,15 @@ export async function findCancelledBatchHold(
 		.sort((a, b) => b.id - a.id);
 	for (const lot of candidats) {
 		const { items } = await getPaymentBatch(lot.id);
-		if (items.some((i) => i.supplierInvoiceId === supplierInvoiceId && i.releasedAt === null)) {
-			return { batchId: lot.id, debitOnStatement: lot.cancelDeclaration === 'debit_on_statement' };
+		const ligne = items.find(
+			(i) => i.supplierInvoiceId === supplierInvoiceId && i.releasedAt === null,
+		);
+		if (ligne) {
+			return {
+				batchId: lot.id,
+				debitOnStatement: lot.cancelDeclaration === 'debit_on_statement',
+				releasable: ligne.releasable,
+			};
 		}
 	}
 	return null;

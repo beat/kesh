@@ -560,7 +560,10 @@ autre lot (\S\ref{sec:lot-telecharge}).
 \textbf{Facture retenue par un lot annulé~:} la fiche d'une facture validée ou en brouillon nomme
 le lot. La banque a pu recevoir son fichier~: vérifiez l'e-banking et le relevé avant de payer la
 facture ou de changer son montant. Si le lot a été annulé parce que son débit figure au relevé, la
-fiche renvoie à la réconciliation. \emph{Payer} reste offert~: Kesh avertit, il ne bloque pas.
+fiche renvoie à la réconciliation. Si la banque n'a pas exécuté le paiement, un administrateur peut
+libérer une facture validée depuis la fiche du lot (\S\ref{sec:lot-telecharge}). L'avis figure en
+haut de la fiche et au-dessus de \emph{Payer}, qui reste offert~: Kesh avertit, il ne bloque pas.
+Pendant que Kesh contrôle les lots annulés, la fiche le dit~: attendez le résultat avant de payer.
 
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
