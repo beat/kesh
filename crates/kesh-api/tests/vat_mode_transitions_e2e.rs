@@ -2754,6 +2754,101 @@ async fn piece_de_2027_validee_en_2029_modes_alternes(pool: MySqlPool) {
     );
 }
 
+/// Crée une facture client au brouillon ; rend son id.
+async fn brouillon_client(m: &M, date: &str, code: i64, taux: &str) -> i64 {
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/invoices",
+        json!({ "contactId": m.client, "date": date, "lines": [ligne(code, "1000", taux)] }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    b["id"].as_i64().unwrap()
+}
+
+async fn valider(m: &M, f: i64) -> Value {
+    let (s, r) = post(&m.c, &format!("/api/v1/invoices/{f}/validate"), json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    r
+}
+
+/// #2257 (cas 2) — passage aux contre-prestations reçues de 2027 confirmé, puis des
+/// pièces de 2026 validées : la vente, puis l'achat, déclarés en 2026 et hors de la
+/// transition, avertissent sans rien refuser ; ni la vente sans TVA, ni la TVA
+/// d'importation, jamais différée, ni une vente de 2027 n'avertissent. Le remède dit
+/// (contre-passer, confirmer de nouveau) les reprend.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn convenu_vers_recu_piece_validee_apres_la_confirmation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    facture_1081(&m, "2026-03-10").await;
+    let vente = brouillon_client(&m, "2026-11-10", m.normal, "8.1").await;
+    let export = brouillon_client(&m, "2026-11-11", m.export, "0").await;
+    let nouvelle = brouillon_client(&m, "2027-02-10", m.normal, "8.1").await;
+    let avant = brouillon_client(&m, "2026-11-12", m.normal, "8.1").await;
+    let achat = facture_fournisseur(&m, "2026-11-10").await;
+    let (s, r) = brouillon_fournisseur(&m, achat).await;
+    assert_eq!(s, 200, "{r}");
+    let importee = facture_fournisseur_lignes(
+        &m,
+        "2026-11-11",
+        vec![ligne_achat(&m, "40", "0", Some("500.00"))],
+    )
+    .await;
+    let (s, r) = brouillon_fournisseur(&m, importee).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        avertis(&valider(&m, avant).await),
+        [""; 0],
+        "pas encore passée"
+    );
+
+    let passee = transitionner(&m, 2027).await;
+    let attendu_de = |side: &str| {
+        json!([{ "code": A_CONFIRMER_DE_NOUVEAU, "details":
+            { "year": 2027, "tax": "81.00", "side": side, "reason": "validated_after" } }])
+    };
+    let r = valider(&m, vente).await;
+    assert_eq!(r["warnings"], attendu_de("sale"), "{r}");
+    let audit: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'invoice.validated' \
+         AND entity_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(vente)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit["vatWarnings"], attendu_de("sale"), "{audit}");
+    let r = revalider_fournisseur(&m, achat).await;
+    assert_eq!(r["warnings"], attendu_de("purchase"), "{r}");
+    assert_eq!(avertis(&valider(&m, export).await), [""; 0], "sans TVA");
+    assert_eq!(avertis(&valider(&m, nouvelle).await), [""; 0], "de 2027");
+    let r = revalider_fournisseur(&m, importee).await;
+    assert!(
+        !avertis(&r).contains(&A_CONFIRMER_DE_NOUVEAU),
+        "TVA d'importation : {r}"
+    );
+    // La vente est déclarée en 2026/4 et n'est pas retirée en 2027/1.
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 1), dec!(81)),
+            ((2026, 4), dec!(162)),
+            ((2027, 1), dec!(-162)),
+        ])
+    );
+    contre_passer_la_transition(&m, &passee).await;
+    transitionner(&m, 2027).await;
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 1), dec!(81)),
+            ((2026, 4), dec!(162)),
+            ((2027, 1), dec!(-243)),
+        ])
+    );
+    assert_eq!(solde(&m, m.dif_achat).await, dec!(81));
+}
+
 /// Revue P3 (L-1) — la lecture qui compose l'avertissement échoue **dans** les
 /// transactions de l'annulation et de la validation (la ligne `vat_years` de 2029
 /// rendue illisible par un horodatage nul ; ces gestes de 2027 ne la lisent pas

@@ -88,6 +88,19 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		expect(t).toContain('Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau');
 	});
 
+	it('VAT_TRANSITION_TO_RECONFIRM à la validation : sa propre phrase, son côté chez un fournisseur (#2257)', () => {
+		const w = (side: string): DocumentWarning => ({
+			code: 'VAT_TRANSITION_TO_RECONFIRM',
+			details: { year: 2027, tax: '81.00', side, reason: 'validated_after' },
+		});
+		const client = texteDAvertissement(w('sale'), CTX);
+		expect(client).toContain('avant la transition vers les contre-prestations reçues de 2027, déjà confirmée : ses 81.00 de TVA');
+		expect(client).toContain('contre-passez toutes les écritures de la transition et confirmez-la de nouveau');
+		expect(client).not.toContain('annulée : elle');
+		const fournisseur = texteDAvertissement(w('purchase'), { ...CTX, piece: 'supplier-invoice' });
+		expect(fournisseur).toBe(`Impôt préalable — ${client}`);
+	});
+
 	// Story 87-6c (AC-11) — le côté se nomme pour une facture fournisseur, jamais pour une facture client.
 	const remis = (side?: string): DocumentWarning => ({
 		code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
@@ -324,6 +337,7 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
 				'VAT_TRANSITION_REGULARIZATION_REVERSED',
 				'VAT_TRANSITION_TO_RECONFIRM',
+				'VAT_TRANSITION_TO_RECONFIRM/validated_after',
 				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',

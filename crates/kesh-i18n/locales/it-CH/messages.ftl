@@ -7261,6 +7261,8 @@ invoices-warning-deferred-restored-side-purchase = Imposta precedente — { $tex
 invoices-warning-deferred-restored-side-sale = Imposta sull'acquisto — { $texte }
 invoices-warning-transition-regularization-reversed = La registrazione n. { $number } della transizione IVA { $year }, che regolarizzava l’operazione annullata, è stata stornata con essa al { $date }.
 invoices-warning-transition-to-reconfirm = La transizione IVA { $year } è stata confermata dopo l’operazione annullata: non corregge la parte che questo annullamento riapre, e i vostri rendiconti del { $year } sarebbero errati. Stornate tutte le registrazioni di questa transizione, poi confermatela di nuovo (Impostazioni IVA): terrà conto dell’annullamento. Un periodo depositato va prima riaperto.
+# #2257 — une pièce d'avant la transition convenu → reçu, validée après elle.
+invoices-warning-transition-to-reconfirm-validated = Questa fattura è anteriore alla transizione alle controprestazioni ricevute del { $year }, già confermata: i suoi { $tax } di IVA contano nel periodo della fattura, e non in quello del suo pagamento. È troppo presto, una sola volta; non registrate alcuna correzione a mano. Per rimediare, se da allora nessuna fattura ripresa è stata pagata, saldata o annullata da una nota di credito, stornate tutte le registrazioni della transizione e confermatela di nuovo (Impostazioni IVA); altrimenti fate verificare questo punto. Un periodo depositato va prima riaperto.
 
 # Story 87-4 — l'échéancier de la TVA (Mensuel → Échéancier TVA) et ses notices
 nav-vat-calendar = Scadenzario IVA

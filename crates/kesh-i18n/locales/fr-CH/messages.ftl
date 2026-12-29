@@ -7364,6 +7364,8 @@ invoices-warning-deferred-restored-side-purchase = Impôt préalable — { $text
 invoices-warning-deferred-restored-side-sale = Impôt sur les acquisitions — { $texte }
 invoices-warning-transition-regularization-reversed = L’écriture n° { $number } de la transition TVA { $year }, qui régularisait l’opération annulée, a été contre-passée avec elle, au { $date }.
 invoices-warning-transition-to-reconfirm = La transition TVA { $year } a été confirmée après l’opération annulée : elle ne corrige pas la part que cette annulation rouvre, et vos décomptes de { $year } seraient faux. Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau (Paramètres TVA) : elle tiendra compte de l’annulation. Une période déposée se rouvre d’abord.
+# #2257 — une pièce d'avant la transition convenu → reçu, validée après elle.
+invoices-warning-transition-to-reconfirm-validated = Cette facture date d’avant la transition vers les contre-prestations reçues de { $year }, déjà confirmée : ses { $tax } de TVA comptent à la période de la facture, et non à celle de son paiement. C’est trop tôt, une seule fois ; n’écrivez aucune correction à la main. Pour y remédier, si aucune facture reprise n’a été réglée, soldée ou annulée par un avoir depuis, contre-passez toutes les écritures de la transition et confirmez-la de nouveau (Paramètres TVA) ; sinon, faites vérifier ce point. Une période déposée se rouvre d’abord.
 
 # Story 87-4 — l'échéancier de la TVA (Mensuel → Échéancier TVA) et ses notices
 nav-vat-calendar = Échéancier TVA

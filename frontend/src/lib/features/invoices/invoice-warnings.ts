@@ -108,6 +108,8 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_TRANSITION_REGULARIZATION_REVERSED: ['transition-regularization-reversed', 'L’écriture n° { $number } de la transition TVA { $year }, qui régularisait l’opération annulée, a été contre-passée avec elle, au { $date }.'],
 	// L'annulation d'un règlement que la transition, confirmée après lui, ne corrige pas.
 	VAT_TRANSITION_TO_RECONFIRM: ['transition-to-reconfirm', 'La transition TVA { $year } a été confirmée après l’opération annulée : elle ne corrige pas la part que cette annulation rouvre, et vos décomptes de { $year } seraient faux. Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau (Paramètres TVA) : elle tiendra compte de l’annulation. Une période déposée se rouvre d’abord.'],
+	// #2257 : une pièce d’avant la transition convenu → reçu, validée après elle.
+	'VAT_TRANSITION_TO_RECONFIRM/validated_after': ['transition-to-reconfirm-validated', 'Cette facture date d’avant la transition vers les contre-prestations reçues de { $year }, déjà confirmée : ses { $tax } de TVA comptent à la période de la facture, et non à celle de son paiement. C’est trop tôt, une seule fois ; n’écrivez aucune correction à la main. Pour y remédier, si aucune facture reprise n’a été réglée, soldée ou annulée par un avoir depuis, contre-passez toutes les écritures de la transition et confirmez-la de nouveau (Paramètres TVA) ; sinon, faites vérifier ce point. Une période déposée se rouvre d’abord.'],
 	// Story 87-8 : la facture vient d'être validée sans statut TVA à sa date (`details.reason`). Le
 	// texte d'avant la validation est celui du serveur (`409`), dans la fenêtre.
 	'VAT_STATUS_TO_CONFIRM/not_registered': ['vat-status-not-registered', "Cette facture a été validée avec { $amount } de TVA, alors que selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. Si c'est une erreur, repassez la facture en brouillon, corrigez les lignes ou l'inscription, puis validez-la de nouveau. Si la prestation date d'avant la fin de l'assujettissement, la facture peut rester ainsi ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."],
@@ -217,6 +219,8 @@ function entreeDe(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	} else if (w.code === 'VAT_STATUS_TO_CONFIRM') {
 		const { reason: cas } = d;
 		entree = `${w.code}/${String(cas)}`;
+	} else if (w.code === 'VAT_TRANSITION_TO_RECONFIRM' && d.reason === 'validated_after') {
+		entree = `${w.code}/validated_after`;
 	}
 	const sansLigne = `${entree}/no_line`;
 	return (w.line === undefined || w.line === null) && sansLigne in INVOICE_WARNING_LABELS ? sansLigne : entree;
@@ -363,12 +367,13 @@ function phrase(entree: [string, string], args: Record<string, string | number>)
 }
 
 /**
- * Story 87-6c (AC-11) — l'entrée du côté (`details.side`) de `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`,
- * sur la fiche ou pour une facture fournisseur seulement (`ctx.piece`) ; jamais pour une facture
+ * Story 87-6c (AC-11) — l'entrée du côté (`details.side`) de `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`
+ * et, à la validation d'une pièce (#2257), de `VAT_TRANSITION_TO_RECONFIRM`, sur la fiche ou pour une facture fournisseur seulement (`ctx.piece`) ; jamais pour une facture
  * client, ni pour un côté inconnu (le texte seul, rien de perdu).
  */
 function coteNomme(w: DocumentWarning, ctx: ContexteDAvertissement): [string, string] | undefined {
-	if (w.code !== 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION' || ctx.piece !== 'supplier-invoice') return undefined;
+	const codes = ['VAT_DEFERRED_RESTORED_AFTER_TRANSITION', 'VAT_TRANSITION_TO_RECONFIRM'];
+	if (!codes.includes(w.code) || ctx.piece !== 'supplier-invoice') return undefined;
 	const side = detailsDe(w).side;
-	return side === 'sale' || side === 'purchase' ? INVOICE_WARNING_LABELS[`${w.code}/${side}`] : undefined;
+	return side === 'sale' || side === 'purchase' ? INVOICE_WARNING_LABELS[`VAT_DEFERRED_RESTORED_AFTER_TRANSITION/${side}`] : undefined;
 }

@@ -1647,6 +1647,14 @@ numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
   seul sans impôt préalable déductible. Une
   lecture impossible ne fait échouer ni l'annulation, ni le dé-rapprochement, ni la validation : l'avertissement
   manque alors.
+- **Une pièce validée après la transition convenu → reçu** *(depuis la prochaine release planifiée)* : la validation
+  d'une facture client ou fournisseur, datée d'avant une transition vers les contre-prestations reçues déjà confirmée,
+  rend dans `warnings` (et à l'audit) `VAT_TRANSITION_TO_RECONFIRM`, `details { year, tax, side, reason:
+  "validated_after" }`, une entrée par côté comme ci-dessus. La transition ne l'a pas reprise : sa TVA (`tax`) compte à
+  la période de la facture, et non à celle de son paiement — trop tôt, une seule fois. Jamais un refus, aucun montant ne
+  change. Remède : contre-passer toutes les écritures de la transition et la confirmer de nouveau, si aucune facture
+  reprise n'a été réglée, soldée ou annulée par un avoir depuis ; sinon, faire vérifier ce point. La TVA d'importation,
+  jamais différée, n'en fait pas partie. Sans `reason`, ce code est celui de l'annulation d'un règlement (plus bas).
 - **Refus neuf** : `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { invoiceId, vatCodeId, vatCode, taxRemaining,
   baseRemaining, reason }` — le différé de la facture ne permet pas d'écrire un transfert juste (`reason` :
   `negative_remaining`, `tax_without_base`, `base_without_tax`, `several_deferred_accounts`, `wrong_side`,

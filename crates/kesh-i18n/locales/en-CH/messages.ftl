@@ -7266,6 +7266,8 @@ invoices-warning-deferred-restored-side-purchase = Input tax — { $texte }
 invoices-warning-deferred-restored-side-sale = Acquisition tax — { $texte }
 invoices-warning-transition-regularization-reversed = Entry no. { $number } of the { $year } VAT transition, which adjusted the cancelled transaction, was reversed with it, dated { $date }.
 invoices-warning-transition-to-reconfirm = The { $year } VAT transition was confirmed after the cancelled transaction: it does not correct the part that this cancellation reopens, and your { $year } returns would be wrong. Reverse all the entries of this transition, then confirm it again (VAT settings): it will take the cancellation into account. A filed period must be reopened first.
+# #2257 — une pièce d'avant la transition convenu → reçu, validée après elle.
+invoices-warning-transition-to-reconfirm-validated = This invoice predates the transition to received consideration of { $year }, which is already confirmed: its { $tax } of VAT counts in the period of the invoice, not in the period of its payment. This is too early, but only once; do not post a manual correction. To correct it, if no invoice taken over has been settled, written off or cancelled by a credit note since then, reverse all the entries of the transition and confirm it again (VAT settings); otherwise, have this point checked. A filed period must be reopened first.
 
 # Story 87-4 — l'échéancier de la TVA (Mensuel → Échéancier TVA) et ses notices
 nav-vat-calendar = VAT calendar

@@ -7260,6 +7260,8 @@ invoices-warning-deferred-restored-side-purchase = Vorsteuer — { $texte }
 invoices-warning-deferred-restored-side-sale = Bezugsteuer — { $texte }
 invoices-warning-transition-regularization-reversed = Die Buchung Nr. { $number } des MWST-Übergangs { $year }, die den aufgehobenen Vorgang berichtigte, wurde mit ihm per { $date } storniert.
 invoices-warning-transition-to-reconfirm = Der MWST-Übergang { $year } wurde nach dem aufgehobenen Vorgang bestätigt: Er berichtigt den Teil nicht, den diese Aufhebung wieder öffnet, und Ihre Abrechnungen { $year } wären falsch. Stornieren Sie alle Buchungen dieses Übergangs und bestätigen Sie ihn danach erneut (MWST-Einstellungen): Er berücksichtigt dann die Aufhebung. Eine eingereichte Periode ist zuerst wieder zu öffnen.
+# #2257 — une pièce d'avant la transition convenu → reçu, validée après elle.
+invoices-warning-transition-to-reconfirm-validated = Diese Rechnung stammt aus der Zeit vor dem bereits bestätigten Übergang zu vereinnahmten Entgelten von { $year }: Ihre { $tax } MWST zählen in der Periode der Rechnung und nicht in derjenigen ihrer Zahlung. Das ist zu früh, aber nur einmal; buchen Sie keine Korrektur von Hand. Abhilfe: Ist seither keine übernommene Rechnung bezahlt, ausgeglichen oder durch eine Gutschrift aufgehoben worden, stornieren Sie alle Buchungen des Übergangs und bestätigen Sie ihn erneut (MWST-Einstellungen); andernfalls lassen Sie diesen Punkt prüfen. Eine eingereichte Periode ist zuerst wieder zu öffnen.
 
 # Story 87-4 — l'échéancier de la TVA (Mensuel → Échéancier TVA) et ses notices
 nav-vat-calendar = MWST-Fristen
