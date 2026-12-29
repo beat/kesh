@@ -31,6 +31,16 @@ describe('onboardingState', () => {
 		expect(onboardingState.loaded).toBe(false);
 	});
 
+	it('resetEnabled : lu de la réponse, faux si elle ne le porte pas', async () => {
+		const etat = { stepCompleted: 3, isDemo: true, uiMode: null, isStub: false };
+		mockApi.fetchState.mockResolvedValueOnce({ ...etat, resetEnabled: true });
+		await onboardingState.fetchState();
+		expect(onboardingState.resetEnabled).toBe(true);
+		mockApi.fetchState.mockResolvedValueOnce(etat);
+		await onboardingState.fetchState();
+		expect(onboardingState.resetEnabled).toBe(false);
+	});
+
 	it('fetchState updates state from API (incl. isStub)', async () => {
 		mockApi.fetchState.mockResolvedValue({
 			stepCompleted: 2,

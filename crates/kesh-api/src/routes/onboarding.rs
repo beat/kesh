@@ -95,6 +95,12 @@ fn env_flag_enabled(name: &str) -> bool {
     }
 }
 
+/// `KESH_PRODUCTION_RESET` posé : la réinitialisation d'une démonstration est permise. Une
+/// lecture, pour le refus de [`reset`] et pour `resetEnabled`, qui masque le bouton.
+fn production_reset_enabled() -> bool {
+    env_flag_enabled("KESH_PRODUCTION_RESET")
+}
+
 /// Réponse JSON pour l'état d'onboarding (camelCase).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +115,10 @@ pub struct OnboardingResponse {
     /// (le `From<OnboardingState>` met `false` par défaut car il n'a pas accès
     /// à la company — toujours passer par `response_with_stub` pour le valuer).
     pub is_stub: bool,
+    /// Le réglage `KESH_PRODUCTION_RESET` du serveur est posé. Faux : `POST /onboarding/reset`
+    /// refuserait une démonstration, et la bannière n'en montre pas le bouton. Le refus reste
+    /// celui du serveur. Renseigné par `response_with_stub`, comme `is_stub`.
+    pub reset_enabled: bool,
 }
 
 impl From<kesh_db::entities::OnboardingState> for OnboardingResponse {
@@ -118,6 +128,7 @@ impl From<kesh_db::entities::OnboardingState> for OnboardingResponse {
             is_demo: s.is_demo,
             ui_mode: s.ui_mode,
             is_stub: false,
+            reset_enabled: false,
         }
     }
 }
@@ -137,6 +148,7 @@ async fn response_with_stub(
             .map_err(|e| AppError::Internal(format!("onboarding read is_stub: {e}")))?;
     let mut resp = OnboardingResponse::from(state);
     resp.is_stub = is_stub.unwrap_or(false);
+    resp.reset_enabled = production_reset_enabled();
     Ok(resp)
 }
 
@@ -328,18 +340,21 @@ pub async fn reset(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Result<Json<OnboardingResponse>, AppError> {
     let _ = get_or_init_state(&state).await?;
-    let production_reset_allowed = env_flag_enabled("KESH_PRODUCTION_RESET");
 
-    kesh_seed::reset_demo(&state.pool, current_user.acteur(), production_reset_allowed)
-        .await
-        .map_err(|e| match e {
-            kesh_seed::SeedError::StepAlreadyCompleted => AppError::OnboardingStepAlreadyCompleted,
-            kesh_seed::SeedError::ResetForbidden => AppError::OnboardingResetForbidden,
-            kesh_seed::SeedError::Db(d) => AppError::Database(d),
-            // Inatteignable par `reset_demo` (toute erreur sqlx y passe par
-            // `map_db_error`) : 500 générique.
-            kesh_seed::SeedError::Sqlx(e) => AppError::Internal(format!("Reset demo failed: {e}")),
-        })?;
+    kesh_seed::reset_demo(
+        &state.pool,
+        current_user.acteur(),
+        production_reset_enabled(),
+    )
+    .await
+    .map_err(|e| match e {
+        kesh_seed::SeedError::StepAlreadyCompleted => AppError::OnboardingStepAlreadyCompleted,
+        kesh_seed::SeedError::ResetForbidden => AppError::OnboardingResetForbidden,
+        kesh_seed::SeedError::Db(d) => AppError::Database(d),
+        // Inatteignable par `reset_demo` (toute erreur sqlx y passe par
+        // `map_db_error`) : 500 générique.
+        kesh_seed::SeedError::Sqlx(e) => AppError::Internal(format!("Reset demo failed: {e}")),
+    })?;
     amorcer_prompts_standard(&state.pool).await;
 
     let updated = get_or_init_state(&state).await?;
