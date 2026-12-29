@@ -427,7 +427,8 @@ pub fn settlement_journal_lines(
 /// de base codée au débit du compte de la nature**, prélevée sur son débit, pour
 /// que le formulaire réduise le chiffre de la vente. Vide pour le repli et pour
 /// une nature de type charge (l'appelant décide). Le reste du débit de la
-/// nature, s'il en reste, demeure une ligne sans code.
+/// nature, s'il en reste, demeure une ligne sans code. Les bases se bornent à ce
+/// débit, dans la limite de l'arrondi ([`borner_les_bases`]).
 pub fn write_off_journal_lines(
     nature_account_id: i64,
     receivable_account_id: i64,
@@ -462,7 +463,8 @@ pub fn write_off_journal_lines(
         )));
     }
     // Les bases codées des parts sans TVA sont prélevées sur le débit de la
-    // nature ; elles ne peuvent pas le dépasser.
+    // nature ; elles ne peuvent pas le dépasser, l'écart d'arrondi étant retiré.
+    let bases_codees = borner_les_bases(bases_codees, nature_debit);
     let total_bases: Decimal = bases_codees.iter().map(|b| b.montant).sum();
     let reste_de_la_nature = nature_debit - total_bases;
     if reste_de_la_nature < Decimal::ZERO || bases_codees.iter().any(|b| b.montant <= Decimal::ZERO)
@@ -544,6 +546,40 @@ pub struct PartDeSolde {
     pub account_id: i64,
     /// Les attributs de la ligne de TVA, `None` pour une part non codée.
     pub vat: Option<kesh_core::accounting::vat_lines::LineVat>,
+}
+
+/// Le plus grand dépassement qu'explique l'arrondi : 0.025 du total aux 5 centimes,
+/// plus un demi-centime pour chacun des arrondis du solde, de la base et de la TVA.
+const DEPASSEMENT_D_ARRONDI: Decimal = Decimal::from_parts(4, 0, 0, false, 2);
+
+/// Borne les bases sans TVA au débit `disponible` du compte de la nature. La base
+/// est la part `montant × net / total`, où `total` est arrondi aux 5 centimes et le
+/// net ne l'est pas : arrondi vers le bas, une facture toute ou presque toute à 0 %
+/// aurait une base plus grande que le montant soldé. L'excédent se retire de la plus
+/// grande base, puis des suivantes. Un dépassement que l'arrondi n'explique pas
+/// ([`DEPASSEMENT_D_ARRONDI`]) reste entier : l'appelant le refuse.
+fn borner_les_bases(bases: &[BaseDeSolde], disponible: Decimal) -> Vec<BaseDeSolde> {
+    let mut bornees = bases.to_vec();
+    let total: Decimal = bases.iter().map(|b| b.montant).sum();
+    if total <= disponible || total - disponible > DEPASSEMENT_D_ARRONDI {
+        return bornees;
+    }
+    let mut excedent = total - disponible.trunc_with_scale(2);
+    let mut ordre: Vec<usize> = (0..bornees.len()).collect();
+    ordre.sort_by_key(|&i| std::cmp::Reverse(bornees[i].montant));
+    for i in ordre {
+        let retire = excedent.min(bornees[i].montant.max(Decimal::ZERO));
+        bornees[i].montant -= retire;
+        excedent -= retire;
+    }
+    // Une base ramenée à zéro n'écrit pas de ligne ; une base nulle ou négative
+    // reçue de l'appelant reste refusée par lui.
+    bornees
+        .into_iter()
+        .zip(bases)
+        .filter(|(b, recue)| !(b.montant.is_zero() && recue.montant > Decimal::ZERO))
+        .map(|(b, _)| b)
+        .collect()
 }
 
 /// La base d'une part **sans TVA** d'un solde codé, écrite en ligne de base
@@ -1442,6 +1478,44 @@ mod tests {
         assert_eq!(amount_due_to_centime(dec!(10.004)), dec!(10.00));
         assert_eq!(amount_due_to_centime(dec!(-10.0050)), dec!(-10.01));
         assert_eq!(amount_due_to_centime(dec!(68.1000)), dec!(68.10));
+    }
+
+    /// La borne des bases sans TVA : l'arrondi seul se retire, de la plus grande
+    /// base d'abord ; un dépassement que l'arrondi n'explique pas reste entier.
+    #[test]
+    fn les_bases_se_bornent_au_debit_dans_la_limite_de_l_arrondi() {
+        let borner = |bases: &[Decimal], disponible: Decimal| -> Vec<Decimal> {
+            let bases: Vec<BaseDeSolde> = bases
+                .iter()
+                .map(|b| BaseDeSolde {
+                    montant: *b,
+                    vat: kesh_core::accounting::vat_lines::LineVat {
+                        code_id: 1,
+                        role: kesh_core::accounting::vat_lines::VatLineRole::Base,
+                        group: 1,
+                        base_amount: None,
+                        activity_id: None,
+                    },
+                })
+                .collect();
+            let bornees = borner_les_bases(&bases, disponible);
+            bornees.iter().map(|b| b.montant).collect()
+        };
+        assert_eq!(borner(&[dec!(99.98)], dec!(100)), [dec!(99.98)]);
+        assert_eq!(borner(&[dec!(100.02)], dec!(100)), [dec!(100.00)]);
+        assert_eq!(
+            borner(&[dec!(30), dec!(70.02)], dec!(100)),
+            [dec!(30), dec!(70.00)]
+        );
+        // Débit à quatre décimales (nature et arrondi au même compte) : au centime.
+        assert_eq!(borner(&[dec!(100)], dec!(99.996)), [dec!(99.99)]);
+        // Une base ramenée à zéro n'écrit pas de ligne.
+        assert_eq!(borner(&[dec!(0.01)], dec!(0.004)), Vec::<Decimal>::new());
+        assert_eq!(borner(&[dec!(100.05)], dec!(100)), [dec!(100.05)]);
+        assert_eq!(
+            borner(&[dec!(0), dec!(1.01)], dec!(1)),
+            [dec!(0), dec!(1.00)]
+        );
     }
 
     #[test]

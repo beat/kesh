@@ -38,6 +38,7 @@ const CLES = [
 	'invoices-not-coded-code-unusable-expense',
 	'invoices-not-coded-code-unusable-account',
 	'invoices-not-coded-untaxed-part',
+	'invoices-not-coded-untaxed-part-undecided',
 	// Story 86-4b (AC-3, AC-4, AC-5, AC-10) — la phrase et l'aide du solde d'une vente en TDFN, les
 	// raisons neuves de l'avoir et du solde, l'avis de méthode du dialogue d'avoir.
 	'invoices-write-off-vat-note-tdfn',

@@ -683,3 +683,223 @@ async fn mutate_vat_rate_idor_cross_tenant_returns_404(pool: MySqlPool) {
         .unwrap();
     assert!(still.iter().any(|r| r.id == b_rate.id && r.active));
 }
+
+// ===========================================================================
+// #1763 — `POST /vat-rates/{id}/change` : clôture et création, tout ou rien.
+// ===========================================================================
+
+/// Une société configurée, son Administrateur connecté.
+struct Banc {
+    app: TestApp,
+    pool: MySqlPool,
+    company_id: i64,
+    token: String,
+}
+
+impl Banc {
+    async fn monter(pool: MySqlPool) -> Self {
+        complete_onboarding(&pool).await;
+        let app = spawn_app(pool.clone()).await;
+        let company_id = create_company(&pool, "Société fictive").await;
+        create_user(&pool, company_id, "admin", Role::Admin).await;
+        let token = login(&app, "admin", "test-password-123").await;
+        Self {
+            app,
+            pool,
+            company_id,
+            token,
+        }
+    }
+
+    async fn post(&self, chemin: &str, corps: Value) -> (u16, Value) {
+        let r = self
+            .app
+            .client
+            .post(self.app.url(chemin))
+            .bearer_auth(&self.token)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn changer(&self, id: i64, taux: &str, des: &str, version: i64) -> (u16, Value) {
+        self.post(
+            &format!("/api/v1/vat-rates/{id}/change"),
+            serde_json::json!({ "rate": taux, "validFrom": des, "version": version }),
+        )
+        .await
+    }
+
+    /// Le taux normal semé (8,1 % dès 2024, sans fin) : `(id, version)`.
+    async fn normal(&self) -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT id, CAST(version AS SIGNED) FROM vat_rates \
+             WHERE company_id = ? AND category = 'normal' AND valid_to IS NULL AND active",
+        )
+        .bind(self.company_id)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// Tous les taux de toutes les sociétés, et le nombre d'entrées d'audit : ce
+    /// qu'un refus ne doit pas changer.
+    async fn etat(&self) -> (Vec<(i64, String, String, i64, bool)>, i64) {
+        let taux = sqlx::query_as(
+            "SELECT id, CONCAT(category, ' ', rate), \
+                    CONCAT(valid_from, '/', COALESCE(valid_to, '-')), \
+                    CAST(version AS SIGNED), active \
+             FROM vat_rates ORDER BY id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        let audit =
+            sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'vat\\_rate.%'")
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        (taux, audit)
+    }
+}
+
+/// Le changement clôt l'ancien taux (libellé gardé) et crée le nouveau, sous deux
+/// entrées d'audit ; rejoué avec la même version (réponse perdue, second clic), il
+/// est refusé `409` sans créer de doublon.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changer_un_taux_clot_et_cree_puis_le_rejeu_est_refuse(pool: MySqlPool) {
+    let b = Banc::monter(pool).await;
+    let (id, version) = b.normal().await;
+    let (_, audit_avant) = b.etat().await;
+
+    let (s, r) = b.changer(id, "8.50", "2030-01-01", version).await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["closed"]["id"], id);
+    assert_eq!(r["closed"]["validTo"], "2030-01-01");
+    assert_eq!(r["closed"]["label"], "product-vat-normal", "libellé gardé");
+    assert_eq!(r["closed"]["version"], version + 1);
+    assert_eq!(r["closed"]["active"], true);
+    assert_eq!(r["created"]["category"], "normal");
+    assert_eq!(r["created"]["rate"], "8.50");
+    assert_eq!(r["created"]["validFrom"], "2030-01-01");
+    assert_eq!(r["created"]["validTo"], Value::Null);
+
+    let actions: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT action, entity_id FROM audit_log WHERE action LIKE 'vat\\_rate.%' ORDER BY id",
+    )
+    .fetch_all(&b.pool)
+    .await
+    .unwrap();
+    assert_eq!(actions.len() as i64, audit_avant + 2);
+    assert_eq!(
+        actions[actions.len() - 2..],
+        [
+            ("vat_rate.updated".to_string(), id),
+            (
+                "vat_rate.created".to_string(),
+                r["created"]["id"].as_i64().unwrap()
+            ),
+        ]
+    );
+
+    let apres = b.etat().await;
+    let (s, r) = b.changer(id, "8.50", "2030-01-01", version).await;
+    assert_eq!(s, 409, "{r}");
+    assert_eq!(b.etat().await, apres, "aucun doublon, aucune trace");
+}
+
+/// Chaque refus — du nouveau taux, de la date, de la version — laisse l'ancien
+/// taux ouvert, sa version inchangée, et n'écrit aucune entrée d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_changement_refuse_laisse_l_ancien_taux_ouvert(pool: MySqlPool) {
+    let b = Banc::monter(pool).await;
+    let (id, version) = b.normal().await;
+    // Un taux d'une autre catégorie, au même taux et à la même date que l'un
+    // des essais : la clé (société, juridiction, taux, début) le refuse.
+    let (s, r) = b
+        .post(
+            "/api/v1/vat-rates",
+            serde_json::json!({ "category": "custom", "rate": "8.50", "validFrom": "2030-01-01" }),
+        )
+        .await;
+    assert_eq!(s, 201, "{r}");
+    let avant = b.etat().await;
+    for (taux, des, v, attendu, cas) in [
+        ("8.50", "2030-01-01", version, 409, "clé déjà prise"),
+        ("150", "2031-01-01", version, 400, "hors bornes"),
+        ("8.555", "2031-01-01", version, 400, "trois décimales"),
+        (
+            "8.50",
+            "2024-01-01",
+            version,
+            400,
+            "au premier jour de l'ancien",
+        ),
+        ("8.50", "2031-01-01", version + 1, 409, "version périmée"),
+    ] {
+        let (s, r) = b.changer(id, taux, des, v).await;
+        assert_eq!(s, attendu, "{cas} : {r}");
+        assert_eq!(b.etat().await, avant, "{cas} : rien n'est écrit");
+    }
+
+    // Après un premier changement, l'ancien taux clos se rechange avec sa version
+    // neuve : le nouveau taux chevaucherait celui de 2030.
+    let (s, r) = b.changer(id, "8.60", "2032-01-01", version).await;
+    assert_eq!(s, 201, "{r}");
+    let avant = b.etat().await;
+    let (s, r) = b.changer(id, "8.70", "2031-01-01", version + 1).await;
+    assert_eq!(s, 400, "chevauchement : {r}");
+    assert_eq!(b.etat().await, avant, "chevauchement : rien n'est écrit");
+}
+
+/// Un taux désactivé se change aussi, comme par `PUT` puis `POST` : il est clos et
+/// reste désactivé, le nouveau taux est actif (`docs/api-external.md`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changer_un_taux_desactive_le_laisse_desactive(pool: MySqlPool) {
+    let b = Banc::monter(pool).await;
+    let (id, version) = b.normal().await;
+    let r = b
+        .app
+        .client
+        .delete(b.app.url(&format!("/api/v1/vat-rates/{id}")))
+        .bearer_auth(&b.token)
+        .json(&serde_json::json!({ "version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    let (s, r) = b.changer(id, "8.50", "2030-01-01", version + 1).await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["closed"]["id"], id);
+    assert_eq!(r["closed"]["active"], false, "reste désactivé");
+    assert_eq!(r["closed"]["validTo"], "2030-01-01");
+    assert_eq!(r["created"]["active"], true);
+    assert_eq!(r["created"]["validFrom"], "2030-01-01");
+}
+
+/// Les droits : un comptable est refusé `403`, le taux d'une autre société est
+/// introuvable ; rien ne change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changer_un_taux_est_reserve_a_l_administrateur_de_la_societe(pool: MySqlPool) {
+    let mut b = Banc::monter(pool).await;
+    let (id, version) = b.normal().await;
+    let autre = create_company(&b.pool, "Autre société fictive").await;
+    let etranger: i64 =
+        sqlx::query_scalar("SELECT id FROM vat_rates WHERE company_id = ? AND category = 'normal'")
+            .bind(autre)
+            .fetch_one(&b.pool)
+            .await
+            .unwrap();
+    let avant = b.etat().await;
+    let (s, r) = b.changer(etranger, "8.50", "2030-01-01", 0).await;
+    assert_eq!(s, 404, "{r}");
+
+    create_user(&b.pool, b.company_id, "comptable", Role::Comptable).await;
+    b.token = login(&b.app, "comptable", "test-password-123").await;
+    let (s, r) = b.changer(id, "8.50", "2030-01-01", version).await;
+    assert_eq!(s, 403, "{r}");
+    assert_eq!(b.etat().await, avant);
+}

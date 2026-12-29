@@ -1,8 +1,8 @@
 <!--
   Story 11-1 — Gestion des taux TVA `/settings/vat-rates` (Administrateur).
   Taux groupés par catégorie (courant + historique). Création, « changer le
-  taux » (clôture l'ancien PUIS crée le nouveau — ordre imposé par l'invariant
-  de non-chevauchement), désactivation. Calque l'UI CRUD bank-accounts/api-keys.
+  taux » (clôt l'ancien et crée le nouveau en un seul appel, tout ou rien, #1763),
+  désactivation. Calque l'UI CRUD bank-accounts/api-keys.
   Pas d'API secure-context-only (déploiement HTTP LAN).
 -->
 <script lang="ts">
@@ -22,13 +22,13 @@
 	import {
 		listVatRates,
 		createVatRate,
-		updateVatRate,
+		changeVatRate,
 		deactivateVatRate,
 		type VatRateResponse,
 	} from '$lib/features/vat-rates/vat-rates.api';
 	// Story tva1-2b (#395, AC-1, C-2-11) : après toute tentative de mutation, quelle qu'en soit
-	// l'issue, le cache des taux des formulaires est vidé — une bascule à moitié faite (PUT
-	// réussi, POST refusé ou d'issue inconnue) a changé l'état des taux. Story 89-7 (#1933) :
+	// l'issue, le cache des taux des formulaires est vidé — une réponse perdue a pu changer
+	// l'état des taux. Story 89-7 (#1933) :
 	// `load()` le vide aussi, à l'ouverture et à chaque relecture.
 	import { resetVatRatesCache } from '$lib/features/vat-rates';
 	import {
@@ -195,60 +195,34 @@
 		}
 	}
 
-	// « Changer le taux » : clôture l'ancien (PUT valid_to = date de bascule)
-	// PUIS crée le nouveau (POST même catégorie, valid_from = bascule). Ordre
-	// imposé par l'invariant de non-chevauchement (sinon rejet).
+	// « Changer le taux » (#1763) : un seul appel, tout ou rien. Un refus laisse l'ancien taux
+	// tel qu'il était ; un second clic après une réponse perdue ne crée pas de doublon : il
+	// renvoie la version d'avant, que le serveur refuse.
 	async function submitChange(old: VatRateResponse) {
 		formError = inputError(
 			i18nMsg('vat-rates-err-switch-required', 'Saisissez la date de bascule.'),
 		);
 		if (formError) return;
 		submitting = true;
-		// Posé juste après la clôture : dit quel appel a échoué (rien n'est clos si c'est le PUT).
-		let closed = false;
 		try {
-			await updateVatRate(old.id, {
-				label: old.label,
-				validTo: fValidFrom, // la bascule clôt l'ancien à cette date
-				active: true,
-				version: old.version,
-			});
-			closed = true;
-			await createVatRate({
-				category: old.category,
+			await changeVatRate(old.id, {
 				rate: decimalOf(fRate),
 				validFrom: fValidFrom,
-				validTo: null,
+				version: old.version,
 			});
 			toast.success(i18nMsg('vat-rates-changed', 'Taux mis à jour.'));
 			mode = { kind: 'none' };
 			await load();
 		} catch (e) {
-			if (closed) {
-				// L'ancien taux est clos, le nouveau n'existe pas : le dire, avec le motif, et
-				// comment finir (seule réparation dans l'écran : refaire à la même date).
-				// Revue 64-1 (R1-7) : sur une coupure ou un délai, le `POST` a pu aboutir.
-				formError = isUnknownOutcome(e)
-					? i18nMsg(
-							'vat-rates-change-error-closed-unknown',
-							"L'ancien taux a été clôturé à la date de bascule ; le nouveau taux n'a peut-être pas été créé. Vérifiez la liste : s'il manque, refaites « Changer le taux » à la même date.",
-						)
-					: isApiError(e)
-					? i18nMsg(
-							'vat-rates-change-error-closed-reason',
-							"L'ancien taux a été clôturé à la date de bascule, mais le nouveau taux n'a pas été créé : { $reason } Une fois la cause levée, refaites « Changer le taux » à la même date.",
-							{ reason: e.message },
-						)
-					: i18nMsg(
-							'vat-rates-change-error-closed',
-							"L'ancien taux a été clôturé à la date de bascule, mais le nouveau taux n'a pas été créé. Une fois la cause levée, refaites « Changer le taux » à la même date.",
-						);
-			} else {
-				formError = isApiError(e)
+			// Sur une coupure ou un délai, le changement a pu aboutir : le dire.
+			formError = isUnknownOutcome(e)
+				? i18nMsg(
+						'vat-rates-change-unknown',
+						"Kesh n'a pas reçu la réponse : le taux a peut-être été changé. Vérifiez la liste avant de recommencer.",
+					)
+				: isApiError(e)
 					? e.message
 					: i18nMsg('vat-rates-change-error', 'Le changement de taux a échoué.');
-			}
-			// Recharger : l'ancien a pu être clôturé même si la création a échoué.
 			await load();
 		} finally {
 			resetVatRatesCache();
@@ -339,7 +313,12 @@
 								</td>
 								<td class="py-2 text-right">
 									{#if r.active}
-										<Button variant="outline" size="sm" onclick={() => openChange(r)}>
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() => openChange(r)}
+											data-testid="vat-rate-change"
+										>
 											{i18nMsg('vat-rates-change', 'Changer le taux')}
 										</Button>
 										<Button
