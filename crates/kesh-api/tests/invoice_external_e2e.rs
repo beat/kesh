@@ -1455,6 +1455,30 @@ async fn les_gels_refusent_comme_pour_kesh(pool: MySqlPool) {
 // La liste, les droits, la forme, la base
 // ---------------------------------------------------------------------------
 
+/// #2316 — l'original d'une facture créée comme émise ailleurs ne se retire pas :
+/// Kesh n'en produit jamais le PDF.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_original_d_une_facture_emise_ailleurs_ne_se_retire_pas(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = id_de(&a.creee(&a.simple("WEB-1")).await);
+    let (s, b) = a.joindre(id, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    a.validee(id).await;
+    let avant = a.facture(id).await;
+    let (s, b) = lire_reponse(
+        a.c.client
+            .delete(format!(
+                "{}/api/v1/invoices/{id}/original-pdf",
+                a.c.base_url
+            ))
+            .bearer_auth(&a.c.admin),
+    )
+    .await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "INVOICE_CREATED_AS_EXTERNAL");
+    assert_eq!(a.facture(id).await, avant);
+}
+
 /// AC2 — `createdAsExternal` dit la création, non l'origine du PDF.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_liste_marque_l_externe(pool: MySqlPool) {
@@ -1475,6 +1499,65 @@ async fn la_liste_marque_l_externe(pool: MySqlPool) {
             .is_none()
     );
     assert!(a.facture(kesh).await.get("external").is_none());
+}
+
+/// #2315 — la marque et le filtre `originalPdfMissing` : l'externe sans son PDF, à
+/// tout statut, et l'original d'une facture de Kesh détaché par une correction ;
+/// ni une facture de Kesh sans PDF, ni un original joint.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_liste_montre_les_originaux_manquants(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let brouillon = id_de(&a.creee(&a.simple("WEB-1")).await);
+    let validee = id_de(&a.creee(&a.simple("WEB-2")).await);
+    a.validee(validee).await;
+    let jointe = id_de(&a.creee(&a.simple("WEB-3")).await);
+    let (s, b) = a.joindre(jointe, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    let lignes = |prix| json!([ligne(prix, "8.10")]);
+    let kesh = a.de_kesh("2026-02-10", lignes("100.00")).await;
+    a.validee(kesh).await;
+    let detachee = a.de_kesh("2026-02-11", lignes("100.00")).await;
+    a.validee(detachee).await;
+    let (s, b) = a.joindre(detachee, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    a.devalidee(detachee).await;
+    let (s, b) = a.corriger(detachee, "2026-02-11", lignes("200.00")).await;
+    assert_eq!(s, 200, "{b}");
+
+    for (id, attendu) in [
+        (brouillon, Some(true)),
+        (validee, Some(true)),
+        (detachee, Some(true)),
+        (jointe, None),
+        (kesh, None),
+    ] {
+        let marque = a.ligne_de_liste(id).await;
+        assert_eq!(
+            marque.get("originalPdfMissing").and_then(Value::as_bool),
+            attendu,
+            "{id} : {marque}"
+        );
+    }
+    let filtrees = async |suite: &str| {
+        let (s, b) = get(&a.c, &format!("/api/v1/invoices?limit=100{suite}")).await;
+        assert_eq!(s, 200, "{b}");
+        let mut ids: Vec<i64> = b["items"].as_array().unwrap().iter().map(id_de).collect();
+        ids.sort_unstable();
+        assert_eq!(b["total"], json!(ids.len()), "{suite}");
+        ids
+    };
+    let toutes = [brouillon, validee, jointe, kesh, detachee];
+    assert_eq!(
+        filtrees("&originalPdfMissing=true").await,
+        [brouillon, validee, detachee]
+    );
+    assert_eq!(
+        filtrees("&originalPdfMissing=true&status=validated").await,
+        [validee]
+    );
+    for tout in ["", "&originalPdfMissing=false"] {
+        assert_eq!(filtrees(tout).await, toutes, "{tout}");
+    }
 }
 
 /// AC13 — Comptable : oui ; Consultation et clé `read` : `403`.

@@ -155,18 +155,16 @@ describe('validateFormatTemplate, refus de forme avant le compteur', () => {
 	});
 });
 
-// Story 58-1 (#1119) — le miroir juge aussi les caractères à l'intérieur des accolades
-// (`ALLOWED_CHAR_RE` s'applique à tout le gabarit), que `parse` (Rust) saute : `{SEQ:+4}`,
-// admis du serveur (`u32::from_str` accepte un `+`), est refusé ici, par « caractères non
-// autorisés », sans jamais atteindre le contrôle `^\d+$`. Le jour où le serveur se resserre,
-// ce test appelle la mise à jour du miroir.
-describe('validateFormatTemplate, écart connu : {SEQ:+4} (#1119)', () => {
-	it('refuse {SEQ:+4} par « caractères non autorisés », sans code', () => {
-		const r = validateFormatTemplate('F-{YEAR}-{SEQ:+4}');
-		expect(r.ok).toBe(false);
-		expect(r.code).toBeUndefined();
-		expect(r.error).toContain('caractères non autorisés');
+// #1119 — `{SEQ:+4}` : le serveur lit `u32::from_str`, qui admet un `+` ; l'écran aussi.
+describe('validateFormatTemplate, remplissage signé (#1119)', () => {
+	it('accepte {SEQ:+4} et montre le numéro du serveur', () => {
+		expect(validateFormatTemplate('F-{YEAR}-{SEQ:+4}')).toEqual(validateFormatTemplate('F-{YEAR}-{SEQ:4}'));
+		expect(previewInvoiceNumber('F-{SEQ:+4}', 2026, '2026', 42)).toBe(previewInvoiceNumber('F-{SEQ:4}', 2026, '2026', 42));
 	});
+	it.each(['F-{YEAR}-{SEQ:+}', 'F-{YEAR}-{SEQ:++4}', 'F-{YEAR}-{SEQ:-4}', 'F+{YEAR}-{SEQ:4}', 'F-{YEAR}-{SEQ:+0}'])(
+		'refuse toujours « %s »',
+		(gabarit) => expect(validateFormatTemplate(gabarit).ok).toBe(false),
+	);
 });
 
 // Story 58-1 (#1120) — les seuls blancs admis sont l'espace et la tabulation, comme

@@ -1757,6 +1757,8 @@
 							gone: pdfGone,
 							external: originalPdf?.external === true,
 							draft: invoice?.status === 'draft',
+							cancelled: invoice?.status === 'cancelled',
+							missing: originalPdf?.missing,
 						},
 						e.currentTarget as HTMLElement,
 					)}
@@ -2325,7 +2327,7 @@
 					{/if}
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
-					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
+					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total HT')}</th>
 				</tr>
 			</thead>
 			<tbody>

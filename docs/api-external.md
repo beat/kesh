@@ -249,7 +249,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Plan comptable | `GET /accounts` ¹⁴ ¹⁵, `GET /accounts/export` ¹⁶ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, `POST /accounts/{id}/freeze` ¹⁵, … |
 | Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), `PUT /contacts/{id}/archive`, `PUT /contacts/{id}/reactivate` (§ « Archiver et réactiver un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
-| Factures | `GET /invoices`, `GET /invoices/{id}`, `GET /invoices/{id}/pdf` (`freeze=false` : sans figer, § « Le PDF d'une facture ») | `POST /invoices` (avec `external` : une facture émise ailleurs), `PUT /invoices/{id}`, `PUT /invoices/{id}/original-pdf` (le PDF d'origine, § « Le PDF d'origine d'une facture »), … ² |
+| Factures | `GET /invoices`, `GET /invoices/{id}`, `GET /invoices/{id}/pdf` (`freeze=false` : sans figer, § « Le PDF d'une facture ») | `POST /invoices` (avec `external` : une facture émise ailleurs), `PUT /invoices/{id}`, `PUT /invoices/{id}/original-pdf` et `DELETE /invoices/{id}/original-pdf` *(depuis la prochaine release planifiée)* (le PDF d'origine, § « Le PDF d'origine d'une facture »), … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*), `GET /journal-entry-documents` (pièces à rattacher) et `GET /journal-entry-documents/{docId}` (les octets d'une pièce) (*depuis la v0.32.0*, § « Les pièces jointes à une écriture ») | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `PATCH /journal-entries/{id}/line-attributes` (codes TVA, comptes analytiques et libellé sans réécrire les lignes, *depuis la v0.27.0*, § « Modifier les attributs d'une écriture »), `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la v0.27.0*), `POST /journal-entries/{id}/documents` (joindre une pièce), `POST /journal-entry-documents/{docId}/attach` (rattacher) et `DELETE /journal-entry-documents/{docId}` (effacer) (*depuis la v0.32.0*, § « Les pièces jointes à une écriture »), … |
 | Lettrages | `GET /letterings/{key}` ⁵ | `POST /letterings` ⁵, `DELETE /letterings/{key}` ⁵ |
 | Postes ouverts et rapprochements proposés | `GET /accounts/{id}/open-items` ⁶, `GET /accounts/{id}/lettering-proposals` ⁶ | — (accepter une proposition : `POST /letterings`) |
@@ -1415,6 +1415,15 @@ elles s'écrivent TVA comprise (« TDFN et taux forfaitaire », plus haut).
 - **Refus** : une valeur inconnue ou vide (`paymentStatus=bogus`, `paymentStatus=`, casse comprise : `PAID`) rend `400`, au corps texte brut (rejet de l'extracteur d'axum), non en JSON ; un statut `draft` ou `cancelled` associé à un paiement autre que `all` rend `400 VALIDATION_ERROR` (un brouillon ou une annulée n'a pas de paiement), sans rien lire. `status=validated` avec un paiement, et `status=draft` avec `paymentStatus=all`, sont acceptés.
 - **Serveur MCP** : l'outil `kesh_factures` n'expose pas ce paramètre (l'outil d'échéancier couvre le paiement).
 
+### Les factures sans leur PDF d'origine — `originalPdfMissing`
+
+*(Depuis la prochaine release planifiée, [#2315](https://github.com/guycorbaz/kesh/issues/2315) ; ajout, aucun contrat existant ne change.)*
+
+- **En lecture** : dans `GET /invoices`, la ligne porte `originalPdfMissing: true` si la facture est émise hors de Kesh (`pdfOrigin: external`) et n'a pas son PDF : il n'a pas été joint, ou une correction l'a détaché. Sinon le champ est absent. Tous les statuts sont concernés.
+- **Filtre** : `GET /invoices?originalPdfMissing=true` ne garde que ces factures, et `total` les compte. Absent ou `false`, rien n'est écarté. Toute autre valeur rend `400`, au corps texte brut.
+- **Limite** : un PDF joint dont le fichier a disparu du dossier des documents n'est pas compté ; `GET /invoices/{id}/pdf` le dit.
+- **Serveur MCP** : l'outil `kesh_factures` n'expose ni le champ ni le filtre.
+
 ### Le pied d'une facture ou d'un avoir — `footer` et la règle d'arrondi `vatRounding`
 
 *(Depuis la v0.29.0 ; champs ajoutés en lecture, aucune route neuve.)*
@@ -1597,6 +1606,20 @@ curl -X PUT "$KESH_URL/api/v1/invoices/42/original-pdf" \
 - **Fichier perdu ou altéré** : `GET /invoices/{id}/pdf` rend `410 INVOICE_PDF_GONE` ou `409 INVOICE_PDF_INTEGRITY`. Restaurez le fichier, ou joignez de nouveau le même. Un original ne se refait pas : `POST /invoices/{id}/pdf/refreeze` rend `409 INVOICE_ORIGINAL_PDF_MISSING` s'il est perdu, `409 INVOICE_PDF_INTEGRITY` s'il est altéré.
 - **Original détaché par une correction** : § « Dévalider une facture ».
 - La `version` de la facture, son écriture et sa TVA ne changent pas. Le geste s'inscrit au journal d'audit sur l'entité `invoice` : `invoice.original_pdf_attached`, avec le nom, la taille et l'empreinte du fichier — et, au remplacement, l'empreinte et l'origine de l'ancien PDF, et la pièce qui le garde (`replacedDocumentId`).
+
+**Retirer un PDF d'origine** *(depuis la prochaine release planifiée, [#2316](https://github.com/guycorbaz/kesh/issues/2316))* : `DELETE /api/v1/invoices/{id}/original-pdf`, sans corps, défait un original joint par erreur à une facture créée dans Kesh. Comptable, Administrateur ou clé `read-write`.
+
+```json
+{ "invoiceId": 42, "removed": true, "removedDocumentId": 17, "keshPdfRestored": true, "keshPdfLost": false }
+```
+
+- **La facture redevient une facture de Kesh** (`pdfOrigin: kesh`). Elle reprend le PDF que Kesh avait figé, avec sa date : `keshPdfRestored: true`. S'il n'y en avait pas, ou si la facture a été dévalidée depuis, elle n'a plus de PDF ; validée, le prochain téléchargement ou envoi le fige. De même quand le journal d'audit ne permet pas de dire avec certitude quel PDF reprendre.
+- **`keshPdfLost: true`** : le fichier du PDF repris manque ou est altéré. Le retrait passe ; le téléchargement et l'envoi rendent `410 INVOICE_PDF_GONE` ou `409 INVOICE_PDF_INTEGRITY` jusqu'à ce qu'un administrateur restaure le fichier ou, sur une facture validée, la refige (`POST /invoices/{id}/pdf/refreeze`), après avoir écarté du dossier des documents un fichier altéré.
+- **Un règlement ou un rappel**, même envoyé par e-mail, n'empêche pas le retrait : seul l'envoi de la facture elle-même le fait.
+- **Le PDF retiré est gardé** comme un PDF remplacé : `removedDocumentId` désigne la pièce de l'écriture de vente. `null` : la facture n'avait pas de PDF, ou son fichier manquait ou était altéré. Aucun fichier n'est effacé du dossier des documents, et une pièce déjà jointe à l'écriture y reste.
+- **Répéter l'appel** ne change rien : `200`, `removed: false`, comme pour une facture qui n'a jamais eu d'original.
+- **Ordre des refus** : facture inconnue (`404 NOT_FOUND`), facture créée avec `external` (`409 INVOICE_CREATED_AS_EXTERNAL`), brouillon (`400 INVOICE_NOT_VALIDATED`), facture envoyée par e-mail depuis Kesh (`409 INVOICE_ORIGINAL_PDF_EMAILED`), gels du remplacement (`409 JOURNAL_ENTRY_DOCUMENT_FROZEN`), puis borne de 50 pièces (`409 JOURNAL_ENTRY_DOCUMENT_LIMIT`).
+- La `version`, l'écriture et la TVA ne changent pas. Le journal d'audit porte `invoice.original_pdf_removed` : l'empreinte du PDF retiré, la pièce qui le garde et l'empreinte du PDF repris.
 
 ### Dévalider une facture — `POST /api/v1/invoices/{id}/unvalidate`
 
@@ -5484,16 +5507,17 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `INVOICE_EXTERNAL_VAT_MISMATCH` | `POST /invoices` avec `external`, `POST /invoices/{id}/validate` : la TVA de l'original s'écarte trop de celle des lignes. Vérifiez d'abord `vatRounding`, puis les taux. `details { totalInclVat, computedTotal, vatTotal, computedVat }`. |
 | `400` | `INVOICE_EXTERNAL_TOTAL_MISMATCH` | Mêmes routes : le total de l'original s'écarte de plus de 5 centimes de celui des lignes. Mêmes `details`. |
 | `400` | `INVOICE_ORIGINAL_PDF_INVALID` | `PUT /invoices/{id}/original-pdf` : le fichier n'est pas un PDF (jugé aux octets). Aucun `details`. |
-| `409` | `INVOICE_ORIGINAL_PDF_EMAILED` | `PUT /invoices/{id}/original-pdf` : Kesh a déjà envoyé la facture par e-mail ; le PDF envoyé reste celui de la facture. Aucun `details`. |
+| `409` | `INVOICE_CREATED_AS_EXTERNAL` | `DELETE /invoices/{id}/original-pdf` *(depuis la prochaine release planifiée)* : la facture a été créée avec `external` ; Kesh n'en produit jamais le PDF. Aucun `details`. |
+| `409` | `INVOICE_ORIGINAL_PDF_EMAILED` | `PUT` et `DELETE /invoices/{id}/original-pdf` : Kesh a déjà envoyé la facture par e-mail ; le PDF envoyé reste celui de la facture. Aucun `details`. |
 | `409` | `INVOICE_ORIGINAL_PDF_DIFFERENT` | `PUT /invoices/{id}/original-pdf` : la facture a déjà un autre PDF, et `replace=true` n'est pas donné. Aucun `details`. |
 | `409` | `INVOICE_PDF_NOT_FROZEN` | `GET /invoices/{id}/pdf?freeze=false` *(depuis la v0.32.0)* : la facture validée n'a pas encore de PDF figé, et rien n'a été écrit ; `POST /invoices/{id}/pdf/refreeze` : rien à refiger. Aucun `details`. |
 | `409` | `INVOICE_PDF_INTEGRITY` | `GET /invoices/{id}/pdf`, `POST /invoices/{id}/send-email` *(depuis la prochaine release planifiée ; ces deux routes rendaient `500 INTERNAL_ERROR`)*, `POST /invoices/{id}/pdf/refreeze` : le fichier du PDF de la facture a été altéré ; rien n'est servi, envoyé ni refigé. `message` localisé, destiné à l'utilisateur : il nomme le fichier et dit comment le réparer. Aucun `details`. |
 | `409` | `INVOICE_ORIGINAL_PDF_MISSING` | `POST /invoices/{id}/pdf/refreeze` : le PDF d'origine est perdu et ne se refait pas ; `GET /invoices/{id}/pdf`, `POST /invoices/{id}/send-email` : la facture a été émise hors de Kesh et n'a pas de PDF, ou son original s'est détaché à une correction : joignez-le. Aucun `details`. |
 | `404` | `JOURNAL_ENTRY_DOCUMENT_NOT_FOUND` | `GET` et `DELETE /journal-entry-documents/{docId}`, `POST …/attach` : pièce inconnue ou d'une autre société. `details { documentId }`. *(depuis la v0.32.0.)* |
 | `410` | `JOURNAL_ENTRY_DOCUMENT_GONE` | `GET /journal-entry-documents/{docId}` : le fichier de la pièce est absent du dossier des documents ou n'a plus l'empreinte conservée. `details { documentId }`. *(depuis la v0.32.0.)* |
-| `409` | `JOURNAL_ENTRY_DOCUMENT_FROZEN` | Un gel refuse de joindre, de rattacher ou d'effacer une pièce, ou de joindre ou remplacer le PDF d'origine d'une facture. `details { cause: { code, label, details } }`, de la forme des causes d'`editPermission`. *(depuis la v0.32.0.)* |
+| `409` | `JOURNAL_ENTRY_DOCUMENT_FROZEN` | Un gel refuse de joindre, de rattacher ou d'effacer une pièce, ou de joindre, de remplacer ou de retirer (`DELETE`, *depuis la prochaine release planifiée*) le PDF d'origine d'une facture. `details { cause: { code, label, details } }`, de la forme des causes d'`editPermission`. *(depuis la v0.32.0.)* |
 | `409` | `JOURNAL_ENTRY_DOCUMENT_ALREADY_ATTACHED` | `POST /journal-entry-documents/{docId}/attach` : la pièce est déjà jointe à une écriture. `details { documentId, journalEntryId }`. *(depuis la v0.32.0.)* |
-| `409` | `JOURNAL_ENTRY_DOCUMENT_LIMIT` | `POST /journal-entries/{id}/documents`, `POST …/attach`, `PUT /invoices/{id}/original-pdf?replace=true` : l'écriture a déjà 50 pièces. `details { limit }`. *(depuis la v0.32.0.)* |
+| `409` | `JOURNAL_ENTRY_DOCUMENT_LIMIT` | `POST /journal-entries/{id}/documents`, `POST …/attach`, `PUT /invoices/{id}/original-pdf?replace=true`, `DELETE /invoices/{id}/original-pdf` *(depuis la prochaine release planifiée)* : l'écriture a déjà 50 pièces. `details { limit }`. *(depuis la v0.32.0.)* |
 | `413` | `JOURNAL_ENTRY_DOCUMENT_TOO_LARGE` | `POST /journal-entries/{id}/documents`, `PUT /invoices/{id}/original-pdf` : le fichier dépasse 10 Mio. `details { maxBytes }`. *(depuis la v0.32.0.)* |
 | `400` | `JOURNAL_ENTRY_DOCUMENT_INVALID` | `POST /journal-entries/{id}/documents`, `PUT /invoices/{id}/original-pdf` : fichier vide, champ `file` absent ou répété, champ inconnu, ou `multipart` absent ou illisible. `details { field }`, `null` si aucun champ n'est en cause. *(depuis la v0.32.0.)* |
 | `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`, plus `annualReturnId` au dépôt d'un rectificatif dont la version remplacée a été regelée par la concordance annuelle déposée (message qui la nomme). *(depuis la v0.27.0.)* |

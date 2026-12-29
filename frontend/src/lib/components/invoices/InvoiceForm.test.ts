@@ -1767,6 +1767,27 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 			expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
 			expect(prixEnvoyes()).toEqual(['1250']);
 		});
+
+		// #1190 — la quantité et la description aussi se contrôlent après l'attente.
+		it.each([
+			['quantité à zéro', '[aria-label="Quantité, ligne 1"]', '0', 'Ligne 1 : quantité > 0'],
+			['description vidée', '[aria-label="Description, ligne 1"]', ' ', 'Ligne 1 : description requise'],
+		])('%s pendant l’attente : aucune requête, le motif au bandeau', async (_cas, champ, valeur, motif) => {
+			updateInvoiceMock.mockResolvedValue({ id: 7 });
+			const { container, getByTestId } = render(InvoiceForm, {
+				invoice: brouillonAuxPrix([ligneAuPrix(1, '100.0000')]),
+			});
+			await settle();
+			getInvoiceSettingsMock.mockImplementationOnce(async () => {
+				await fireEvent.input(container.querySelector(champ)!, { target: { value: valeur } });
+				return { defaultReceivableAccountId: 1100, defaultRevenueAccountId: DEFAULT_REVENUE.id };
+			});
+			await fireEvent.click(getByTestId('create-invoice-button'));
+			await settle();
+			expect(updateInvoiceMock).not.toHaveBeenCalled();
+			expect(getByTestId('invoice-form-error').textContent).toContain(motif);
+			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
+		});
 	});
 });
 

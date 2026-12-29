@@ -152,6 +152,10 @@ impl App {
         lire(self.requete_joindre(&self.c.admin, id, formulaire("facture.pdf", octets))).await
     }
 
+    async fn retirer(&self, id: i64) -> (u16, Value) {
+        lire(self.requete(&self.c.admin, Method::DELETE, &format!("{id}/original-pdf"))).await
+    }
+
     async fn remplacer(&self, id: i64, octets: &[u8]) -> (u16, Value) {
         lire(
             self.requete_joindre(&self.c.admin, id, formulaire("facture.pdf", octets))
@@ -1033,14 +1037,8 @@ async fn les_pdf_remplaces_se_gardent_une_fois_et_survivent(pool: MySqlPool) {
     assert_eq!(a.piece(&gardes[0]).await, ORIGINAL);
 }
 
-/// Amendement P-1 — à 50 pièces, remplacer est refusé et rien ne change ; à 49,
-/// il passe.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn remplacer_respecte_la_borne_des_pieces(pool: MySqlPool) {
-    let a = monter(&pool).await;
-    let id = a.validee().await;
-    a.joint(id, ORIGINAL).await;
-    let entry = a.facture(id).await.journal_entry_id.unwrap();
+/// Joint [`MAX_PER_ENTRY`] pièces factices à l'écriture.
+async fn remplir_de_pieces(a: &App, entry: i64) {
     for n in 0..MAX_PER_ENTRY {
         sqlx::query(
             "INSERT INTO journal_entry_documents (company_id, journal_entry_id, storage_path, \
@@ -1053,10 +1051,21 @@ async fn remplacer_respecte_la_borne_des_pieces(pool: MySqlPool) {
         .bind(n)
         .bind(n)
         .bind(a.c.seeded.admin_user_id)
-        .execute(&pool)
+        .execute(a.pool())
         .await
         .unwrap();
     }
+}
+
+/// Amendement P-1 — à 50 pièces, remplacer est refusé et rien ne change ; à 49,
+/// il passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn remplacer_respecte_la_borne_des_pieces(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    a.joint(id, ORIGINAL).await;
+    let entry = a.facture(id).await.journal_entry_id.unwrap();
+    remplir_de_pieces(&a, entry).await;
     let (trace, audit) = (a.trace(id).await, max_audit_id(&pool).await);
     exiger_refus(
         &a.remplacer(id, AUTRE).await,
@@ -1138,13 +1147,420 @@ async fn les_gels_refusent_de_remplacer(pool: MySqlPool) {
         let r = a.remplacer(id, AUTRE).await;
         exiger_refus(&r, 409, "JOURNAL_ENTRY_DOCUMENT_FROZEN", code);
         assert_eq!(r.1["error"]["details"]["cause"]["code"], code);
-        assert!(message(&r.1).contains("ni ne se remplace"), "{}", r.1);
+        assert!(
+            message(&r.1).contains("ni ne se remplace, ni ne se retire"),
+            "{}",
+            r.1
+        );
         assert_eq!(a.trace(id).await, trace, "{code}");
         assert_eq!(max_audit_id(&pool).await, audit, "{code}");
         executer(&pool, &lever).await;
     }
     let (s, b) = a.remplacer(id, AUTRE).await;
     assert_eq!((s, b["replaced"].clone()), (200, json!(true)), "{b}");
+}
+
+// ---------------------------------------------------------------------------
+// Retirer (#2316)
+// ---------------------------------------------------------------------------
+
+const RETRAIT: &str = "invoice.original_pdf_removed";
+
+/// Kesh avait figé son PDF, un original l'a remplacé, un second a remplacé le
+/// premier : le retrait rend le PDF de Kesh à l'octet et avec sa date, garde
+/// l'original parmi les pièces, et n'efface aucun fichier. Un second retrait est
+/// sans effet, et la facture redevient une facture de Kesh ordinaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_rend_le_pdf_de_kesh(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    let (_, rendu) = a.pdf(id).await;
+    let avant = a.facture(id).await;
+    for original in [ORIGINAL, AUTRE] {
+        assert_eq!(a.remplacer(id, original).await.0, 200);
+    }
+    let ecriture_avant = ecriture(&a, id).await;
+    let fichiers = a.fichiers();
+
+    let (s, b) = a.retirer(id).await;
+    assert_eq!(s, 200, "{b}");
+    let piece = b["removedDocumentId"].clone();
+    assert_eq!(
+        b,
+        json!({ "invoiceId": id, "removed": true, "removedDocumentId": piece,
+                "keshPdfRestored": true, "keshPdfLost": false })
+    );
+    let f = a.facture(id).await;
+    assert_eq!(
+        (
+            f.pdf_origin,
+            &f.pdf_sha256,
+            f.pdf_storage_path,
+            f.pdf_language
+        ),
+        (
+            PdfOrigin::Kesh,
+            &avant.pdf_sha256,
+            avant.pdf_storage_path,
+            avant.pdf_language
+        )
+    );
+    let ecart = f.pdf_frozen_at.unwrap() - avant.pdf_frozen_at.unwrap();
+    assert!(ecart.num_seconds().abs() <= 1, "date du gel : {ecart}");
+    assert_eq!(f.version, avant.version);
+    assert_eq!(a.pdf(id).await, (200, rendu.clone()));
+    assert_eq!(a.piece(&piece).await, AUTRE);
+    let derniere = a.pieces(id).await.pop().unwrap();
+    assert_eq!(
+        (json!(derniere.0), derniere.1),
+        (
+            piece.clone(),
+            format!(
+                "Facture {} - PDF retiré le 15.03.2026.pdf",
+                f.invoice_number.unwrap()
+            )
+        )
+    );
+    assert_eq!(ecriture(&a, id).await, ecriture_avant);
+    assert_eq!(a.fichiers(), fichiers, "rien ne s'efface, rien n'est rendu");
+    assert_eq!(
+        audit_details(&pool, "invoice", id, RETRAIT).await.unwrap(),
+        json!({ "oldPdfSha256": sha(AUTRE), "removedDocumentId": piece,
+                "pdfSha256": sha(&rendu) })
+    );
+
+    let photo = a.photo(id).await;
+    let (s, b) = a.retirer(id).await;
+    assert_eq!((s, b["removed"].clone()), (200, json!(false)), "{b}");
+    assert_eq!(b["removedDocumentId"], Value::Null);
+    assert_eq!(a.photo(id).await, photo);
+    let (s, b) = a.envoyer(id).await;
+    assert_eq!(s, 200, "{b}");
+}
+
+/// Sans PDF de Kesh, ou avec un PDF figé avant une dévalidation : la facture n'a
+/// plus de PDF, et le prochain téléchargement en fige un neuf. Annulée, elle n'en a
+/// plus. Tue « rendre le dernier PDF figé de la piste d'audit ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_sans_pdf_de_kesh_laisse_kesh_le_produire(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let vierge = a.validee().await;
+    let devalidee = a.validee().await;
+    let (_, perime) = a.pdf(devalidee).await;
+    a.devalider(devalidee).await;
+    a.valider(devalidee).await;
+    for id in [vierge, devalidee] {
+        a.joint(id, ORIGINAL).await;
+        let (s, b) = a.retirer(id).await;
+        assert_eq!((s, &b["keshPdfRestored"]), (200, &json!(false)), "{b}");
+        assert!(b["removedDocumentId"].is_i64(), "{b}");
+        let f = a.facture(id).await;
+        assert_eq!((f.pdf_origin, f.pdf_sha256), (PdfOrigin::Kesh, None));
+        assert_eq!((f.pdf_frozen_at, f.pdf_language), (None, None));
+        let (s, neuf) = a.pdf(id).await;
+        assert_eq!(s, 200);
+        assert!(neuf != ORIGINAL && neuf != perime);
+    }
+
+    let annulee = a.validee().await;
+    a.joint(annulee, ORIGINAL).await;
+    a.annuler(annulee).await;
+    let (s, b) = a.retirer(annulee).await;
+    assert_eq!((s, &b["removed"]), (200, &json!(true)), "{b}");
+    assert_eq!(
+        a.trace(annulee).await.0,
+        None,
+        "une annulée n'a plus de PDF"
+    );
+}
+
+/// L'original détaché par une correction : la facture revalidée restait sans PDF ;
+/// le retrait la rend à Kesh, sans pièce à garder. Un brouillon est refusé. Le
+/// fichier d'un original perdu ne se garde pas, et n'empêche pas de le retirer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_un_original_detache_ou_perdu(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.brouillon_taxe(d(2026, 2, 10), dec!(8.1)).await;
+    a.valider(id).await;
+    assert_eq!(a.pdf(id).await.0, 200);
+    assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+    a.devalider(id).await;
+    exiger_refus(
+        &a.retirer(id).await,
+        400,
+        "INVOICE_NOT_VALIDATED",
+        "brouillon",
+    );
+    a.corriger(id, &json!({ "date": "2026-02-11" })).await;
+    a.valider(id).await;
+    exiger_refus(
+        &a.pdf_refuse(id).await,
+        409,
+        "INVOICE_ORIGINAL_PDF_MISSING",
+        "montage",
+    );
+    let (s, b) = a.retirer(id).await;
+    assert_eq!(
+        (s, b),
+        (
+            200,
+            json!({ "invoiceId": id, "removed": true, "removedDocumentId": null,
+                    "keshPdfRestored": false, "keshPdfLost": false })
+        )
+    );
+    assert_eq!(a.pdf(id).await.0, 200);
+
+    let perdue = a.validee().await;
+    a.joint(perdue, AUTRE).await;
+    std::fs::remove_file(a.chemin(AUTRE)).unwrap();
+    let (s, b) = a.retirer(perdue).await;
+    assert_eq!((s, &b["removed"]), (200, &json!(true)), "{b}");
+    assert_eq!(b["removedDocumentId"], Value::Null);
+}
+
+/// Remet les colonnes du PDF de la facture dans l'état `f`, comme une restauration :
+/// la piste d'audit, elle, garde les gestes d'après.
+async fn restaurer_le_pdf(a: &App, f: &Invoice) {
+    sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, pdf_frozen_at = ?, \
+         pdf_language = ?, pdf_origin = ? WHERE id = ?",
+    )
+    .bind(&f.pdf_storage_path)
+    .bind(&f.pdf_sha256)
+    .bind(f.pdf_frozen_at)
+    .bind(&f.pdf_language)
+    .bind(f.pdf_origin.as_str())
+    .bind(f.id)
+    .execute(a.pool())
+    .await
+    .unwrap();
+}
+
+/// Une restauration laisse dans la piste une dévalidation et un second PDF de Kesh
+/// que la facture n'a pas connus : le retrait rend celui que l'original a remplacé.
+/// Tue « rendre le dernier PDF figé avant la jointe ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_apres_une_restauration_rend_le_pdf_de_la_facture(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    let (_, premier) = a.pdf(id).await;
+    let sauvegarde = a.facture(id).await;
+    a.devalider(id).await;
+    a.corriger(id, &json!({})).await;
+    a.valider(id).await;
+    let (_, second) = a.pdf(id).await;
+    assert!(premier != second, "montage");
+    restaurer_le_pdf(&a, &sauvegarde).await;
+
+    assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+    let (s, b) = a.retirer(id).await;
+    assert_eq!((s, &b["keshPdfRestored"]), (200, &json!(true)), "{b}");
+    assert_eq!(a.facture(id).await.pdf_sha256, sauvegarde.pdf_sha256);
+    assert_eq!(a.pdf(id).await, (200, premier));
+}
+
+/// Dans le doute, le retrait ne reprend aucun PDF de Kesh : la piste porte deux
+/// dépôts du même original, après deux PDF de Kesh différents.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_dans_le_doute_ne_reprend_rien(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    let (_, premier) = a.pdf(id).await;
+    assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+    let sauvegarde = a.facture(id).await;
+    a.devalider(id).await;
+    a.corriger(id, &json!({})).await;
+    a.valider(id).await;
+    assert_eq!(a.retirer(id).await.0, 200);
+    assert!(a.pdf(id).await.1 != premier, "montage");
+    assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+
+    for remplace in [false, true] {
+        restaurer_le_pdf(&a, &sauvegarde).await;
+        if remplace {
+            assert_eq!(a.remplacer(id, AUTRE).await.0, 200);
+        }
+        let (s, b) = a.retirer(id).await;
+        assert_eq!((s, &b["keshPdfRestored"]), (200, &json!(false)), "{b}");
+        assert_eq!(a.trace(id).await.0, None, "remplacé : {remplace}");
+    }
+}
+
+/// Le PDF de Kesh disparu ou altéré n'empêche pas de retirer : la facture le
+/// retrouve, la réponse dit qu'il est perdu, le téléchargement le refuse et
+/// *Refiger* le répare. Même quand sa pièce a été effacée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_malgre_un_pdf_de_kesh_perdu(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    for (altere, statut, code) in [
+        (false, 410, "INVOICE_PDF_GONE"),
+        (true, 409, "INVOICE_PDF_INTEGRITY"),
+    ] {
+        let id = a.validee().await;
+        let (_, rendu) = a.pdf(id).await;
+        let (s, b) = a.remplacer(id, ORIGINAL).await;
+        assert_eq!(s, 200, "{b}");
+        let piece = &b["replacedDocumentId"];
+        let r = a.api(Method::DELETE, &format!("journal-entry-documents/{piece}"));
+        assert!(r.send().await.unwrap().status().is_success());
+        if altere {
+            std::fs::write(a.chemin(&rendu), b"altere").unwrap();
+        } else if a.chemin(&rendu).exists() {
+            std::fs::remove_file(a.chemin(&rendu)).unwrap();
+        }
+
+        let (s, b) = a.retirer(id).await;
+        assert_eq!((s, &b["removed"]), (200, &json!(true)), "{code} : {b}");
+        assert!(b["removedDocumentId"].is_i64(), "{b}");
+        assert_eq!(
+            (&b["keshPdfRestored"], &b["keshPdfLost"]),
+            (&json!(true), &json!(true))
+        );
+        let t = a.trace(id).await;
+        assert_eq!((t.0, t.1), (Some(sha(&rendu)), PdfOrigin::Kesh));
+        exiger_refus(&a.pdf_refuse(id).await, statut, code, "téléchargement");
+        if altere {
+            std::fs::remove_file(a.chemin(&rendu)).unwrap();
+        }
+        let (s, b) = a.refiger(id).await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(a.pdf(id).await.0, 200);
+    }
+}
+
+/// Réglée ou rappelée, la facture se rend à Kesh comme une autre : le règlement et
+/// le rappel restent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_sur_une_facture_reglee_ou_rappelee(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let (reglee, rappelee) = (a.validee().await, a.validee().await);
+    let mut rendus = Vec::new();
+    for id in [reglee, rappelee] {
+        rendus.push(a.pdf(id).await);
+        assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+    }
+    let s = &a.c.seeded;
+    common::settle_at_current_version(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        reglee,
+        SettlementChoice::InternalAccount {
+            account_id: s.accounts["1000"],
+        },
+        dec!(100),
+        d(2026, 2, 15),
+    )
+    .await
+    .expect("règlement");
+    sqlx::query(
+        "INSERT INTO invoice_reminders (company_id, invoice_id, level_number, fee_amount, \
+         sent_at, channel, subject, body) \
+         VALUES (?, ?, 1, 0, '2026-03-12 10:00:00', 'email', 'Rappel', 'Rappel fictif')",
+    )
+    .bind(s.company_id)
+    .bind(rappelee)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (id, rendu) in [reglee, rappelee].into_iter().zip(rendus) {
+        let (s, b) = a.retirer(id).await;
+        assert_eq!((s, &b["keshPdfRestored"]), (200, &json!(true)), "{b}");
+        assert_eq!(a.pdf(id).await, rendu);
+    }
+    assert!(a.facture(reglee).await.paid_at.is_some());
+}
+
+/// Joindre et retirer plusieurs fois : le même PDF de Kesh revient chaque fois, et
+/// chaque PDF n'est gardé qu'une fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn joindre_et_retirer_plusieurs_fois(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    let rendu = a.pdf(id).await;
+    for original in [ORIGINAL, ORIGINAL, AUTRE, ORIGINAL] {
+        assert_eq!(a.remplacer(id, original).await.0, 200);
+        assert_eq!(a.pdf(id).await.1, original);
+        let (s, b) = a.retirer(id).await;
+        assert_eq!((s, &b["keshPdfRestored"]), (200, &json!(true)), "{b}");
+        assert_eq!(a.pdf(id).await, rendu);
+    }
+    let gardes: Vec<_> = a.pieces(id).await.into_iter().map(|p| p.3).collect();
+    assert_eq!(gardes, [sha(&rendu.1), sha(ORIGINAL), sha(AUTRE)]);
+}
+
+/// À 50 pièces, l'original retiré n'a plus de place : refusé, rien ne change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn retirer_respecte_la_borne_des_pieces(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    a.joint(id, ORIGINAL).await;
+    remplir_de_pieces(&a, a.facture(id).await.journal_entry_id.unwrap()).await;
+    let photo = a.photo(id).await;
+    exiger_refus(
+        &a.retirer(id).await,
+        409,
+        "JOURNAL_ENTRY_DOCUMENT_LIMIT",
+        "50 pièces",
+    );
+    assert_eq!(a.photo(id).await, photo);
+}
+
+/// Les refus n'écrivent rien : envoyée par Kesh, gels du remplacement, Consultation,
+/// facture inconnue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_refus_de_retirer(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let envoyee = a.validee().await;
+    a.joint(envoyee, ORIGINAL).await;
+    let (s, b) = a.envoyer(envoyee).await;
+    assert_eq!(s, 200, "{b}");
+    let photo = a.photo(envoyee).await;
+    exiger_refus(
+        &a.retirer(envoyee).await,
+        409,
+        "INVOICE_ORIGINAL_PDF_EMAILED",
+        "envoyée",
+    );
+    assert_eq!(a.photo(envoyee).await, photo);
+
+    let id = a.validee().await;
+    a.joint(id, ORIGINAL).await;
+    let photo = a.photo(id).await;
+
+    let lecteur = users::create(
+        &pool,
+        NewUser {
+            username: "lecteur".into(),
+            password_hash: "$argon2id$v=19$m=19456,t=2,p=1$fake$fake".into(),
+            role: Role::Consultation,
+            active: true,
+            company_id: a.c.seeded.company_id,
+            email: None,
+        },
+    )
+    .await
+    .unwrap();
+    let jeton = forge_jwt(lecteur.id, "Consultation", a.c.seeded.company_id);
+    let chemin = format!("{id}/original-pdf");
+    let r = lire(a.requete(&jeton, Method::DELETE, &chemin)).await;
+    assert_eq!(r.0, 403, "{}", r.1);
+    assert_eq!(a.retirer(999_999).await.0, 404);
+    assert_eq!(a.photo(id).await, photo);
+
+    exercice_2026(&a, "Open").await;
+    let gelee = a.validee_au(d(2025, 5, 5)).await;
+    a.joint(gelee, ORIGINAL).await;
+    let photo = a.photo(gelee).await;
+    for (code, gel, lever) in gels(&a) {
+        executer(&pool, &gel).await;
+        let r = a.retirer(gelee).await;
+        exiger_refus(&r, 409, "JOURNAL_ENTRY_DOCUMENT_FROZEN", code);
+        assert_eq!(r.1["error"]["details"]["cause"]["code"], code);
+        assert!(message(&r.1).contains("ni ne se retire"), "{}", r.1);
+        assert_eq!(a.photo(gelee).await, photo, "{code}");
+        executer(&pool, &lever).await;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1548,6 +1964,34 @@ async fn course_deux_remplacements(pool: MySqlPool) {
     assert_eq!(gardes, [sha(ORIGINAL), sha(perdu)]);
     let traces = audit_actions(&pool, "invoice", id).await;
     assert_eq!(traces.iter().filter(|t| *t == ACTION).count(), 3);
+}
+
+/// Deux retraits simultanés : les deux répondent `200`, un seul retire, une seule
+/// trace. Tue le verrou de la facture retiré.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn course_deux_retraits(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let id = a.validee().await;
+    let rendu = a.pdf(id).await;
+    assert_eq!(a.remplacer(id, ORIGINAL).await.0, 200);
+    let tx = tenir(&pool, id).await;
+    let lancer = || {
+        let r = a.requete(&a.c.admin, Method::DELETE, &format!("{id}/original-pdf"));
+        tokio::spawn(lire(r))
+    };
+    let (un, deux) = (lancer(), lancer());
+    attendre(&pool, 2, || un.is_finished() || deux.is_finished()).await;
+    tx.commit().await.unwrap();
+    let mut retires = Vec::new();
+    for (s, b) in [un.await.unwrap(), deux.await.unwrap()] {
+        assert_eq!(s, 200, "{b}");
+        retires.push(b["removed"] == json!(true));
+    }
+    retires.sort();
+    assert_eq!(retires, [false, true]);
+    assert_eq!(a.pdf(id).await, rendu);
+    let traces = audit_actions(&pool, "invoice", id).await;
+    assert_eq!(traces.iter().filter(|t| *t == RETRAIT).count(), 1);
 }
 
 /// AC8 — la facture redevient brouillon pendant que l'original attend : refusé,

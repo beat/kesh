@@ -1,13 +1,13 @@
 <!--
   Story 115-2b (#1609) — le dialogue qui joint à une facture le PDF que le client a reçu : *Joindre*,
-  *Remplacer* et *Joindre de nouveau*. Rendu une fois par page, ouvert par `openFor(cible, bouton)`. Il appelle
+  *Remplacer* et *Joindre de nouveau* ; et *Retirer*, sans fichier (#2316). Rendu une fois par page, ouvert par `openFor(cible, bouton)`. Il appelle
   la route, dit le résultat, et fait relire la page AVANT de se fermer : le bouton d'origine a pu disparaître,
   et le focus va alors au titre.
 
   Ce que chaque réponse entraîne : la fiche 115-2b, AC3 à AC5.
 -->
 <script lang="ts" module>
-	export type OriginalPdfGesture = 'attach' | 'replace' | 'reattach';
+	export type OriginalPdfGesture = 'attach' | 'replace' | 'reattach' | 'remove';
 	export interface OriginalPdfTarget {
 		gesture: OriginalPdfGesture;
 		/** Le téléchargement a rendu `410` : le fichier du PDF actuel a disparu. */
@@ -16,6 +16,10 @@
 		external: boolean;
 		/** Story 115-4 : le brouillon d'une facture émise ailleurs, dont le PDF ne se remplace pas. */
 		draft?: boolean;
+		/** *Retirer* : une facture annulée, à laquelle Kesh ne produit pas de PDF. */
+		cancelled?: boolean;
+		/** *Retirer* : l'original est détaché, il n'y a rien à garder. */
+		missing?: boolean;
 	}
 </script>
 
@@ -30,9 +34,9 @@
 	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
-	import { attachOriginalPdf } from './invoices.api';
+	import { attachOriginalPdf, removeOriginalPdf } from './invoices.api';
 	import { originalPdfGestureLabel } from './original-pdf';
-	import type { OriginalPdfResponse } from './invoices.types';
+	import type { OriginalPdfRemovedResponse, OriginalPdfResponse } from './invoices.types';
 
 	interface Props {
 		invoiceId: number;
@@ -75,7 +79,10 @@
 		open = true;
 	}
 
+	const removing = $derived(target.gesture === 'remove');
+
 	function sendingText(): string {
+		if (removing) return i18nMsg('invoices-original-pdf-removing', 'Retrait en cours…');
 		return i18nMsg('invoices-external-sending-pdf', 'Envoi du PDF…');
 	}
 
@@ -107,15 +114,48 @@
 				);
 	}
 
+	function removedText(r: OriginalPdfRemovedResponse): string {
+		if (!r.removed) return i18nMsg('invoices-original-pdf-already-removed', 'La facture n’a déjà plus de PDF d’origine.');
+		const done =
+			r.removedDocumentId !== null
+				? i18nMsg('invoices-original-pdf-removed-kept', 'PDF d’origine retiré. Il est parmi les pièces de l’écriture.')
+				: i18nMsg('invoices-original-pdf-removed', 'PDF d’origine retiré.');
+		if (!r.keshPdfRestored) {
+			const none = target.cancelled
+				? i18nMsg(
+						'invoices-original-pdf-removed-none-cancelled',
+						'Kesh n’a pas repris d’ancien PDF : la facture, annulée, reste sans PDF.',
+					)
+				: i18nMsg(
+						'invoices-original-pdf-removed-none',
+						'Kesh n’a pas repris d’ancien PDF : il en produira un neuf au prochain téléchargement ou envoi.',
+					);
+			return `${done} ${none}`;
+		}
+		if (!r.keshPdfLost) return done;
+		return `${done} ${i18nMsg(
+			'invoices-original-pdf-removed-kesh-lost',
+			'Le fichier du PDF que Kesh avait produit manque ou est altéré : le téléchargement dira comment le réparer.',
+		)}`;
+	}
+
+	/** Envoie le geste ; le texte de sa réussite, `null` s'il n'est pas parti. */
+	async function send(): Promise<string | null> {
+		if (removing) return removedText(await removeOriginalPdf(invoiceId));
+		if (file === null) return null;
+		if (target.gesture === 'reattach' && !(await stillTheSame())) return null;
+		return doneText(await attachOriginalPdf(invoiceId, file, target.gesture === 'replace'));
+	}
+
 	async function confirm(): Promise<void> {
-		if (file === null || sending) return;
+		if ((file === null && !removing) || sending) return;
 		sending = true;
 		error = '';
 		try {
-			if (target.gesture === 'reattach' && !(await stillTheSame())) return;
-			const response = await attachOriginalPdf(invoiceId, file, target.gesture === 'replace');
+			const done = await send();
+			if (done === null) return;
 			if (!left) await onReread(true);
-			notifySuccess(doneText(response));
+			notifySuccess(done);
 			open = false;
 		} catch (err) {
 			await refused(err);
@@ -123,7 +163,7 @@
 			sending = false;
 			// Un bouton retiré, ou désactivé faute de fichier, a perdu le focus.
 			await tick();
-			if (open) (stale ? closeButton : file ? confirmButton : chooseButton)?.focus();
+			if (open) (stale ? closeButton : file || removing ? confirmButton : chooseButton)?.focus();
 		}
 	}
 
@@ -162,10 +202,15 @@
 		if (isSettlementOutcomeUnknown(err)) {
 			if (!left) await onReread(false);
 			fail(
-				i18nMsg(
-					'invoices-original-pdf-unknown',
-					'La réponse n’est pas arrivée : le PDF est peut-être joint. Renvoyer le même fichier est sans danger.',
-				),
+				removing
+					? i18nMsg(
+							'invoices-original-pdf-remove-unknown',
+							'La réponse n’est pas arrivée : le PDF est peut-être retiré. Recommencer est sans danger.',
+						)
+					: i18nMsg(
+							'invoices-original-pdf-unknown',
+							'La réponse n’est pas arrivée : le PDF est peut-être joint. Renvoyer le même fichier est sans danger.',
+						),
 			);
 			return;
 		}
@@ -212,7 +257,20 @@
 		<Dialog.Header>
 			<Dialog.Title class="leading-snug">{originalPdfGestureLabel(target.gesture)}</Dialog.Title>
 			<Dialog.Description>
-				{#if target.gesture === 'reattach'}
+				{#if removing}
+					{target.cancelled
+						? i18nMsg(
+								'invoices-original-pdf-remove-message-cancelled',
+								'La facture reprendra le PDF que Kesh avait produit. S’il n’y en avait pas, elle n’aura plus de PDF : Kesh n’en produit pas pour une facture annulée.',
+							)
+						: i18nMsg(
+								'invoices-original-pdf-remove-message',
+								'La facture reprendra le PDF que Kesh avait produit. S’il n’y en avait pas, Kesh en produira un au prochain téléchargement ou envoi.',
+							)}
+					{#if !target.missing && !target.gone}
+						{i18nMsg('invoices-original-pdf-remove-kept', 'Le PDF retiré restera parmi les pièces de l’écriture.')}
+					{/if}
+				{:else if target.gesture === 'reattach'}
 					{i18nMsg(
 						'invoices-original-pdf-reattach-message',
 						'Choisissez le même fichier qu’à l’origine : Kesh le reconnaît et le remet en place.',
@@ -233,7 +291,7 @@
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
-		{#if !stale}
+		{#if !stale && !removing}
 			<div class="flex flex-wrap items-center gap-2">
 				<input
 					bind:this={fileInput}
@@ -270,7 +328,7 @@
 				<!-- `aria-disabled` pendant l'envoi : désactivé, le bouton perdrait le focus ; `confirm` s'en garde. -->
 				<Button
 					bind:ref={confirmButton}
-					disabled={file === null}
+					disabled={file === null && !removing}
 					aria-disabled={sending}
 					class="aria-disabled:opacity-50"
 					onclick={confirm}
@@ -278,9 +336,11 @@
 				>
 					{sending
 						? sendingText()
-						: target.gesture === 'replace'
-							? i18nMsg('invoices-original-pdf-confirm-replace', 'Remplacer')
-							: i18nMsg('invoices-original-pdf-confirm-attach', 'Joindre')}
+						: removing
+							? i18nMsg('invoices-original-pdf-confirm-remove', 'Retirer')
+							: target.gesture === 'replace'
+								? i18nMsg('invoices-original-pdf-confirm-replace', 'Remplacer')
+								: i18nMsg('invoices-original-pdf-confirm-attach', 'Joindre')}
 				</Button>
 			{/if}
 		</Dialog.Footer>

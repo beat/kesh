@@ -564,11 +564,19 @@ pub struct InvoiceListQuery {
     pub due_before: Option<NaiveDate>,
     /// Filtre « rappels suspendus » (Story 21-6a). `None`/`All` = no-op.
     pub paused: Option<PausedFilter>,
+    /// #2315 — `true` : les seules factures sans leur PDF d'origine
+    /// ([`ORIGINAL_PDF_MISSING_SQL`]). `false` = no-op.
+    pub original_pdf_missing: bool,
     pub sort_by: InvoiceSortBy,
     pub sort_direction: SortDirection,
     pub limit: i64,
     pub offset: i64,
 }
+
+/// Facture émise hors de Kesh, sans son PDF (#2315) : jamais joint, ou détaché
+/// par une correction. La règle de la fiche (`originalPdfState`, écran), écrite une
+/// fois pour la marque et le filtre de la liste.
+const ORIGINAL_PDF_MISSING_SQL: &str = "(i.pdf_origin = 'external' AND i.pdf_storage_path IS NULL)";
 
 /// Projection légère (liste) : entête + `contact_name` via JOIN,
 /// sans les lignes (optimisation liste paginée).
@@ -610,6 +618,8 @@ pub struct InvoiceListItem {
     /// Story 115-3b — créée comme émise ailleurs. `pdf_origin` ne le dit pas : une
     /// facture de Kesh peut avoir reçu son original.
     pub created_as_external: bool,
+    /// #2315 — émise hors de Kesh, sans son PDF d'origine.
+    pub original_pdf_missing: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -723,6 +733,11 @@ fn push_where_clauses<'a>(
         PausedFilter::NotPaused => {
             qb.push(" AND i.dunning_paused_at IS NULL");
         }
+    }
+
+    if query.original_pdf_missing {
+        qb.push(" AND ");
+        qb.push(ORIGINAL_PDF_MISSING_SQL);
     }
 
     if let Some(ref search) = query.search {
@@ -1499,6 +1514,7 @@ pub async fn list_by_company_paginated(
          {settled} AS amount_settled, {due} AS amount_due, \
          i.paid_at, i.dunning_paused_at, i.dunning_paused_note, \
          i.external_request_sha256 IS NOT NULL AS created_as_external, \
+         {ORIGINAL_PDF_MISSING_SQL} AS original_pdf_missing, \
          i.version, i.created_at, i.updated_at \
          FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id {joins}",
         ttc = INVOICE_TTC_DERIVED_SQL,
@@ -4086,6 +4102,146 @@ pub async fn set_original_pdf_in_tx(
     }
 }
 
+/// Le PDF que Kesh avait figé pour une facture, relu dans sa piste d'audit
+/// ([`kesh_pdf_before_original_in_tx`]).
+#[derive(Debug, Clone)]
+pub struct KeshPdfBefore {
+    pub pdf: FrozenPdf,
+    /// L'instant du gel.
+    pub frozen_at: NaiveDateTime,
+}
+
+/// Le délai admis entre l'instant du dépôt posé sur la facture et sa trace, écrite
+/// juste après dans la même transaction.
+const DEPOT_ET_SA_TRACE: chrono::TimeDelta = chrono::TimeDelta::seconds(60);
+
+/// Le PDF de Kesh auquel l'original `original_sha256`, joint à `joint_le`
+/// (`pdf_frozen_at`), a succédé sur cette facture (#2316) ; `None` si Kesh n'en
+/// avait pas produit, ou dans le doute.
+///
+/// La ligne de la facture ne le garde pas : seule la piste d'audit le dit. Une
+/// restauration laisse dans la piste des gestes que la facture restaurée n'a pas
+/// connus. Le PDF se lit donc dans la trace de **ce** dépôt (`oldPdfSha256`,
+/// `oldPdfOrigin`), jamais dans la dernière trace de figeage. S'il a remplacé un
+/// autre original, on remonte aux dépôts de cet original-là : s'ils ne disent pas
+/// tous le même PDF, `None`. Une dévalidation postérieure l'oublie, car le PDF
+/// d'avant ne dit plus la facture.
+pub async fn kesh_pdf_before_original_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    invoice_id: i64,
+    original_sha256: &str,
+    joint_le: NaiveDateTime,
+) -> Result<Option<KeshPdfBefore>, DbError> {
+    // `created_at` d'abord : une restauration réattribue les `id`.
+    let traces: Vec<(String, Option<serde_json::Value>, NaiveDateTime)> = sqlx::query_as(
+        "SELECT action, details_json, created_at FROM audit_log \
+         WHERE entity_type = 'invoice' AND entity_id = ? \
+         AND action IN ('invoice.created', 'invoice.unvalidated', 'invoice.pdf_frozen', \
+                        'invoice.pdf_refrozen', 'invoice.original_pdf_attached') \
+         ORDER BY created_at, id",
+    )
+    .bind(invoice_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    struct Depot {
+        original: String,
+        le: NaiveDateTime,
+        de_kesh: Option<String>,
+    }
+    let mut figes: Vec<KeshPdfBefore> = Vec::new();
+    let mut depots: Vec<Depot> = Vec::new();
+    for (action, details, le) in traces {
+        let texte = |cle: &str| {
+            details
+                .as_ref()
+                .and_then(|d| d.get(cle))
+                .and_then(|v| v.as_str())
+        };
+        match action.as_str() {
+            "invoice.pdf_frozen" | "invoice.pdf_refrozen" => {
+                if let Some((sha256, language)) = texte("pdfSha256").zip(texte("pdfLanguage")) {
+                    figes.push(KeshPdfBefore {
+                        pdf: FrozenPdf {
+                            storage_path: format!("{sha256}.pdf"),
+                            sha256: sha256.to_string(),
+                            language: language.to_string(),
+                        },
+                        frozen_at: le,
+                    });
+                }
+            }
+            "invoice.original_pdf_attached" => {
+                let Some(original) = texte("pdfSha256") else {
+                    continue;
+                };
+                let de_kesh = match (texte("oldPdfOrigin"), texte("oldPdfSha256")) {
+                    (Some("kesh"), Some(ancien)) => Some(ancien.to_string()),
+                    (Some("external"), Some(ancien)) => {
+                        let mut dits = depots.iter().filter(|d| d.original == ancien);
+                        let premier = dits.next().and_then(|d| d.de_kesh.clone());
+                        premier.filter(|sha| dits.all(|d| d.de_kesh.as_ref() == Some(sha)))
+                    }
+                    _ => None,
+                };
+                depots.push(Depot {
+                    original: original.to_string(),
+                    le,
+                    de_kesh,
+                });
+            }
+            // Créée ou dévalidée : aucun PDF d'avant ne la dit plus.
+            _ => depots.iter_mut().for_each(|d| d.de_kesh = None),
+        }
+    }
+    let Some(sha256) = depots
+        .into_iter()
+        .find(|d| d.original == original_sha256 && d.le >= joint_le)
+        .filter(|d| d.le - joint_le <= DEPOT_ET_SA_TRACE)
+        .and_then(|d| d.de_kesh)
+    else {
+        return Ok(None);
+    };
+    Ok(figes.into_iter().rev().find(|k| k.pdf.sha256 == sha256))
+}
+
+/// Rend une facture à Kesh (#2316) : `pdf_origin = 'kesh'`, avec le PDF que Kesh
+/// avait figé, `kesh`, ou sans PDF : le prochain rendu le figera.
+///
+/// Aucune règle ici, comme [`set_original_pdf_in_tx`] : l'appelant tient le verrou
+/// de la facture, a jugé le geste et écrit l'audit. Ne touche pas `version`.
+///
+/// # Errors
+/// [`DbError::NotFound`] si la facture n'existe pas dans la société.
+pub async fn remove_original_pdf_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    kesh: Option<&KeshPdfBefore>,
+) -> Result<(), DbError> {
+    let rows = sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
+         pdf_frozen_at = ?, pdf_language = ?, pdf_origin = 'kesh' \
+         WHERE id = ? AND company_id = ?",
+    )
+    .bind(kesh.map(|k| &k.pdf.storage_path))
+    .bind(kesh.map(|k| &k.pdf.sha256))
+    .bind(kesh.map(|k| k.frozen_at))
+    .bind(kesh.map(|k| &k.pdf.language))
+    .bind(invoice_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 1 {
+        Ok(())
+    } else {
+        Err(DbError::NotFound)
+    }
+}
+
 /// Remplace le PDF figé d'une facture dont le fichier a disparu — le geste
 /// d'administrateur de l'arbitrage 7 (Story 25-6-b, AC 3-bis).
 ///
@@ -4200,6 +4356,7 @@ pub async fn list_for_export(
          {settled} AS amount_settled, {due} AS amount_due, \
          i.paid_at, i.dunning_paused_at, i.dunning_paused_note, \
          i.external_request_sha256 IS NOT NULL AS created_as_external, \
+         {ORIGINAL_PDF_MISSING_SQL} AS original_pdf_missing, \
          i.version, i.created_at, i.updated_at \
          FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id {joins}",
         ttc = INVOICE_TTC_DERIVED_SQL,

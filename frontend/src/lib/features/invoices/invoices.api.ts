@@ -14,6 +14,7 @@ import type {
 	InvoiceSettingsResponse,
 	ListInvoicesQuery,
 	ListResponse,
+	OriginalPdfRemovedResponse,
 	OriginalPdfResponse,
 	SettleInvoiceRequest,
 	SendInvoiceEmailRequest,
@@ -38,6 +39,7 @@ function buildQueryString(q: ListInvoicesQuery): string {
 	if (q.paused && q.paused !== 'all') p.set('paused', q.paused);
 	// Story 99-4 (#1984) : même convention, `all` (Toutes) n'est jamais écrit.
 	if (q.paymentStatus && q.paymentStatus !== 'all') p.set('paymentStatus', q.paymentStatus);
+	if (q.originalPdfMissing) p.set('originalPdfMissing', 'true');
 	if (q.sortBy) p.set('sortBy', q.sortBy);
 	if (q.sortDirection) p.set('sortDirection', q.sortDirection);
 	if (q.limit !== undefined) p.set('limit', String(q.limit));
@@ -242,4 +244,11 @@ export function attachOriginalPdf(invoiceId: number, file: File, replace: boolea
 		form,
 		{ retry: false, timeoutMs: ENTRY_PIECE_UPLOAD_TIMEOUT_MS },
 	);
+}
+
+/** #2316 — retire le PDF d'origine d'une facture de Kesh. Sans rejeu ; recommencer est sans danger (`removed: false`). */
+export function removeOriginalPdf(invoiceId: number): Promise<OriginalPdfRemovedResponse> {
+	return apiClient.delete<OriginalPdfRemovedResponse>(`/api/v1/invoices/${invoiceId}/original-pdf`, undefined, {
+		retry: false,
+	});
 }

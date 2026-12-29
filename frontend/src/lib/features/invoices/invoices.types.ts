@@ -361,6 +361,8 @@ export interface ExternalInvoiceRequest {
 export interface InvoiceListItemResponse {
 	/** Story 115-4 (#1609) — présent, à `true`, sur une facture créée comme émise ailleurs. */
 	createdAsExternal?: boolean;
+	/** #2315 — présent, à `true`, sur une facture émise hors de Kesh qui n'a pas son PDF d'origine. */
+	originalPdfMissing?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -637,6 +639,8 @@ export interface ListInvoicesQuery {
 	 * l'association avec `status` = `draft` ou `cancelled`.
 	 */
 	paymentStatus?: PaymentStatusFilter;
+	/** #2315 — `true` : les seules factures sans leur PDF d'origine. */
+	originalPdfMissing?: true;
 	sortBy?: InvoiceSortBy;
 	sortDirection?: SortDirection;
 	limit?: number;
@@ -681,4 +685,17 @@ export interface OriginalPdfResponse {
 	replaced: boolean;
 	/** La pièce de l'écriture qui garde l'ancien PDF ; `null` si son fichier manquait ou était altéré. */
 	replacedDocumentId: number | null;
+}
+
+/** La réponse de `DELETE /api/v1/invoices/{id}/original-pdf` (#2316). */
+export interface OriginalPdfRemovedResponse {
+	invoiceId: number;
+	/** `false` : la facture n'avait déjà plus d'original, rien n'a changé. */
+	removed: boolean;
+	/** La pièce de l'écriture qui garde le PDF retiré ; `null` s'il n'y en avait pas, ou si son fichier manquait. */
+	removedDocumentId: number | null;
+	/** La facture a repris le PDF que Kesh avait produit. */
+	keshPdfRestored: boolean;
+	/** Le fichier du PDF repris manque ou est altéré : le téléchargement dit comment le réparer. */
+	keshPdfLost: boolean;
 }

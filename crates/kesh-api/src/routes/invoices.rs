@@ -212,6 +212,10 @@ pub struct ListInvoicesQuery {
     /// autre que `all` est refusé par le service (400 `VALIDATION_ERROR`).
     #[serde(default)]
     pub payment_status: Option<PaymentStatusParam>,
+    /// #2315 — `true` : les seules factures émises hors de Kesh sans leur PDF
+    /// d'origine ; `false` (défaut) n'écarte rien.
+    #[serde(default)]
+    pub original_pdf_missing: bool,
     #[serde(default)]
     pub sort_by: Option<InvoiceSortBy>,
     #[serde(default)]
@@ -724,6 +728,10 @@ pub struct InvoiceListItemResponse {
     /// reçu son original.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_as_external: Option<bool>,
+    /// #2315 — `true` pour une facture émise hors de Kesh qui n'a pas son PDF
+    /// d'origine (jamais joint, ou détaché par une correction), absent des autres.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_pdf_missing: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -754,6 +762,7 @@ impl InvoiceListItemResponse {
             dunning_paused_note: i.dunning_paused_note,
             is_overdue,
             created_as_external: i.created_as_external.then_some(true),
+            original_pdf_missing: i.original_pdf_missing.then_some(true),
             version: i.version,
             created_at: i.created_at,
             updated_at: i.updated_at,
@@ -1043,6 +1052,7 @@ pub async fn list_invoices(
         date_to: params.date_to,
         paused: params.paused.map(PausedFilter::from),
         payment_status: params.payment_status.map(PaymentStatusFilter::from),
+        original_pdf_missing: params.original_pdf_missing,
         sort_by: params.sort_by,
         sort_direction: params.sort_direction,
         limit: params.limit,
@@ -2451,6 +2461,7 @@ mod tests {
                     dunning_paused_at: None,
                     dunning_paused_note: None,
                     created_as_external: false,
+                    original_pdf_missing: false,
                     version: 1,
                     created_at: d(3, 1).and_hms_opt(8, 0, 0).unwrap(),
                     updated_at: d(3, 1).and_hms_opt(8, 0, 0).unwrap(),

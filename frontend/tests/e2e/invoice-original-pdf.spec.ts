@@ -98,6 +98,13 @@ test('le PDF d’origine : joint, gardé par une dévalidation, détaché par un
 		await page.reload();
 		await expect(page.getByTestId('invoice-original-pdf-missing')).toBeVisible();
 		await expect(page.getByTestId('invoice-download-pdf')).toHaveCount(0);
+		// #2315 : la liste la marque, et le filtre la garde.
+		await page.goto(`/invoices?contactId=${contact}`);
+		await expect(page.getByTestId('invoice-original-missing-badge')).toHaveCount(1);
+		await page.getByTestId('invoice-original-filter').selectOption('missing');
+		await expect(page).toHaveURL(/originalPdfMissing=true/);
+		await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
+		await page.goto(`/invoices/${facture.id}`);
 		await valider(page);
 		await expect(page.getByTestId('send-email-button')).toBeDisabled();
 		const corrige = original('facture-corrigee');
@@ -129,6 +136,14 @@ test('remplacer le PDF de Kesh : l’ancien passe aux pièces de l’écriture',
 		expect(attachees, JSON.stringify(pieces)).toHaveLength(1);
 		const contenu = await ctx.get(`/api/v1/journal-entry-documents/${attachees[0].id}`);
 		expect((await contenu.body()).equals(deKesh)).toBe(true);
+
+		// #2316 : joint par erreur, l'original se retire ; la facture reprend le PDF de Kesh.
+		await page.getByTestId('invoice-original-pdf-remove').click();
+		await expect(page.getByTestId('original-pdf-choose')).toHaveCount(0);
+		await page.getByTestId('original-pdf-confirm').click();
+		await expect(page.getByTestId('original-pdf-dialog')).toBeHidden();
+		await expect(page.getByTestId('invoice-pdf-frozen-at')).toBeVisible();
+		expect((await telecharger(page)).equals(deKesh)).toBe(true);
 	} finally {
 		await disposeContextSafe(ctx);
 	}

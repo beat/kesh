@@ -770,7 +770,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Lot 6G de l'Epic 127 (#2339) : + `entryText` (réévaluation des devises) = **322**, `conforme` **294**.
 // Story 126-3 : + 3 (`i18nMsg`), + 3 `conforme` = **324**, **296**, relevés par la garde.
 // Reprise de l'Epic 126 dans l'Epic 127 : les deux côtés gardés, **325**, `conforme` **297**.
-const CANDIDATES_ATTENDUES = 325;
+// **+1** (Story 127-1, #2316) : `removedText` (`OriginalPdfDialog.svelte`), le texte d'un retrait réussi ; conforme.
+// Réunion de la Story 127-1 : les deux côtés gardés, **326**, `conforme` **298**.
+const CANDIDATES_ATTENDUES = 326;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1287,7 +1289,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 297 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 298 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

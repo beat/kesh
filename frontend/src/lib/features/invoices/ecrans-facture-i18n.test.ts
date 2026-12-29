@@ -34,7 +34,7 @@ const EN_DUR = [
 	'Prix unitaire',
 	'TVA %',
 	'Compte de produit',
-	'Total',
+	'Total HT',
 	'Lignes',
 	'Annuler',
 	'Conflit de version',

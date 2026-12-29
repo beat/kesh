@@ -1222,35 +1222,27 @@
 			submitting = false;
 			return;
 		}
-		// v0190-correction, D4 (revue P2, F2) — le champ client est resté éditable pendant
-		// l'attente des réglages : un texte tapé alors arrête l'envoi, comme le prix
-		// retapé ci-dessous (36-3b).
-		if (contactUnresolved) {
-			showClientError(contactUnresolvedMessage());
-			submitting = false;
-			return;
-		}
-		// Story 36-3b (D5, C-36-3b-7) — la charge porte le prix normalisé (« 1'250 » →
-		// `1250`), relu APRÈS l'attente des réglages : un prix retapé pendant cette
-		// attente, ambigu, illisible ou vide, arrête l'envoi au lieu de partir brut (ou
-		// `null`). Une boucle à sortie anticipée, pour que chaque ligne envoyée porte un
-		// `unitPrice: string` (validation P1, V1-6) ; le bandeau nomme la ligne dont le
-		// prix est en cause (revue P1, B2). La quantité et la description retapées
-		// pendant l'attente ne sont pas revalidées ici (hors périmètre, #1190 ; le
-		// serveur les juge).
 		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
 		// le code affiché est celui qui part (C-4b-10).
-		if (inflight.size > 0) await Promise.all([...inflight]);
-		// Story 115-4 (AC2) : un fichier choisi pendant l'attente vient d'être contrôlé, un champ a pu changer.
-		const problem = externalProblem();
-		if (problem) {
-			showClientError(problem.message);
-			focusExternalField(problem.field);
+		// #1190 : une date changée pendant l'attente relance des lectures en chaîne (codes, puis proposition) :
+		// on attend jusqu'à ce qu'il n'en reste aucune. `tick` laisse partir celles qu'un effet lance.
+		await tick();
+		while (inflight.size > 0) {
+			await Promise.all([...inflight]);
+			await tick();
+		}
+		// #1190 : les champs sont restés éditables pendant les attentes. Tout se contrôle de nouveau : le client,
+		// une date, une description, une quantité, un prix, un fichier choisi entre-temps.
+		const errApresAttente = validateClient();
+		if (errApresAttente) {
+			showClientError(errApresAttente);
+			focusExternalField(invalidExternalField);
 			submitting = false;
 			return;
 		}
 		// Story 49-1c (D5) : chaque ligne part par `ligneAEnvoyer` — une ligne de texte
-		// sans aucun montant, une ligne chiffrée avec son prix relu ici.
+		// sans aucun montant, une ligne chiffrée avec son prix normalisé (« 1'250 » → `1250`,
+		// story 36-3b) ; la sortie anticipée donne à chaque ligne un `unitPrice: string`.
 		const payloadLines: CreateInvoiceLineRequest[] = [];
 		for (let i = 0; i < lines.length; i++) {
 			if (!estChiffree(lines[i])) {
@@ -1840,7 +1832,7 @@
 					<th class="py-2 pr-2 w-56">
 						{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}
 					</th>
-					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
+					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total HT')}</th>
 					<th class="py-2 w-28"></th>
 				</tr>
 			</thead>

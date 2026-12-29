@@ -229,6 +229,26 @@ describe('InvoiceForm — proposition (AC-4, C-4b-11)', () => {
 		);
 	});
 
+	// #1190 — la date changée pendant l'envoi relance des lectures en chaîne : codes, puis proposition.
+	it('date changée pendant l’envoi : la proposition de la nouvelle date est attendue, et part', async () => {
+		const plusTard = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 15));
+		const { container, getByTestId } = render(InvoiceForm, { invoice: brouillon([{}]) });
+		await settle();
+		await settle();
+		getVatStatusMock.mockImplementation(() => plusTard(INSCRITE));
+		listVatCodesMock.mockImplementation(() => plusTard(JEU));
+		proposeMock.mockImplementation(() => plusTard({ vatCodeId: TVA.id, source: 'account', method: 'effective' }));
+		getInvoiceSettingsMock.mockImplementationOnce(async () => {
+			await fireEvent.input(champDate(container), { target: { value: '2026-07-01' } });
+			return REGLAGES;
+		});
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		await settle();
+		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
+		expect(updateInvoiceMock.mock.calls[0][1]).toMatchObject({ date: '2026-07-01', lines: [{ vatCodeId: TVA.id }] });
+	});
+
 	it('réponse périmée (date changée entre-temps) : ignorée', async () => {
 		const lente = differe<unknown>();
 		proposeMock.mockReturnValueOnce(lente.promesse).mockResolvedValue({ vatCodeId: null, source: null, method: null });

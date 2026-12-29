@@ -53,12 +53,14 @@ vi.mock("$lib/shared/utils/api-client", async (importOriginal) => {
 const getInvoiceMock = vi.fn();
 const refreezeMock = vi.fn();
 const attachMock = vi.fn();
+const removeMock = vi.fn();
 const validateMock = vi.fn();
 // `importOriginal` : `fetchInvoicePdf` reste le vrai, et lit par `apiClient.getBlob` (`getBlobMock`).
 vi.mock("$lib/features/invoices/invoices.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/features/invoices/invoices.api")>()),
   getInvoice: (id: number) => getInvoiceMock(id),
   attachOriginalPdf: (id: number, file: File, replace: boolean) => attachMock(id, file, replace),
+  removeOriginalPdf: (id: number) => removeMock(id),
   refreezeInvoicePdf: (id: number) => refreezeMock(id),
   listInvoiceSettlements: vi.fn(async () => []),
   cancelInvoiceSettlement: vi.fn(),
@@ -143,7 +145,7 @@ const ALTERE = erreur("INVOICE_PDF_INTEGRITY");
 const reponse = (p = {}) => ({ invoiceId: 5, sha256: "a", sizeBytes: 5, duplicate: false, replaced: false, replacedDocumentId: null, ...p });
 const pdf = (taille = 5, nom = "facture.pdf") => new File([new Uint8Array(taille)], nom, { type: "application/pdf" });
 
-const GESTES = ["attach", "replace", "reattach"] as const;
+const GESTES = ["attach", "replace", "reattach", "remove"] as const;
 type R = RenderResult<typeof Page>;
 const gestes = (r: R) => GESTES.filter((g) => r.queryByTestId(`invoice-original-pdf-${g}`));
 const vu = (r: R, id: string) => r.queryByTestId(id)?.textContent?.trim() ?? null;
@@ -189,13 +191,13 @@ describe("les états", () => {
     ["PDF de Kesh", f, { kesh: true, lire: true, gestes: ["replace"] }],
     ["champ `pdfOrigin` absent", { ...f, pdfOrigin: undefined }, { kesh: true, lire: true, gestes: ["replace"] }],
     ["PDF de Kesh, envoyée", { ...f, ...ENVOYEE }, { kesh: true, lire: true, gestes: [] }],
-    ["original joint", { ...f, ...ext }, { joint: true, lire: true, gestes: ["replace"] }],
+    ["original joint", { ...f, ...ext }, { joint: true, lire: true, gestes: ["replace", "remove"] }],
     ["original joint, envoyée", { ...f, ...ext, ...ENVOYEE }, { joint: true, lire: true, gestes: [] }],
     ["validée sans PDF", {}, { lire: true, gestes: ["attach"] }],
     ["annulée sans PDF", { status: "cancelled" }, { lire: false, gestes: ["attach"] }],
-    ["annulée avec original", { status: "cancelled", ...f, ...ext }, { joint: true, lire: true, gestes: ["replace"] }],
-    ["original manquant", ext, { manque: "Original manquant", lire: false, gestes: ["attach"] }],
-    ["original manquant, annulée", { ...ext, status: "cancelled" }, { manque: "Original manquant", lire: false, gestes: ["attach"] }],
+    ["annulée avec original", { status: "cancelled", ...f, ...ext }, { joint: true, lire: true, gestes: ["replace", "remove"] }],
+    ["original manquant", ext, { manque: "Original manquant", lire: false, gestes: ["attach", "remove"] }],
+    ["original manquant, annulée", { ...ext, status: "cancelled" }, { manque: "Original manquant", lire: false, gestes: ["attach", "remove"] }],
     ["brouillon ordinaire", { status: "draft" }, { lire: false, gestes: [] }],
     ["brouillon avec original", { ...f, ...ext, status: "draft" }, { joint: true, lire: true, gestes: [] }],
     ["brouillon à l'original détaché", { ...ext, status: "draft" }, { manque: "Original manquant : joignez-le après la validation.", lire: false, gestes: [] }],
@@ -248,10 +250,10 @@ describe("les états", () => {
 
 describe("après un téléchargement", () => {
   it.each([
-    ["original perdu", { pdfOrigin: "external" }, ["replace", "reattach"], false],
+    ["original perdu", { pdfOrigin: "external" }, ["replace", "reattach", "remove"], false],
     ["original perdu, envoyée (mutation : caché dès `emailedAt`)", { pdfOrigin: "external", ...ENVOYEE }, ["reattach"], false],
     ["PDF de Kesh perdu", {}, ["replace"], true],
-    ["original perdu, annulée", { pdfOrigin: "external", status: "cancelled" }, ["replace", "reattach"], false],
+    ["original perdu, annulée", { pdfOrigin: "external", status: "cancelled" }, ["replace", "reattach", "remove"], false],
   ] as const)("410 — %s ; « Refiger » jamais offert à un original", async (_cas, p, attendu, refiger) => {
     getBlobMock.mockRejectedValue(PERDU);
     const r = await fiche({ pdfFrozenAt: FIGE, ...p });
@@ -261,7 +263,7 @@ describe("après un téléchargement", () => {
   });
 
   it.each([
-    ["original altéré", { pdfOrigin: "external" }, ["replace", "reattach"]],
+    ["original altéré", { pdfOrigin: "external" }, ["replace", "reattach", "remove"]],
     ["original altéré, envoyée", { pdfOrigin: "external", ...ENVOYEE }, ["reattach"]],
     ["PDF de Kesh altéré : « Refiger » serait refusé", {}, ["replace"]],
   ] as const)("#2313 : %s — le message du serveur, et le geste qui répare", async (_cas, p, attendu) => {
@@ -302,7 +304,7 @@ describe("après un téléchargement", () => {
       const r = await fiche({ pdfFrozenAt: FIGE });
       getInvoiceMock.mockResolvedValue(invoice({ pdfOrigin: "external" }));
       await fireEvent.click(r.getByTestId("invoice-download-pdf"));
-      await waitFor(() => expect(gestes(r)).toEqual(["attach"]));
+      await waitFor(() => expect(gestes(r)).toEqual(["attach", "remove"]));
       expect(notifyErrorMock).toHaveBeenCalledWith("message du serveur INVOICE_ORIGINAL_PDF_MISSING");
       expect(r.queryByTestId("invoice-download-pdf")).toBeNull();
     } finally {
@@ -403,6 +405,75 @@ describe("joindre et remplacer", () => {
   });
 });
 
+describe("retirer (#2316)", () => {
+  const joint = { pdfOrigin: "external", pdfFrozenAt: FIGE } as const;
+  const retire = (p = {}) => ({ invoiceId: 5, removed: true, removedDocumentId: null, keshPdfRestored: false, keshPdfLost: false, ...p });
+
+  it("sans fichier à choisir ; page relue, focus au titre", async () => {
+    removeMock.mockResolvedValue(retire({ removedDocumentId: 7, keshPdfRestored: true }));
+    const r = await fiche(joint);
+    await ouvrir(r, "remove", null);
+    expect(r.queryByTestId("original-pdf-choose")).toBeNull();
+    expect(vu(r, "original-pdf-dialog")).toContain("Kesh en produira un au prochain téléchargement ou envoi.");
+    expect(vu(r, "original-pdf-dialog")).toContain("Le PDF retiré restera parmi les pièces de l’écriture.");
+    expect(vu(r, "original-pdf-confirm")).toBe("Retirer");
+    getInvoiceMock.mockResolvedValue(invoice({ pdfFrozenAt: FIGE }));
+    await confirmer(r);
+    expect(removeMock.mock.calls).toEqual([[5]]);
+    expect(attachMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(notifySuccessMock).toHaveBeenCalledWith("PDF d’origine retiré. Il est parmi les pièces de l’écriture."));
+    await waitFor(() => expect(gestes(r)).toEqual(["replace"]));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+  });
+
+  it("annulée, original détaché : ni promesse d'un PDF, ni pièce gardée", async () => {
+    const r = await fiche({ status: "cancelled", pdfOrigin: "external" });
+    await ouvrir(r, "remove", null);
+    expect(vu(r, "original-pdf-dialog")).toContain("Kesh n’en produit pas pour une facture annulée.");
+    expect(vu(r, "original-pdf-dialog")).not.toContain("parmi les pièces");
+  });
+
+  it.each([
+    [{}, "PDF d’origine retiré. Kesh n’a pas repris d’ancien PDF : il en produira un neuf au prochain téléchargement ou envoi."],
+    [{ keshPdfRestored: true }, "PDF d’origine retiré."],
+    [
+      { keshPdfRestored: true, keshPdfLost: true },
+      "PDF d’origine retiré. Le fichier du PDF que Kesh avait produit manque ou est altéré : le téléchargement dira comment le réparer.",
+    ],
+    [{ removed: false }, "La facture n’a déjà plus de PDF d’origine."],
+  ])("%o : « %s »", async (rep, texte) => {
+    removeMock.mockResolvedValue(retire(rep));
+    const r = await fiche(joint);
+    await ouvrir(r, "remove", null);
+    await confirmer(r);
+    await waitFor(() => expect(notifySuccessMock).toHaveBeenCalledWith(texte));
+  });
+
+  it("annulée, sans PDF repris : la facture reste sans PDF", async () => {
+    removeMock.mockResolvedValue(retire());
+    const r = await fiche({ ...joint, status: "cancelled" });
+    await ouvrir(r, "remove", null);
+    await confirmer(r);
+    await waitFor(() =>
+      expect(notifySuccessMock).toHaveBeenCalledWith(
+        "PDF d’origine retiré. Kesh n’a pas repris d’ancien PDF : la facture, annulée, reste sans PDF.",
+      ),
+    );
+  });
+
+  it("un refus reste dans le dialogue ; une réponse perdue se dit, et l'on peut recommencer", async () => {
+    removeMock.mockRejectedValueOnce(erreur("JOURNAL_ENTRY_DOCUMENT_FROZEN"));
+    const r = await fiche(joint);
+    await ouvrir(r, "remove", null);
+    await confirmer(r);
+    await waitFor(() => expect(vu(r, "original-pdf-error")).toContain("JOURNAL_ENTRY_DOCUMENT_FROZEN"));
+    removeMock.mockRejectedValueOnce({ code: "TIMEOUT", status: 0, message: "délai" });
+    await confirmer(r);
+    await waitFor(() => expect(vu(r, "original-pdf-error")).toContain("le PDF est peut-être retiré"));
+    expect(actif(r, "original-pdf-confirm")).toBe(true);
+  });
+});
+
 describe("refus et réponse perdue", () => {
   it.each(["INVOICE_ORIGINAL_PDF_DIFFERENT", "INVOICE_ORIGINAL_PDF_EMAILED", "INVOICE_NOT_VALIDATED"])(
     "%s : l'état était périmé, la page se relit, seul « Fermer » reste (mutation : page non relue)",
@@ -495,7 +566,7 @@ describe("refus et réponse perdue", () => {
     await confirmer(r);
     await waitFor(() => expect(vu(r, "original-pdf-error")).toContain("message du serveur"));
     expect(r.queryByTestId("original-pdf-confirm")).toBeNull();
-    expect(gestes(r)).toEqual(["replace"]);
+    expect(gestes(r)).toEqual(["replace", "remove"]);
   });
 
   it.each([

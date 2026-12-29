@@ -423,7 +423,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExerciceClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} » est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
+                    "« {exercice} » est clôturé : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -434,7 +434,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExercicePosterieurClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -446,7 +446,7 @@ impl MotifGelPiece {
             Self::EffacerPeriodeVerrouillee { jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur déverrouille d’abord la période."
+                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur déverrouille d’abord la période."
                 );
                 args.set("through", jour);
                 t_args(
@@ -458,7 +458,7 @@ impl MotifGelPiece {
             Self::EffacerCompteGele { compte, jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur lève d’abord le gel."
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur lève d’abord le gel."
                 );
                 args.set("account", compte.clone());
                 args.set("through", jour);
@@ -826,6 +826,11 @@ pub enum AppError {
     /// ne le fait jamais.
     #[error("PDF d'origine absent")]
     InvoiceOriginalPdfMissing,
+
+    /// Retirer l'original d'une facture créée comme émise ailleurs (409, #2316) :
+    /// Kesh n'en produit jamais le PDF.
+    #[error("retrait du PDF d'origine refusé : facture créée comme émise ailleurs")]
+    InvoiceCreatedAsExternal,
 
     // --- Story 115-3b (#1609) — créer une facture émise ailleurs ---
     /// Le numéro donné est hors de sa règle : longueur, caractère invisible, chiffre
@@ -4695,7 +4700,7 @@ fn reversal_blocker_message(blocker: ReversalBlocker) -> (&'static str, &'static
         ),
         ReversalBlocker::OwnedBySettlement => (
             "journal-entries-reverse-blocked-settlement",
-            "Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible.",
+            "Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture ; s'il est rapproché d'une transaction bancaire, annulez d'abord le rapprochement.",
         ),
         ReversalBlocker::MatchedBankTransaction => (
             "journal-entries-reverse-blocked-bank-match",
@@ -5894,6 +5899,15 @@ impl IntoResponse for AppError {
                 &t(
                     "error-invoice-original-pdf-missing",
                     "Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde.",
+                ),
+            ),
+            // #2316 — retirer un PDF d'origine.
+            AppError::InvoiceCreatedAsExternal => build_response(
+                StatusCode::CONFLICT,
+                "INVOICE_CREATED_AS_EXTERNAL",
+                &t(
+                    "error-invoice-created-as-external",
+                    "Cette facture a été enregistrée comme émise hors de Kesh : Kesh ne produit pas son PDF, et son PDF d’origine ne se retire pas. S’il n’est pas le bon, remplacez-le.",
                 ),
             ),
             // Story 115-3b (#1609) — une facture émise ailleurs.
