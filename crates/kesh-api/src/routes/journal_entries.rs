@@ -193,7 +193,7 @@ pub struct CreateJournalEntryRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateJournalEntryBody {
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]
     pub entry: CreateJournalEntryRequest,
     /// `true` : l'appelant confirme que l'écriture n'est pas un doublon
     /// (lève le refus `JOURNAL_ENTRY_PROBABLE_DUPLICATE`, inscrit à l'audit).

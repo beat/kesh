@@ -922,7 +922,7 @@ pub struct ListSupplierInvoicesQuery {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSupplierInvoiceRequest {
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]
     pub invoice: CreateSupplierInvoiceRequest,
     pub version: i32,
 }

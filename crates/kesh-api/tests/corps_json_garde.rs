@@ -9,8 +9,13 @@
 //! - Un corps en octets se lit par `CorpsBrut`, jamais par `Bytes` nu, et seulement dans
 //!   les routes de [`ROUTES_EN_OCTETS`].
 //!
+//! - Un corps aux champs aplatis (`#[serde(flatten)]`) les lit par
+//!   `extractors::champs_aplatis`, sans quoi le refus ne nomme plus le champ.
+//!
 //! ⚠️ **Ce que la garde ne voit pas** : `Json` renommé par un module intermédiaire ; un
-//! corps reçu par `String`, `Form` ou `Request`.
+//! corps reçu par `String`, `Form` ou `Request` ; un corps aplati déclaré hors de `routes/`
+//! ou sous deux `#[derive]` ; une énumération à étiquette (`tag`, `untagged`), dont le refus
+//! ne nomme que l'élément de la liste (`proposals[0]`).
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;
@@ -148,6 +153,81 @@ fn les_corps_en_octets_sont_une_liste_close() {
         communs, ROUTES_EN_OCTETS,
         "une route au corps en octets se nomme ici et au guide de l'API"
     );
+}
+
+/// Vrai si une structure **reçue** aplatit des champs sans `champs_aplatis`. Le
+/// ramassage des champs inconnus (`BTreeMap<String, Value>`) ne lit aucun champ : admis.
+fn aplati_sans_chemin(source: &str) -> bool {
+    serre(source).split("#[derive(").skip(1).any(|bloc| {
+        let (derives, corps) = bloc.split_once(")]").unwrap_or_default();
+        derives.split(',').any(|d| d.ends_with("Deserialize"))
+            && corps
+                .split("#[serde(")
+                .skip(1)
+                .filter_map(|a| a.split_once(")]"))
+                .any(|(attribut, champ)| {
+                    attribut.split(',').any(|m| m == "flatten")
+                        && !attribut
+                            .contains(r#"deserialize_with="crate::extractors::champs_aplatis""#)
+                        && !champ.split_once(':').is_some_and(|(_, t)| {
+                            t.starts_with("std::collections::BTreeMap<String,")
+                        })
+                })
+    })
+}
+
+#[test]
+fn un_corps_aplati_garde_le_chemin_du_champ() {
+    let fautifs: Vec<_> = fichiers_de_production()
+        .into_iter()
+        .filter(|f| {
+            f.to_string_lossy()
+                .replace('\\', "/")
+                .contains("kesh-api/src/routes/")
+        })
+        .filter(|f| aplati_sans_chemin(&source_assainie(&std::fs::read_to_string(f).unwrap())))
+        .collect();
+    assert!(
+        fautifs.is_empty(),
+        "corps aplati : ajouter `deserialize_with = \"crate::extractors::champs_aplatis\"` — \
+         {fautifs:#?}"
+    );
+}
+
+#[test]
+fn les_sondes_des_corps_aplatis() {
+    let corps = |derive: &str, attribut: &str, champ: &str| {
+        format!("#[derive({derive})]\nstruct C {{\n #[serde({attribut})]\n pub a: {champ},\n}}")
+    };
+    assert!(aplati_sans_chemin(&corps(
+        "Debug, Deserialize",
+        "flatten",
+        "A"
+    )));
+    assert!(aplati_sans_chemin(&corps(
+        "serde::Deserialize",
+        "default, flatten",
+        "A"
+    )));
+    assert!(
+        !aplati_sans_chemin(&corps("Debug, Serialize", "flatten", "A")),
+        "réponse"
+    );
+    assert!(aplati_sans_chemin(&corps(
+        "Deserialize",
+        "flatten, deserialize_with = \"x\"",
+        "A"
+    )));
+    assert!(!aplati_sans_chemin(&corps(
+        "Deserialize",
+        "flatten, deserialize_with = \"crate::extractors::champs_aplatis\"",
+        "A"
+    )));
+    assert!(!aplati_sans_chemin(&corps(
+        "Deserialize",
+        "flatten",
+        "std::collections::BTreeMap<String, serde_json::Value>"
+    )));
 }
 
 #[test]

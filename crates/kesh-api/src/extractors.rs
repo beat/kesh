@@ -292,6 +292,22 @@ macro_rules! impl_validation_extractor {
 
 pub(crate) use impl_validation_extractor;
 
+/// Lit les champs **aplatis** d'un corps en gardant le chemin du champ refusé :
+/// `#[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]`.
+///
+/// Sous `#[serde(flatten)]` seul, serde met les champs de côté puis les relit hors de
+/// la vue de l'extracteur : le chemin est perdu, et le refus ne nomme plus le champ
+/// (#2156). Ici l'erreur porte son chemin, sous la forme `chemin: motif` que lit
+/// [`message_du_champ`]. Le corps accepté, les champs inconnus et le statut ne changent
+/// pas. `corps_json_garde.rs` l'exige de tout corps aplati.
+pub(crate) fn champs_aplatis<'de, T, D>(de: D) -> Result<T, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    serde_path_to_error::deserialize(de).map_err(serde::de::Error::custom)
+}
+
 /// Désérialise un champ en distinguant **absent** de **`null`**.
 ///
 /// `Option<Option<T>>` seul ne suffit pas : serde mappe `null` sur le `None`
@@ -374,6 +390,120 @@ mod tests {
             let attendu = format!("paramètre « {nom} » inconnu");
             assert_eq!(sans_requete(uri).await, Some(attendu), "{uri}");
         }
+    }
+
+    /// Le message du refus de `corps` par `T`, sans la valeur reçue.
+    async fn refus<T: DeserializeOwned>(corps: &str) -> String {
+        let requete = Request::builder()
+            .method("POST")
+            .header("content-type", "application/json")
+            .body(Body::from(corps.to_string()))
+            .unwrap();
+        match <Json<T> as FromRequest<()>>::from_request(requete, &()).await {
+            Err(AppError::Validation(m)) => {
+                assert!(!m.contains("recu-42"), "valeur reçue : {m}");
+                m
+            }
+            Err(e) => panic!("{corps} : {e:?}"),
+            Ok(_) => panic!("{corps} : accepté"),
+        }
+    }
+
+    fn valeur_refusee(champ: &str) -> String {
+        format!("Valeur refusée au champ « {champ} ».")
+    }
+
+    #[tokio::test]
+    async fn un_code_tva_aplati_nomme_le_champ_refuse() {
+        use crate::routes::vat_codes::UpdateVatCodeBody as Corps;
+        let avec = |suite: &str| {
+            format!(
+                r#"{{"version": 1, "code": "A", "label": "A", "kind": "sale", "methods": []{suite}}}"#
+            )
+        };
+        assert_eq!(
+            refus::<Corps>(&avec(r#", "reverseCharge": "recu-42""#)).await,
+            valeur_refusee("reverseCharge")
+        );
+        assert_eq!(
+            refus::<Corps>(&avec(
+                r#", "equivalences": [{"method": "x", "equivalentCodeId": "recu-42"}]"#
+            ))
+            .await,
+            valeur_refusee("equivalences[0].equivalentCodeId")
+        );
+        assert_eq!(
+            refus::<Corps>(r#"{"version": 1, "code": "A"}"#).await,
+            "Champ « label » manquant."
+        );
+        // Un champ inconnu reste ignoré.
+        serde_json::from_str::<Corps>(&avec(r#", "zzz": 1"#)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn une_facture_fournisseur_aplatie_nomme_le_champ_refuse() {
+        use crate::routes::supplier_invoices::UpdateSupplierInvoiceRequest as Corps;
+        let avec = |lignes: &str| {
+            format!(
+                r#"{{"version": 1, "contactId": 1, "invoiceDate": "2027-01-01", "lines": {lignes}}}"#
+            )
+        };
+        assert_eq!(
+            refus::<Corps>(&avec(r#""recu-42""#)).await,
+            valeur_refusee("lines")
+        );
+        assert_eq!(
+            refus::<Corps>(&avec("[{}]")).await,
+            "Champ « lines[0].description » manquant."
+        );
+    }
+
+    #[tokio::test]
+    async fn une_ecriture_aplatie_nomme_le_champ_refuse() {
+        use crate::routes::journal_entries::CreateJournalEntryBody as Corps;
+        let avec = |lignes: &str| {
+            format!(
+                r#"{{"entryDate": "2027-01-01", "journal": "OD", "description": "A", "lines": {lignes}}}"#
+            )
+        };
+        assert_eq!(
+            refus::<Corps>(&avec(
+                r#"[{"accountId": "recu-42", "debit": "1", "credit": "0"}]"#
+            ))
+            .await,
+            valeur_refusee("lines[0].accountId")
+        );
+        // Le guide de l'API cite ce chemin.
+        assert_eq!(
+            refus::<Corps>(&avec(
+                r#"[{"accountId": 1, "debit": "1", "credit": "0", "vat": {"codeId": "recu-42", "role": "base", "group": 1}}]"#
+            ))
+            .await,
+            valeur_refusee("lines[0].vat.codeId")
+        );
+        assert_eq!(
+            refus::<Corps>(r#"{"journal": "OD"}"#).await,
+            "Champ « entryDate » manquant."
+        );
+    }
+
+    #[tokio::test]
+    async fn une_inscription_tva_creee_nomme_le_champ_refuse() {
+        use crate::routes::vat_settings::CreateRegistrationBody as Corps;
+        assert_eq!(
+            refus::<Corps>(r#"{"registeredFrom": "recu-42", "vatNumber": "x"}"#).await,
+            valeur_refusee("registeredFrom")
+        );
+    }
+
+    #[tokio::test]
+    async fn une_inscription_tva_modifiee_nomme_le_champ_refuse() {
+        use crate::routes::vat_settings::UpdateRegistrationBody as Corps;
+        assert_eq!(
+            refus::<Corps>(r#"{"version": 1, "registeredFrom": "2027-01-01", "vatNumber": 42}"#)
+                .await,
+            valeur_refusee("vatNumber")
+        );
     }
 
     /// #2156 — le journal, même au niveau `debug`, ne porte pas la valeur refusée.
