@@ -2068,7 +2068,7 @@ pub fn is_savepoint_lost(err: &DbError) -> bool {
 ///
 /// La queue est jugée sous la datation **`OriginDate`** (Story 53-6a, #1674) :
 /// défaire un groupe le contre-passe à la date de son écriture — d'où le rang
-/// `PeriodLocked` à la place du rang 5. Aucune date du jour n'est lue.
+/// `PeriodLocked`. Aucune date du jour n'est lue.
 pub(crate) async fn group_cancel_blocker(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2108,7 +2108,6 @@ pub(crate) async fn group_cancel_blocker(
             company_id,
             entry_id,
             Some(unlinking),
-            super::journal_entries::CancellationDating::OriginDate,
         )
         .await?
         .map(|hit| {
@@ -2163,7 +2162,6 @@ async fn supplier_group_cancel_blocker(
             company_id,
             entry_id,
             Some(unlinking),
-            super::journal_entries::CancellationDating::OriginDate,
         )
         .await?
         .map(|hit| (hit, piece(&first))),

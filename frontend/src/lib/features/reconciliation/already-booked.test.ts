@@ -164,3 +164,31 @@ describe('sharedLedgerNotice (#1038)', () => {
 		expect(sharedLedgerNotice({ alreadyBooked: null } as ReconciliationProposal, true)).toBeNull();
 	});
 });
+
+// #1034 — un virement déjà rapproché de ses deux côtés : une troisième transaction est signalée.
+describe('virement rapproché des deux côtés (#1034)', () => {
+	const ligne = (entryCount: number, fullyMatchedCount?: number) =>
+		({
+			alreadyBooked: {
+				settlementCount: 0,
+				entryCount,
+				matchedElsewhereCount: 0,
+				providerPostedCount: 0,
+				fullyMatchedCount,
+			},
+		}) as ReconciliationProposal;
+
+	it('avertit, au singulier et au pluriel, et la ligne est signalée', () => {
+		expect(alreadyBookedWarning(ligne(0, 1))).toContain('rapproché de ses deux côtés');
+		expect(alreadyBookedWarning(ligne(0, 2))).toMatch(/^2 virements/);
+		expect(isAlreadyBooked(ligne(0, 1))).toBe(true);
+	});
+
+	it('rien à zéro ou sans le champ ; une écriture à rattacher passe devant', () => {
+		expect(alreadyBookedWarning(ligne(0, 0))).toBeNull();
+		expect(alreadyBookedWarning(ligne(0))).toBeNull();
+		const w = alreadyBookedWarning(ligne(1, 1));
+		expect(w).toContain('Rattachez-la');
+		expect(w).not.toContain('deux côtés');
+	});
+});

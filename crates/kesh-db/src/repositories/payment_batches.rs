@@ -813,28 +813,16 @@ async fn validate_invoice_for_batch(
     )
     .await
     {
-        return match &refusal {
+        return match refusal.claim_account_refusal_details(Some(bank_account_id)) {
             // Le refus métier devient un item de `failed[]`, `details` par le
             // helper commun (mêmes clés que le rapprochement et le mapping HTTP).
-            DbError::SettlementCounterpartyIsClaimAccount {
-                account_id,
-                account_number,
-                claim,
-                role,
-                ..
-            } => Ok(Err(PaymentBatchFailedItem {
+            Some(details) => Ok(Err(PaymentBatchFailedItem {
                 supplier_invoice_id: sid,
                 error_code: refusal.error_code().to_string(),
-                details: Some(invoice_settlements::claim_account_refusal_details(
-                    *account_id,
-                    account_number.as_deref(),
-                    *claim,
-                    *role,
-                    Some(bank_account_id),
-                )),
+                details: Some(details),
             })),
             // Erreur SQL de la lecture du numéro : échec infra de toute la création.
-            _ => Err(refusal),
+            None => Err(refusal),
         };
     }
 

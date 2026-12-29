@@ -891,6 +891,15 @@ const PROVIDER_LINK: &str = "EXISTS (SELECT 1 FROM bank_transactions bt \
      JOIN bank_accounts ba ON ba.id = bt.bank_account_id AND ba.company_id = bt.company_id \
      WHERE bt.matched_entry_id = e.id AND ba.provider IS NOT NULL)";
 
+/// #1034 — l'écriture est rapprochée de **ses deux côtés** : un crédit et un débit
+/// lui sont liés. Deux lignes de même sens (un paiement de prestataire groupé)
+/// n'en font pas un virement. Jamais avec [`linkable_side`], qui n'admet qu'un
+/// lien. Sans paramètre.
+const BOTH_SIDES_LINKED: &str = "EXISTS (SELECT 1 FROM bank_transactions bt \
+      WHERE bt.matched_entry_id = e.id AND bt.amount > 0) \
+     AND EXISTS (SELECT 1 FROM bank_transactions bt \
+      WHERE bt.matched_entry_id = e.id AND bt.amount < 0)";
+
 /// L'**autre côté** de la transaction `t` sur l'écriture `entry_id` : une
 /// transaction **autre que `t`**, liée à l'écriture, d'un **autre** compte
 /// bancaire, de même devise et de montant **opposé** à `t.amount`, ou d'une
@@ -1311,6 +1320,12 @@ pub struct AlreadyBookedCounts {
     /// Positif si et seulement si la réconciliation générique refuse d'écrire
     /// la transaction.
     pub provider_posted_count: usize,
+    /// #1034 — **hors** des précédentes : les écritures de même mouvement déjà
+    /// rapprochées de leurs deux côtés ([`BOTH_SIDES_LINKED`]), dont un sur le
+    /// compte bancaire de la page, à
+    /// [`SAME_AMOUNT_WINDOW_DAYS`] jours au plus de la transaction. Rien ne s'y
+    /// rattache : la transaction est peut-être en double.
+    pub fully_matched_count: usize,
 }
 
 /// Compte, pour **chaque transaction d'une page** d'un même compte bancaire, ce
@@ -1408,6 +1423,16 @@ pub async fn count_already_booked_for_page(
         let entry_count = candidates.clone().count();
         let matched_elsewhere_count = candidates.clone().filter(|r| r.linked).count();
         let provider_posted_count = candidates.filter(|r| r.posted_by_provider()).count();
+        let paid = payment_date(t);
+        let fully_matched_count = entries
+            .iter()
+            .filter(|r| {
+                r.movement == t.amount
+                    && r.both_sides
+                    && r.own_linked
+                    && (r.entry_date - paid).num_days().abs() <= SAME_AMOUNT_WINDOW_DAYS
+            })
+            .count();
         counts.insert(
             t.id,
             AlreadyBookedCounts {
@@ -1415,6 +1440,7 @@ pub async fn count_already_booked_for_page(
                 entry_count: cap(entry_count, ENTRY_CANDIDATES_LIMIT),
                 matched_elsewhere_count: cap(matched_elsewhere_count, ENTRY_CANDIDATES_LIMIT),
                 provider_posted_count: cap(provider_posted_count, ENTRY_CANDIDATES_LIMIT),
+                fully_matched_count: cap(fully_matched_count, ENTRY_CANDIDATES_LIMIT),
             },
         );
     }
@@ -1474,6 +1500,8 @@ struct PageEntryRow {
     /// [`PROVIDER_LINK`] : rapprochée d'une transaction d'un compte de
     /// prestataire (Story 74-2).
     provider_linked: bool,
+    /// [`BOTH_SIDES_LINKED`] : rapprochée de ses deux côtés (#1034).
+    both_sides: bool,
 }
 
 /// Ce que l'appelant de [`page_entry_rows`] lit des écritures.
@@ -1500,6 +1528,7 @@ struct PageEntrySqlRow {
     posted: i64,
     own_linked: i64,
     provider_linked: i64,
+    both_sides: i64,
 }
 
 impl PageEntryRow {
@@ -1515,10 +1544,17 @@ impl PageEntryRow {
 /// montants.
 fn page_entry_sql(amounts: usize, kind: MovementKind, usage: PageUse) -> String {
     let placeholders = vec!["?"; amounts].join(", ");
-    let (candidate, linked, provider_linked, having) = match usage {
-        PageUse::All => (linkable_side(), HAS_LINK, PROVIDER_LINK, ""),
+    let (candidate, linked, provider_linked, both_sides, having) = match usage {
+        PageUse::All => (
+            linkable_side(),
+            HAS_LINK,
+            PROVIDER_LINK,
+            BOTH_SIDES_LINKED,
+            "",
+        ),
         PageUse::Posted => (
             "0".to_string(),
+            "0",
             "0",
             "0",
             "HAVING posted <> 0 OR own_linked = 0",
@@ -1532,7 +1568,8 @@ fn page_entry_sql(amounts: usize, kind: MovementKind, usage: PageUse) -> String 
                 CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
                               WHERE bt.matched_entry_id = e.id \
                                 AND bt.bank_account_id + 0 = ?) AS SIGNED) AS own_linked, \
-                CAST({provider_linked} AS SIGNED) AS provider_linked \
+                CAST({provider_linked} AS SIGNED) AS provider_linked, \
+                CAST(({both_sides}) AS SIGNED) AS both_sides \
          {} \
          WHERE e.company_id = ? \
            AND m.movement IN ({placeholders}) \
@@ -1635,6 +1672,7 @@ where
             posted: r.posted != 0,
             own_linked: r.own_linked != 0,
             provider_linked: r.provider_linked != 0,
+            both_sides: r.both_sides != 0,
         })
         .collect())
 }

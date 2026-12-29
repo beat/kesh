@@ -1730,14 +1730,7 @@ impl Annulation {
             }
             Annulation::Reglement { facture, reglement } => {
                 invoice_settlements_write::cancel_settlement_in_tx(
-                    tx,
-                    company_id,
-                    facture,
-                    reglement,
-                    acteur,
-                    kesh_db::repositories::journal_entries::CancellationDating::Today(
-                        crate::common::jour::aujourd_hui_test(),
-                    ),
+                    tx, company_id, facture, reglement, acteur,
                 )
                 .await
                 .map(|_| ())
@@ -1747,17 +1740,11 @@ impl Annulation {
                     .await
                     .map(|_| ())
             }
-            Annulation::ReglementFournisseur(f) => supplier_invoices::cancel_settlement_in_tx(
-                tx,
-                company_id,
-                f,
-                acteur,
-                kesh_db::repositories::journal_entries::CancellationDating::Today(
-                    crate::common::jour::aujourd_hui_test(),
-                ),
-            )
-            .await
-            .map(|_| ()),
+            Annulation::ReglementFournisseur(f) => {
+                supplier_invoices::cancel_settlement_in_tx(tx, company_id, f, acteur)
+                    .await
+                    .map(|_| ())
+            }
         }
     }
 }

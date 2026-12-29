@@ -19,7 +19,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { formatExactAmount, hasSubCentime } from './invoice-helpers';
+	import { earliestSettlementDate, formatExactAmount, hasSubCentime } from './invoice-helpers';
 	import {
 		WRITE_OFF_NATURES,
 		isNatureOffered,
@@ -121,10 +121,10 @@
 		if (!settledOn) {
 			return i18nMsg('invoices-write-off-error-date-required', 'Date du solde obligatoire');
 		}
-		if (invoiceDate && settledOn < invoiceDate.slice(0, 10)) {
+		if (invoiceDate && settledOn < earliestSettlementDate(invoiceDate)) {
 			return i18nMsg(
 				'invoices-write-off-error-date-before-invoice',
-				'La date du solde ne peut être antérieure à la date de facture',
+				'La date du solde ne peut pas précéder la date de facture de plus d’un jour.',
 			);
 		}
 		return '';
@@ -246,7 +246,7 @@
 				id="write-off-date"
 				type="date"
 				bind:value={settledOn}
-				min={invoiceDate}
+				min={earliestSettlementDate(invoiceDate)}
 				data-testid="write-off-date"
 			/>
 		</div>

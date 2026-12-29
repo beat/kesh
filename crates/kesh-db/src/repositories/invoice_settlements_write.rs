@@ -2027,26 +2027,20 @@ fn apparier_par_code(
 
 /// Ce qui empêche d'annuler le règlement `settlement_id` — la **tête** client
 /// (rang 1, puis rang 1 bis : un solde existe — Story 25-4-d2a), puis la queue
-/// commune sur son écriture (rangs 2 à 5, dont le 2 bis — Story 15-1a2-0).
+/// commune sur son écriture ([`settlement_entry_cancel_blocker`]).
 ///
 /// ⛔ **Une seule fonction pour lire et pour écrire** : `GET …/settlements`
 /// l'appelle pour masquer le bouton avant le clic, [`cancel_settlement_in_tx`]
 /// pour refuser. Une lecture qui divergerait de l'écriture afficherait un
 /// bouton qui échoue.
 ///
-/// `dating` (Story 53-6a) : celle que la contre-passation recevra —
-/// `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1, #1752) comme
-/// pour le dé-rapprochement ; `Today(jour)` n'est plus passé que par les tests
-/// de la queue (#1759).
-///
 /// Règlement introuvable (ou d'une autre société) → [`DbError::NotFound`].
 pub async fn settlement_cancel_blocker(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     settlement_id: i64,
-    dating: CancellationDating,
 ) -> Result<Option<SettlementCancelHit>, DbError> {
-    settlement_cancel_blocker_unlinking(conn, company_id, settlement_id, None, dating).await
+    settlement_cancel_blocker_unlinking(conn, company_id, settlement_id, None).await
 }
 
 /// [`settlement_cancel_blocker`], avec l'**exemption étroite** du rang 3 pour
@@ -2058,13 +2052,12 @@ pub async fn settlement_cancel_blocker_unlinking(
     company_id: i64,
     settlement_id: i64,
     unlinking: Option<i64>,
-    dating: CancellationDating,
 ) -> Result<Option<SettlementCancelHit>, DbError> {
     let (entry_id, head) = settlement_cancel_head(conn, company_id, settlement_id).await?;
     if head.is_some() {
         return Ok(head);
     }
-    settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking, dating).await
+    settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking).await
 }
 
 /// La **tête** client des motifs d'annulation d'un règlement — rang 1
@@ -2169,10 +2162,10 @@ pub struct SettlementCancellation {
 /// Annule un règlement client **dans une transaction fournie**, sans `BEGIN`
 /// ni `COMMIT` (Story 25-3-a-1, #414).
 ///
-/// Contre-passe l'écriture de règlement — datée selon `dating` (Story 53-6a,
-/// #1674) : `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1,
-/// #1752) comme pour le dé-rapprochement ; `Today(jour)` ne sert plus qu'aux
-/// tests de la queue (#1759) —, **retire** la ligne
+/// Contre-passe l'écriture de règlement — à sa date, dans son exercice
+/// ([`CancellationDating::OriginDate`]), depuis la fiche ([`cancel_settlement`],
+/// Story 63-1, #1752) comme pour le dé-rapprochement (Story 53-6a, #1674) —,
+/// **retire** la ligne
 /// `invoice_settlements` (arbitrage : retirée, non marquée annulée — le
 /// résiduel se calcule depuis cette table), projette `paid_at` et journalise.
 ///
@@ -2183,10 +2176,9 @@ pub struct SettlementCancellation {
 ///
 /// ⛔ **Qui refuse** : ce geste ne refuse lui-même que les rangs 1, 1 bis, 2 et
 /// 2 bis — le lettrage de pièce figé par la période, Story 15-1a2-0
-/// ([`DbError::SettlementNotCancellable`]) ; les rangs 3, 4, `PeriodLocked`
-/// (sous `OriginDate`) et 5 sont refusés par la contre-passation, avec son
-/// erreur canonique (409 `EntryNotReversable`, 400 qui nomme les comptes, 400
-/// `PeriodLocked`, 400 `FiscalYearInvalid`). Une seule garde par motif : deux
+/// ([`DbError::SettlementNotCancellable`]) ; les rangs 3, 4 et `PeriodLocked`
+/// sont refusés par la contre-passation, avec son erreur canonique (409
+/// `EntryNotReversable`, 400 qui nomme les comptes, 400 `PeriodLocked`). Une seule garde par motif : deux
 /// gardes du même motif masqueraient chacune la mutation de l'autre.
 ///
 /// `acteur` est l'auteur du geste, clé d'API comprise (Story 36-4, #1131) : le
@@ -2201,7 +2193,6 @@ pub async fn cancel_settlement_in_tx(
     invoice_id: i64,
     settlement_id: i64,
     acteur: Acteur,
-    dating: CancellationDating,
 ) -> Result<SettlementCancellation, DbError> {
     // (1) Verrou facture — même ordre que `settle_invoice`.
     let locked: Option<i64> =
@@ -2283,7 +2274,7 @@ pub async fn cancel_settlement_in_tx(
         | SettlementCancelBlocker::DocumentLetteringInClosedPeriods),
         _,
         _,
-    )) = settlement_cancel_blocker(tx, company_id, settlement_id, dating).await?
+    )) = settlement_cancel_blocker(tx, company_id, settlement_id).await?
     {
         return Err(DbError::SettlementNotCancellable { blocker });
     }
@@ -2314,7 +2305,7 @@ pub async fn cancel_settlement_in_tx(
         // Story 36-4 (#1131) : l'acteur du geste, clé comprise.
         acteur,
         ReversalAuthority::ClientSettlement { settlement_id },
-        dating,
+        CancellationDating::OriginDate,
     )
     .await?;
 
@@ -2453,7 +2444,7 @@ pub struct CancelledSettlement {
 /// le jour : datée du jour, une annulation faite après la fin de l'exercice du
 /// règlement faussait deux exercices. Une écriture sous la borne du verrou est
 /// refusée par le socle (`DbError::PeriodLocked`, 400) ; la fiche l'annonce
-/// d'avance ([`settlement_cancel_blocker`] sous la même datation). Aucune date du
+/// d'avance ([`settlement_cancel_blocker`]). Aucune date du
 /// jour n'est donc reçue.
 ///
 /// `acteur` : l'auteur du geste, clé d'API comprise (Story 36-4, #1131).
@@ -2466,15 +2457,8 @@ pub async fn cancel_settlement(
 ) -> Result<CancelledSettlement, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     let done = async {
-        let done = cancel_settlement_in_tx(
-            &mut tx,
-            company_id,
-            invoice_id,
-            settlement_id,
-            acteur,
-            CancellationDating::OriginDate,
-        )
-        .await?;
+        let done =
+            cancel_settlement_in_tx(&mut tx, company_id, invoice_id, settlement_id, acteur).await?;
         let (invoice, lines, amount_settled) =
             read_after_write_in_tx(&mut tx, company_id, invoice_id).await?;
         Ok::<_, DbError>(CancelledSettlement {

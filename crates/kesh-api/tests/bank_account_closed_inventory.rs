@@ -234,9 +234,9 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
     // --- kesh-db : rapprochement ----------------------------------------
     (
         "kesh-db/src/repositories/reconciliation_cancel.rs",
-        "cancel_in_tx",
+        "unlink_transaction_in_tx",
         Statut::Gardee(
-            "bank_accounts::ensure_open_in_tx sur bt.bank_account_id, après (3), et sur le compte de chaque autre ligne d'un paiement groupé, étape (5 bis)",
+            "par son appelant : inventaire (APPELANTS_LIEN_UNITAIRE) — cancel_in_tx seule, après bank_accounts::ensure_open_in_tx sur bt.bank_account_id, après (3), et sur le compte de chaque autre ligne d'un paiement groupé, étape (5 bis) ; revérifié en dernier par recheck_open_locked_in_tx",
         ),
     ),
     // Story 43-1a (#823) — le règlement groupé client et son dé-rapprochement.
@@ -634,7 +634,9 @@ fn every_bank_account_writer_is_classified() {
     // #1515, #1516 : 52 → 48 — l'éclatement, le geste manuel et l'éclatement
     // unitaire passent par `mark_reconciled_in_tx`, et les deux rattachements
     // partagent `write_link` ; aucun écrivain neuf, appelants à [`APPELANTS_DU_LIEN`].
-    assert_eq!(sites.len(), 48, "sites vus :\n{}", detail.join("\n"));
+    // #1413 : 48 → 47 — les deux `UPDATE bank_transactions` du dé-rapprochement
+    // unitaire n'en font plus qu'un, dans `unlink_transaction_in_tx`.
+    assert_eq!(sites.len(), 47, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de
@@ -981,6 +983,15 @@ const APPELANTS_LIEN_GROUPE: [(&str, &str); 2] = [
     ),
 ];
 
+/// #1413 — de même pour l'aide du dé-rapprochement unitaire.
+const APPELANTS_LIEN_UNITAIRE: [(&str, &str); 1] = [(
+    "kesh-db/src/repositories/reconciliation_cancel.rs",
+    "cancel_in_tx",
+)];
+
+/// L'appel de l'aide de lien unitaire (#1413).
+const APPEL_LIEN_UNITAIRE: &str = "unlink_transaction_in_tx(";
+
 /// L'appel de l'aide de lien.
 const APPEL_LIEN_GROUPE: &str = "unlink_group_transaction_in_tx(";
 
@@ -1047,6 +1058,7 @@ fn la_garde_du_compte_clos_se_juge_par_chemin() {
 ///   d'import : un `use … as alias` n'est pas reconnu (il rougirait, jamais l'inverse).
 fn fautes_des_appelants_du_lien(
     sources: &[(String, String)],
+    appel: &str,
     attendus: &[(&str, &str)],
 ) -> (Vec<String>, BTreeSet<(String, String)>) {
     let mut fautes = Vec::new();
@@ -1056,9 +1068,9 @@ fn fautes_des_appelants_du_lien(
         let tests = blocs_de_test(&masque);
         let fns = fonctions(&masque);
         let mut depuis = 0;
-        while let Some(n) = masque[depuis..].find(APPEL_LIEN_GROUPE) {
+        while let Some(n) = masque[depuis..].find(appel) {
             let p = depuis + n;
-            depuis = p + APPEL_LIEN_GROUPE.len();
+            depuis = p + appel.len();
             if masque[..p].trim_end().ends_with("fn")
                 || tests.iter().any(|(de, a)| p >= *de && p <= *a)
             {
@@ -1097,7 +1109,8 @@ fn fautes_des_appelants_du_lien(
 /// `ensure_open_in_tx`.
 #[test]
 fn every_group_unlink_caller_is_classified_and_guarded() {
-    let (fautes, vus) = fautes_des_appelants_du_lien(&sources_lues(), &APPELANTS_LIEN_GROUPE);
+    let (fautes, vus) =
+        fautes_des_appelants_du_lien(&sources_lues(), APPEL_LIEN_GROUPE, &APPELANTS_LIEN_GROUPE);
     assert!(
         fautes.is_empty(),
         "⛔ aide de lien du règlement groupé (unlink_group_transaction_in_tx) : un \
@@ -1105,6 +1118,15 @@ fn every_group_unlink_caller_is_classified_and_guarded() {
         fautes.join("\n")
     );
     assert_eq!(vus.len(), 2, "anti-muet : deux appelants connus ({vus:?})");
+
+    // #1413 — l'aide du dé-rapprochement unitaire, un seul appelant.
+    let (fautes, vus) = fautes_des_appelants_du_lien(
+        &sources_lues(),
+        APPEL_LIEN_UNITAIRE,
+        &APPELANTS_LIEN_UNITAIRE,
+    );
+    assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    assert_eq!(vus.len(), 1, "anti-muet : un appelant connu ({vus:?})");
 }
 
 /// Story 48-14 (#1255, revue P1 E1/B1) — sonde synthétique de l'inventaire des
@@ -1128,7 +1150,12 @@ fn the_group_unlink_caller_inventory_reports_each_fault_on_built_cases() {
                 // unlink_group_transaction_in_tx( — commentaire : ignoré\n}\n\
                 #[cfg(test)]\nmod tests { fn t() { unlink_group_transaction_in_tx(x); } }\n";
     let jouer = |source: String| {
-        fautes_des_appelants_du_lien(&[(fichier.to_string(), source)], &attendus).0
+        fautes_des_appelants_du_lien(
+            &[(fichier.to_string(), source)],
+            APPEL_LIEN_GROUPE,
+            &attendus,
+        )
+        .0
     };
     // Contrôle : les deux bras, gardés, rien d'autre.
     assert_eq!(jouer(base.to_string()), Vec::<String>::new(), "contrôle");
@@ -1515,9 +1542,10 @@ const GESTES_VERROUILLANTS_SQL: [&str; 5] = [
 /// (AC-14) : les deux appels verrouillants du dé-rapprochement d'un paiement de
 /// TVA, `refine_vat_liability(` (la lecture `FOR UPDATE` de la ligne
 /// `vat_returns`) et `clear_payment_in_tx(` (l'`UPDATE vat_returns`).
+/// #1413 : le lien défait du dé-rapprochement unitaire, `unlink_transaction_in_tx(`.
 /// ⚠️ **Angle mort** : un geste verrouillant appelé sous un nom absent de cette
 /// liste, ou un SQL assemblé hors littéral, n'est pas suivi.
-const GESTES_VERROUILLANTS_CODE: [&str; 9] = [
+const GESTES_VERROUILLANTS_CODE: [&str; 10] = [
     "reverse_in_tx(",
     "reverse_owned_in_tx(",
     "cancel_settlement_in_tx(",
@@ -1527,6 +1555,7 @@ const GESTES_VERROUILLANTS_CODE: [&str; 9] = [
     "unlink_group_transaction_in_tx(",
     "refine_vat_liability(",
     "clear_payment_in_tx(",
+    "unlink_transaction_in_tx(",
 ];
 
 /// Les appels d'audit qui bornent « avant l'audit » la revérification de
@@ -1534,7 +1563,11 @@ const GESTES_VERROUILLANTS_CODE: [&str; 9] = [
 /// l'aide d'audit du dé-rapprochement groupé. Hors de
 /// [`GESTES_VERROUILLANTS_CODE`] : la revérification devrait à la fois la suivre
 /// et la précéder.
-const APPELS_D_AUDIT: [&str; 2] = ["audit_log::insert_in_tx(", "audit_group_cancelled_in_tx("];
+const APPELS_D_AUDIT: [&str; 3] = [
+    "audit_log::insert_in_tx(",
+    "audit_group_cancelled_in_tx(",
+    "audit_cancelled_in_tx(",
+];
 
 /// Le statut d'une fonction de `G` au regard de la fenêtre de la clôture.
 /// Depuis la Story 29-4b, aucune fenêtre n'est plus ouverte : la variante
@@ -2411,7 +2444,7 @@ fn the_last_acquisition_rule_reports_each_fault_on_built_cases() {
 }
 
 /// T29b-4, volet inverse jeton par jeton (Story 29-4b, #651, revue de code P1,
-/// B-1) — chacune des quatorze entrées de [`GESTES_VERROUILLANTS_SQL`] et de
+/// B-1) — chacune des quinze entrées de [`GESTES_VERROUILLANTS_SQL`] et de
 /// [`GESTES_VERROUILLANTS_CODE`] est la cible d'un cas construit : un geste
 /// portant ce seul jeton, placé **après** la revérification, doit rendre
 /// exactement la faute « précède « <jeton> » ». La table des cas est écrite
@@ -2443,7 +2476,7 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
     // groupé (verrou de l'écriture et de son exercice, lien défait). Story
     // tva4b-4 (AC-14) : la précision verrouillante d'un paiement de TVA et le
     // paiement retiré de sa cible.
-    let appels: [&str; 9] = [
+    let appels: [&str; 10] = [
         "reverse_in_tx(",
         "reverse_owned_in_tx(",
         "cancel_settlement_in_tx(",
@@ -2453,6 +2486,7 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
         "unlink_group_transaction_in_tx(",
         "refine_vat_liability(",
         "clear_payment_in_tx(",
+        "unlink_transaction_in_tx(",
     ];
     let cas = litteraux
         .iter()
@@ -2484,7 +2518,7 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
         );
         joues += 1;
     }
-    assert_eq!(joues, 14, "décompte anti-muet des cas joués");
+    assert_eq!(joues, 15, "décompte anti-muet des cas joués");
     // Couverture, après les cas (un jeton retiré rougit d'abord par son cas) :
     // chaque entrée des deux listes a son cas, et réciproquement.
     assert_eq!(

@@ -42,6 +42,7 @@
 		type AccountType,
 		type RetypeImpact,
 	} from '$lib/features/accounts/accounts.types';
+	import AccountCurrencyRulesNotice from '$lib/features/accounts/AccountCurrencyRulesNotice.svelte';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
 	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
 	import { loadAccountUsages, type AccountUsages } from '$lib/features/accounts/account-usages';
@@ -1333,6 +1334,13 @@
 					fieldErrors={editFxErrors}
 					accountId={editAccount?.id}
 				/>
+				{#if editAccount}
+					<AccountCurrencyRulesNotice
+						accountId={editAccount.id}
+						stored={editAccount.currency ?? ''}
+						selected={editCurrency.currency}
+					/>
+				{/if}
 			{/if}
 			<AccountMirrorField
 				bind:value={editMirrorId}

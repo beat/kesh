@@ -198,7 +198,7 @@ export function failedItemLabel(code: string, details?: unknown): string {
 		case 'SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED':
 			return i18nMsg(
 				'payment-batches-failed-purchase-entry-malformed',
-				"Écriture d'achat sans ligne de crédit : facture à vérifier"
+				'Écriture d’achat sans ligne de crédit : facture à vérifier'
 			);
 		// Story 89-1 (#1873, #1913, M-3 ; revue de code P1 MEDIUM-4) — la facture est retenue
 		// par un lot téléchargé, à l'état inconnu, confirmé (téléchargé ou non) ou annulé

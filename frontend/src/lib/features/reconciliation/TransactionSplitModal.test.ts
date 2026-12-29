@@ -867,3 +867,29 @@ describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #13
 		expect(msg.textContent).toContain('description trop longue (max 200)');
 	});
 });
+
+// #1181 — les lignes seules défilent : le bouton et les messages restent hors du cadre.
+describe('beaucoup de lignes (#1181)', () => {
+	it('le cadre défilant porte le tableau, non le bouton ni l’indicateur ; une ligne ajoutée y vient en vue', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			props: {
+				open: true,
+				onOpenChange: vi.fn(),
+				bankAccountId: 17,
+				proposal: makeProposal(),
+				accounts: makeAccounts(),
+				bankLedgerAccountId: 1020,
+				onSuccess: vi.fn(),
+			},
+		});
+		const cadre = await findByTestId('split-lines-frame');
+		expect(cadre.className).toMatch(/overflow-y-auto/);
+		expect(cadre.contains(await findByTestId('split-lines-table'))).toBe(true);
+		for (const id of ['split-submit', 'split-balance-indicator', 'split-client-error', 'split-add-line']) {
+			expect(cadre.contains(await findByTestId(id)), id).toBe(false);
+		}
+		Object.defineProperty(cadre, 'scrollHeight', { value: 777 });
+		await fireEvent.click(await findByTestId('split-add-line'));
+		await waitFor(() => expect(cadre.scrollTop).toBe(777));
+	});
+});

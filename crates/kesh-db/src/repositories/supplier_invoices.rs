@@ -3717,9 +3717,7 @@ pub async fn lock_for_bank_settlement_in_tx(
 /// d'une facture contre-passe l'achat **à sa date**, dans son exercice — c'est
 /// la seule datation de ce geste, d'où l'absence de paramètre. Le rang
 /// `PeriodLocked` (achat sous la borne du verrou, seuil inclusif, borne en
-/// étiquette) s'annonce donc ici, à la place du rang 5 (« aucun exercice ouvert
-/// au jour »), devenu inatteignable pour cette famille : l'exercice de l'achat,
-/// ouvert au rang 2, couvre sa date. Au clic, `PeriodLocked` est refusé par le
+/// étiquette) s'annonce donc ici. Au clic, `PeriodLocked` est refusé par le
 /// socle (`DbError::PeriodLocked`, 400), non par ce bloqueur (liste fermée de
 /// [`cancel_in_tx`]).
 ///
@@ -3814,8 +3812,6 @@ pub async fn supplier_invoice_cancel_blocker(
         company_id,
         purchase_entry,
         None,
-        // Annulation de la facture : datée de l'achat (Story 63-1, D2).
-        super::journal_entries::CancellationDating::OriginDate,
     )
     .await?
     {
@@ -4107,26 +4103,13 @@ pub async fn cancel(
 /// que pour le client (Story 25-3-a-1). Une seule fonction pour lire (l'écran
 /// masque le bouton avant le clic) et pour écrire (le geste refuse).
 ///
-/// `dating` (Story 53-6a) : celle que la contre-passation recevra —
-/// `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1, #1753) comme
-/// pour le dé-rapprochement ; `Today(jour)` n'est plus passé que par les tests
-/// de la queue (#1759).
-///
 /// Facture introuvable (ou d'une autre société) → [`DbError::NotFound`].
 pub async fn supplier_settlement_cancel_blocker(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     supplier_invoice_id: i64,
-    dating: super::journal_entries::CancellationDating,
 ) -> Result<Option<super::settlement_cancellation::SettlementCancelHit>, DbError> {
-    supplier_settlement_cancel_blocker_unlinking(
-        conn,
-        company_id,
-        supplier_invoice_id,
-        None,
-        dating,
-    )
-    .await
+    supplier_settlement_cancel_blocker_unlinking(conn, company_id, supplier_invoice_id, None).await
 }
 
 /// [`supplier_settlement_cancel_blocker`], avec l'**exemption étroite** du
@@ -4144,7 +4127,6 @@ pub async fn supplier_settlement_cancel_blocker_unlinking(
     company_id: i64,
     supplier_invoice_id: i64,
     unlinking: Option<i64>,
-    dating: super::journal_entries::CancellationDating,
 ) -> Result<Option<super::settlement_cancellation::SettlementCancelHit>, DbError> {
     let entry_id =
         match supplier_settlement_cancel_head(conn, company_id, supplier_invoice_id).await? {
@@ -4152,7 +4134,7 @@ pub async fn supplier_settlement_cancel_blocker_unlinking(
             Err(hit) => return Ok(Some(hit)),
         };
     super::settlement_cancellation::settlement_entry_cancel_blocker(
-        conn, company_id, entry_id, unlinking, dating,
+        conn, company_id, entry_id, unlinking,
     )
     .await
 }
@@ -4207,7 +4189,7 @@ pub struct SupplierSettlementCancellation {
 
 /// Annule le règlement d'une facture fournisseur **dans une transaction
 /// fournie**, sans `BEGIN` ni `COMMIT` (Story 25-3-a-2, #414) : contre-passe
-/// l'écriture de règlement (datée selon `dating`), ramène la facture à `open` et
+/// l'écriture de règlement (à sa date, dans son exercice), ramène la facture à `open` et
 /// vide ses colonnes de règlement.
 ///
 /// Passe par le socle, qui pose `reverses_entry_id` — comme [`cancel`] depuis
@@ -4223,17 +4205,14 @@ pub struct SupplierSettlementCancellation {
 /// délettrage de la pièce, la contre-passation (son lettrage compris) et
 /// l'entrée `supplier_invoice.settlement_cancelled` le portent tous trois.
 ///
-/// `dating` (Story 53-6a, #1674) : la datation de la contre-passation —
-/// `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1, #1753) comme
-/// pour le dé-rapprochement (la date du règlement, dans son exercice ; une
-/// écriture sous la borne du verrou est alors refusée par le socle, 400
-/// `PeriodLocked`) ; `Today(jour)` ne sert plus qu'aux tests de la queue (#1759).
+/// Depuis la fiche ([`cancel_settlement`], Story 63-1, #1753) comme pour le
+/// dé-rapprochement (Story 53-6a, #1674), une écriture sous la borne du verrou
+/// est refusée par le socle (400 `PeriodLocked`).
 pub async fn cancel_settlement_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
     acteur: Acteur,
-    dating: crate::repositories::journal_entries::CancellationDating,
 ) -> Result<SupplierSettlementCancellation, DbError> {
     use crate::errors::SettlementCancelBlocker;
     use crate::repositories::journal_entries::{self, ReversalAuthority};
@@ -4290,7 +4269,7 @@ pub async fn cancel_settlement_in_tx(
         | SettlementCancelBlocker::DocumentLetteringInClosedPeriods),
         _,
         _,
-    )) = supplier_settlement_cancel_blocker(tx, company_id, id, dating).await?
+    )) = supplier_settlement_cancel_blocker(tx, company_id, id).await?
     {
         return Err(DbError::SettlementNotCancellable { blocker });
     }
@@ -4329,7 +4308,7 @@ pub async fn cancel_settlement_in_tx(
         ReversalAuthority::SupplierSettlement {
             supplier_invoice_id: id,
         },
-        dating,
+        journal_entries::CancellationDating::OriginDate,
     )
     .await?;
 
@@ -4451,14 +4430,7 @@ pub async fn cancel_settlement(
     acteur: Acteur,
 ) -> Result<SupplierSettlementCancelled, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let result = cancel_settlement_in_tx(
-        &mut tx,
-        company_id,
-        id,
-        acteur,
-        super::journal_entries::CancellationDating::OriginDate,
-    )
-    .await;
+    let result = cancel_settlement_in_tx(&mut tx, company_id, id, acteur).await;
     let (view, done) = commit_with_view(tx, company_id, result, |_| id).await?;
     Ok(SupplierSettlementCancelled {
         invoice: view,
@@ -4569,8 +4541,7 @@ pub async fn parts_des_lignes(
 /// cette forme lui ouvre une transaction de lecture et la valide.
 ///
 /// Story 63-1 (#1753, #1754, D2/D3) : les deux bloqueurs lisent sous la datation
-/// des gestes, `OriginDate` — la date du jour ne sert plus à rien ici (le rang 5
-/// cède la place au rang `PeriodLocked`), et la vue ne la reçoit plus.
+/// des gestes, `OriginDate` — la vue ne reçoit pas la date du jour.
 pub async fn get_settlement_view(
     pool: &MySqlPool,
     company_id: i64,
@@ -4602,9 +4573,7 @@ pub async fn get_settlement_view(
 /// ⛔ **Lire comme on écrit** (Story 63-1, D2) : les deux bloqueurs reçoivent la
 /// datation des gestes, `OriginDate` — le règlement par
 /// [`supplier_settlement_cancel_blocker`], la facture par
-/// [`supplier_invoice_cancel_blocker`], qui n'en a pas d'autre. Une vue restée
-/// sous `Today` afficherait un bouton que le clic refuse (`PERIOD_LOCKED`), ou un
-/// refus (`FISCAL_YEAR_INVALID`) que le clic ne ferait plus. La borne du verrou
+/// [`supplier_invoice_cancel_blocker`]. La borne du verrou
 /// (`companies.books_locked_through`) est lue par une lecture ordinaire.
 pub async fn get_settlement_view_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -4622,13 +4591,7 @@ pub async fn get_settlement_view_in_tx(
     };
     let lines = fetch_lines(tx, invoice.id).await?;
     // La fiche annule à la date de l'origine (Story 63-1, D2).
-    let settlement_cancel_blocker = supplier_settlement_cancel_blocker(
-        tx,
-        company_id,
-        id,
-        super::journal_entries::CancellationDating::OriginDate,
-    )
-    .await?;
+    let settlement_cancel_blocker = supplier_settlement_cancel_blocker(tx, company_id, id).await?;
     let invoice_cancel_blocker = supplier_invoice_cancel_blocker(tx, company_id, id).await?;
     let last_confirmed_batch =
         super::payment_batches::last_confirmed_batch_for_invoice(&mut **tx, company_id, id).await?;

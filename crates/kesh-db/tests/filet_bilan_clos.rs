@@ -723,63 +723,15 @@ async fn la_reparation_directe_cloture_le_plus_ancien_ouvert(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 /// AC 18 · C120 — **angle mort assumé, fixé par écrit** : dans l'état hérité où
-/// l'exercice du jour est suivi d'un exercice clos (un exercice futur clôturé
-/// d'avance), `settlement_entry_cancel_blocker` — la queue commune des quatre
-/// prédicteurs d'annulation (`cancelBlockedBy`, `settlementCancelBlockedBy`) —
-/// rend `None` : l'écran annonce l'annulation possible. Le clic, lui, est
-/// refusé par le filet (la contre-passation datée du jour).
+/// un exercice postérieur à celui de l'**écriture** examinée est clos,
+/// `settlement_entry_cancel_blocker` — la queue commune des quatre prédicteurs
+/// d'annulation (`cancelBlockedBy`, `settlementCancelBlockedBy`) — rend `None` :
+/// l'écran annonce l'annulation possible. Le clic, lui, est refusé par le filet
+/// (`LATER_FISCAL_YEAR_CLOSED`), la contre-passation étant datée de l'origine
+/// (Story 53-6a, #1674, revue P1, L5).
 ///
 /// ⚠️ Patron C-15-8-29 : ce test **rougira le jour où le rang sera ajouté**
 /// (issue #568). Il faudra alors l'inverser — c'est voulu.
-#[sqlx::test(migrations = "./test-schema")]
-async fn predicteur_muet_sous_un_exercice_futur_clos(pool: MySqlPool) {
-    let (s, annee) = societe_du_jour(&pool).await;
-    let e = journal_entries::create(
-        &pool,
-        s.fiscal_year_id,
-        Acteur::utilisateur(s.admin_user_id),
-        corps(&s, crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect("écriture");
-    let futur = exercice(&pool, &s, annee + 1, "Closed").await;
-
-    let mut conn = pool.acquire().await.unwrap();
-    let annonce = settlement_cancellation::settlement_entry_cancel_blocker(
-        &mut conn,
-        s.company_id,
-        e.entry.id,
-        None,
-        journal_entries::CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect("lecture");
-    drop(conn);
-    assert!(
-        annonce.is_none(),
-        "angle mort assumé (#568) : le prédicteur ne voit pas l'exercice futur clos — obtenu {annonce:?}"
-    );
-
-    let mut tx = pool.begin().await.unwrap();
-    let r = journal_entries::reverse_in_tx(
-        &mut tx,
-        s.company_id,
-        e.entry.id,
-        Acteur::utilisateur(s.admin_user_id),
-        journal_entries::CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await;
-    drop(tx);
-    assert_posterieur_clos(r, futur, &format!("Exercice {}", annee + 1));
-}
-
-/// Story 53-6a (#1674, revue P1, L5) — **le même angle mort sous `OriginDate`**
-/// (le dé-rapprochement) : le filet du socle juge alors l'exercice de
-/// **l'écriture** examinée, non celui du jour. Dans l'état hérité où un exercice
-/// postérieur à celui de l'écriture est clos, la queue rend `None` (l'écran
-/// annonce l'annulation possible) et le clic est refusé par le filet
-/// (`LATER_FISCAL_YEAR_CLOSED`). Rougira, avec le précédent, le jour où le rang
-/// #568 sera ajouté.
 #[sqlx::test(migrations = "./test-schema")]
 async fn predicteur_muet_sous_un_exercice_futur_clos_a_la_date_de_l_origine(pool: MySqlPool) {
     let (s, annee) = societe_du_jour(&pool).await;
@@ -799,7 +751,6 @@ async fn predicteur_muet_sous_un_exercice_futur_clos_a_la_date_de_l_origine(pool
         s.company_id,
         e.entry.id,
         None,
-        journal_entries::CancellationDating::OriginDate,
     )
     .await
     .expect("lecture");

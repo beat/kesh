@@ -11,7 +11,9 @@
   - `gesture = 'reject'` (Story 35-4, D2) : le rejet retire les `selectedCount` lignes cochées
     de la liste sans écriture — un mouvement réel qui n'est pas aux livres y manquerait —, il
     vaut mieux rattacher une ligne déjà aux livres, et un rejet s'annule depuis le détail de
-    son import ; *Rejeter quand même*. Il ne nomme pas l'écriture ressemblante (#1052).
+    son import ; *Rejeter quand même*. #1034 : une ligne
+    dont le virement est déjà rapproché de ses deux côtés n'a rien à rattacher ; le texte le
+    dit (toutes les lignes nommées), ou une phrase s'ajoute (une partie). Il ne nomme pas l'écriture ressemblante (#1052).
   Le geste reprend tel quel, ou *Annuler* ne fait rien ; le serveur accepte le geste confirmé.
   Story 74-2 (#1596, D6) : la réception d'un versement de prestataire déjà comptabilisée
   (`isPostedByProvider`) ne passe pas par lui pour un geste d'écriture — le serveur la refuse
@@ -28,7 +30,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { describeTransaction } from './already-booked';
+	import { describeTransaction, isOnlyFullyMatched } from './already-booked';
 	import type { ReconciliationProposal } from './reconciliation.types';
 
 	type Props = {
@@ -42,6 +44,10 @@
 		onCancel: () => void;
 	};
 	let { open, transactions, gesture, selectedCount, onContinue, onCancel }: Props = $props();
+
+	// #1034 — les lignes sans écriture à rattacher : leur virement est déjà rapproché des deux côtés.
+	const doubles = $derived(transactions.filter(isOnlyFullyMatched).length);
+	const allDoubles = $derived(doubles > 0 && doubles === transactions.length);
 </script>
 
 <Dialog.Root {open} onOpenChange={(v) => !v && onCancel()}>
@@ -57,7 +63,18 @@
 
 		<p class="text-sm" data-testid="already-booked-confirm-intro">
 			{#if gesture === 'reject'}
-				{#if selectedCount === 1}
+				{#if allDoubles && selectedCount === 1}
+					{i18nMsg(
+						'reconciliation-labels-already-booked-confirm-intro-reject-double-one',
+						'Cette transaction est peut-être en double : un virement du même montant est déjà rapproché de ses deux côtés. Rejeter la retire de la liste sans passer d’écriture : si elle est un mouvement réel, passez plutôt son écriture. Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).',
+					)}
+				{:else if allDoubles}
+					{i18nMsg(
+						'reconciliation-labels-already-booked-confirm-intro-reject-double-other',
+						'Chaque transaction ci-dessous est peut-être en double : un virement du même montant est déjà rapproché de ses deux côtés. Rejeter retire les { $count } transactions cochées de la liste sans passer d’écriture : si l’une est un mouvement réel, passez plutôt son écriture. Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).',
+						{ count: selectedCount },
+					)}
+				{:else if selectedCount === 1}
 					{i18nMsg(
 						'reconciliation-labels-already-booked-confirm-intro-reject-one',
 						'Chaque transaction ci-dessous semble déjà comptabilisée. Rejeter retire la transaction cochée de la liste sans passer d’écriture : si elle est un mouvement réel qui n’est pas encore aux livres, il y manquera ; si elle y est déjà, rattachez-la plutôt (« Rattacher à une écriture existante »). Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).',
@@ -76,6 +93,14 @@
 				)}
 			{/if}
 		</p>
+		{#if gesture === 'reject' && doubles > 0 && !allDoubles}
+			<p class="text-sm" data-testid="already-booked-confirm-double-note">
+				{i18nMsg(
+					'reconciliation-labels-already-booked-confirm-reject-double-note',
+					'Certaines n’ont aucune écriture à rattacher : leur virement est déjà rapproché de ses deux côtés. Rejetez-les si elles sont en double ; sinon, passez leur écriture.',
+				)}
+			</p>
+		{/if}
 		<ul class="list-disc pl-6 text-sm">
 			{#each transactions as p (p.bankTransactionId)}
 				<li data-testid="already-booked-confirm-item" data-tx-id={p.bankTransactionId}>

@@ -19,6 +19,7 @@
 		bankAccountOptionLabel,
 		linkableLedgerAccounts,
 	} from '$lib/features/bank-accounts/format';
+	import LedgerChangeNotice from './LedgerChangeNotice.svelte';
 	import {
 		updateBankAccountJournalLink,
 		type BankAccountSummary,
@@ -90,6 +91,10 @@
 	// quitter la page ; remis au compte lié, plus rien n'est gardé ; le formulaire démonté, la garde tombe.
 	guardUnsavedChanges({ isDirty: () => !isNoOp });
 
+	const canUnlink = $derived(
+		bankAccount.journalAccountId !== null && bankAccount.accountKind !== 'credit_card',
+	);
+
 	/**
 	 * Story 119-2 (#1361) — le refus de *Lier* et de *Délier*. Sans relecture, chaque clic
 	 * rejouait la version lue à l'ouverture, donc le même 409. « Relu » ne se dit que si la page
@@ -148,7 +153,7 @@
 			notifySuccess(
 				i18nMsg(
 					'bank-accounts-toast-unlink-success',
-					'Compte bancaire délié du plan comptable.',
+					'Compte bancaire délié du plan comptable. Les paiements déjà passés sur l’ancien compte ne seront plus proposés à la réconciliation.',
 				),
 			);
 			onSuccess(updated);
@@ -192,11 +197,23 @@
 				</option>
 			{/each}
 		</select>
+		<LedgerChangeNotice stored={bankAccount.journalAccountId} selected={selectedAccountId} />
 	</div>
 
 	{#if errorMessage}
 		<p class="mb-3 text-sm text-red-600" role="alert" data-testid="form-error">
 			{errorMessage}
+		</p>
+	{/if}
+
+	<!-- #827 — *Délier* agit aussitôt, et le compte relié ensuite ne connaît plus l'ancien :
+	     la conséquence se lit avant le geste. -->
+	{#if canUnlink}
+		<p id="unlink-hint" class="mb-3 text-xs text-text-muted" data-testid="unlink-hint">
+			{i18nMsg(
+				'bank-accounts-unlink-hint',
+				'Délier : les paiements déjà passés sur ce compte ne seront plus proposés à la réconciliation.',
+			)}
 		</p>
 	{/if}
 
@@ -210,11 +227,12 @@
 			{i18nMsg('bank-accounts-actions-submit', 'Lier')}
 		</button>
 		<!-- Story 34-11a2 (C-e341-16) — une carte ne se délie pas (refus serveur). -->
-		{#if bankAccount.journalAccountId !== null && bankAccount.accountKind !== 'credit_card'}
+		{#if canUnlink}
 			<button
 				type="button"
 				class="rounded border border-border px-4 py-2 text-sm font-medium text-text disabled:opacity-50"
 				onclick={handleUnlink}
+				aria-describedby="unlink-hint"
 				disabled={submitting}
 				data-testid="unlink-button"
 			>

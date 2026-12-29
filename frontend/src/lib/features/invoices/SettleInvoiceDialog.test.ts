@@ -162,14 +162,24 @@ describe('SettleInvoiceDialog — le montant « 1.250 » (Story 36-18a, #1174)',
 		const { input, findByText } = ouvrir('2000');
 		await saisir(input(), '1.250');
 		const date = document.getElementById('settle-date') as HTMLInputElement;
-		await fireEvent.input(date, { target: { value: '2025-12-31' } });
-		const refus = await findByText('La date de règlement ne peut être antérieure à la date de facture');
+		await fireEvent.input(date, { target: { value: '2025-12-30' } });
+		const refus = await findByText('La date de règlement ne peut pas précéder la date de facture de plus d’un jour.');
 		expect(refus.closest('p')?.id).toBe('settle-date-error');
 		expect(input().getAttribute('aria-invalid')).toBe('true');
 		expect(input().getAttribute('aria-describedby')).toBeNull();
 		await fireEvent.input(date, { target: { value: '2026-01-02' } });
 		await findByText(AMBIGU);
 		expect(input().getAttribute('aria-describedby')?.split(' ')).toContain('settle-amount-error');
+	});
+
+	// #1842 — la veille de la facture (date de valeur) est admise, comme par l'API.
+	it('un règlement daté de la veille de la facture part', async () => {
+		const { getByTestId, onConfirm } = ouvrir('2000');
+		const date = document.getElementById('settle-date') as HTMLInputElement;
+		expect(date.min).toBe('2025-12-31');
+		await fireEvent.input(date, { target: { value: '2025-12-31' } });
+		await fireEvent.click(getByTestId('settle-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ settledOn: '2025-12-31' }));
 	});
 
 	// #2277 (charte FO7) — à la sortie du champ, un montant clair s'écrit à deux décimales.
@@ -268,7 +278,7 @@ describe('SettleInvoiceDialog — la contrepartie n’est pas le compte débiteu
 		} as BankAccountSummary;
 	}
 	const EMPTY =
-		'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.';
+		'Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.';
 
 	function monter(accounts: AccountResponse[], bankAccounts: BankAccountSummary[], errorMsg = '') {
 		return render(SettleInvoiceDialog, {

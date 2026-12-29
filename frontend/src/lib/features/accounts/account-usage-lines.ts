@@ -8,7 +8,7 @@ import type { AccountUsages } from './account-usages';
 /** Au-delà, le nombre des autres : la fenêtre reste lisible. */
 const SHOWN = 5;
 
-function names(list: string[]): string {
+export function names(list: string[]): string {
 	const shown = list.slice(0, SHOWN).join(', ');
 	return list.length > SHOWN
 		? i18nMsg('accounts-archive-usages-more', '{ $names } et { $count } de plus', {

@@ -105,7 +105,7 @@ describe('failedItemLabel', () => {
 			'Le compte bancaire du lot est lié au compte créanciers de cette facture'
 		);
 		expect(failedItemLabel('SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED')).toBe(
-			"Écriture d'achat sans ligne de crédit : facture à vérifier"
+			'Écriture d’achat sans ligne de crédit : facture à vérifier'
 		);
 	});
 

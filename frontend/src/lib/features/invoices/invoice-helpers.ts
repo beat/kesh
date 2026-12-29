@@ -119,6 +119,15 @@ export function addDaysIso(iso: string, days: number): string {
 	return d.toISOString().slice(0, 10);
 }
 
+/**
+ * #1842 — le premier jour admis pour un règlement ou un solde : la veille de la
+ * facture. `settledOn` est une date de valeur ; même tolérance d'un jour que le
+ * serveur (`invoice_settlements_write.rs`).
+ */
+export function earliestSettlementDate(invoiceDate: string): string {
+	return addDaysIso(invoiceDate.slice(0, 10), -1);
+}
+
 /** Les quatre états de paiement qu'affiche `PaymentStatusBadge`. */
 export type PaymentStatus = 'paid' | 'unpaid' | 'overdue' | 'partial';
 

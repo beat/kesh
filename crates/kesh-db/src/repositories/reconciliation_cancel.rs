@@ -601,8 +601,7 @@ pub async fn entry_cancel_outlook(
 
 /// Les rangs 1 à 4 et `PeriodLocked`, avec l'exemption étroite du rang 3 pour
 /// `unlinking` : bras client, fournisseur ou écriture propre, selon le
-/// classement `kind` (un groupe est traité par l'appelant). Datation
-/// `OriginDate` : le rang 5 y est inatteignable (Story 53-6a, D5).
+/// classement `kind` (un groupe est traité par l'appelant).
 async fn entry_cancel_chain(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -630,7 +629,6 @@ async fn entry_cancel_chain(
                 company_id,
                 settlement_id,
                 unlinking,
-                CancellationDating::OriginDate,
             )
             .await
         }
@@ -642,21 +640,13 @@ async fn entry_cancel_chain(
                 company_id,
                 supplier_invoice_id,
                 unlinking,
-                CancellationDating::OriginDate,
             )
             .await
         }
         // Story tva4b-4 (AC-12) — l'écriture d'un paiement de TVA est une
         // écriture propre : mêmes motifs, même exemption étroite du rang 3.
         ReconciliationKind::Entry | ReconciliationKind::VatLiability { .. } => {
-            settlement_entry_cancel_blocker(
-                conn,
-                company_id,
-                entry_id,
-                unlinking,
-                CancellationDating::OriginDate,
-            )
-            .await
+            settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking).await
         }
     }
 }
@@ -1174,19 +1164,15 @@ pub async fn cancel_in_tx(
     }
 
     // (5) Le lien défait, AVANT la contre-passation.
-    let updated = sqlx::query(
-        "UPDATE bank_transactions \
-         SET matched_entry_id = NULL, status = 'pending', auto_match_rejected_at = NULL, \
-             version = version + 1, updated_at = NOW(3) \
-         WHERE id = ? AND company_id = ? AND status = 'reconciled' AND version = ?",
+    if !unlink_transaction_in_tx(
+        tx,
+        company_id,
+        bank_transaction_id,
+        entry_id,
+        Some(bt.version),
     )
-    .bind(bank_transaction_id)
-    .bind(company_id)
-    .bind(bt.version)
-    .execute(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
-    if updated.rows_affected() != 1 {
+    .await?
+    {
         return Err(DbError::OptimisticLockConflict);
     }
 
@@ -1215,18 +1201,7 @@ pub async fn cancel_in_tx(
         super::bank_accounts::ensure_open_in_tx(tx, company_id, *account).await?;
     }
     for (sibling, _) in &siblings {
-        sqlx::query(
-            "UPDATE bank_transactions \
-             SET matched_entry_id = NULL, status = 'pending', auto_match_rejected_at = NULL, \
-                 version = version + 1, updated_at = NOW(3) \
-             WHERE id = ? AND company_id = ? AND status = 'reconciled' AND matched_entry_id = ?",
-        )
-        .bind(sibling)
-        .bind(company_id)
-        .bind(entry_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+        unlink_transaction_in_tx(tx, company_id, *sibling, entry_id, None).await?;
     }
 
     // (6) Le règlement annulé — geste de la 25-3-a-1 (client) ou de la
@@ -1253,7 +1228,6 @@ pub async fn cancel_in_tx(
                 invoice_id,
                 settlement_id,
                 acteur,
-                CancellationDating::OriginDate,
             )
             .await?;
             transition_notices = done.transition_notices;
@@ -1266,14 +1240,8 @@ pub async fn cancel_in_tx(
         ReconciliationKind::SupplierSettlement {
             supplier_invoice_id: id,
         } => {
-            let done = supplier_invoices::cancel_settlement_in_tx(
-                tx,
-                company_id,
-                id,
-                acteur,
-                CancellationDating::OriginDate,
-            )
-            .await?;
+            let done =
+                supplier_invoices::cancel_settlement_in_tx(tx, company_id, id, acteur).await?;
             transition_notices = done.transition_notices;
             (Some(done.reversal_journal_entry_id), None, None)
         }
@@ -1401,46 +1369,38 @@ pub async fn cancel_in_tx(
         | ReconciliationKind::GroupedSettlement { .. }
         | ReconciliationKind::Entry => None,
     };
-    audit_log::insert_in_tx(
+    audit_cancelled_in_tx(
         tx,
-        NewAuditLogEntry::par(
-            acteur,
-            "reconciliation.cancelled",
-            "bank_transaction",
-            bank_transaction_id,
-            Some(serde_json::json!({
-                "kind": kind.code(),
-                "matchedEntryId": entry_id,
-                "reversalJournalEntryId": reversal_journal_entry_id,
-                "unlinkOnly": unlink_only,
-                "invoiceId": invoice_id,
-                "settlementId": settlement_id,
-                "supplierInvoiceId": supplier_invoice_id,
-                "vatLiabilityTarget": vat_liability_target,
-                "amount": bt.amount,
-                "wasPreviouslyRejected": bt.auto_match_rejected_at.is_some(),
-            })),
-        ),
+        acteur,
+        bank_transaction_id,
+        serde_json::json!({
+            "kind": kind.code(),
+            "matchedEntryId": entry_id,
+            "reversalJournalEntryId": reversal_journal_entry_id,
+            "unlinkOnly": unlink_only,
+            "invoiceId": invoice_id,
+            "settlementId": settlement_id,
+            "supplierInvoiceId": supplier_invoice_id,
+            "vatLiabilityTarget": vat_liability_target,
+            "amount": bt.amount,
+            "wasPreviouslyRejected": bt.auto_match_rejected_at.is_some(),
+        }),
     )
     .await?;
     // (7 bis) Story 39-11c — les autres lignes d'un paiement groupé, remises en
     //     attente à l'étape (5 bis), chacune tracée sous le même acteur.
     for (sibling, _) in &siblings {
-        audit_log::insert_in_tx(
+        audit_cancelled_in_tx(
             tx,
-            NewAuditLogEntry::par(
-                acteur,
-                "reconciliation.cancelled",
-                "bank_transaction",
-                *sibling,
-                Some(serde_json::json!({
-                    "kind": kind.code(),
-                    "matchedEntryId": entry_id,
-                    "reversalJournalEntryId": reversal_journal_entry_id,
-                    "unlinkOnly": false,
-                    "groupedWith": bank_transaction_id,
-                })),
-            ),
+            acteur,
+            *sibling,
+            serde_json::json!({
+                "kind": kind.code(),
+                "matchedEntryId": entry_id,
+                "reversalJournalEntryId": reversal_journal_entry_id,
+                "unlinkOnly": false,
+                "groupedWith": bank_transaction_id,
+            }),
         )
         .await?;
     }
@@ -1466,6 +1426,57 @@ pub async fn cancel_in_tx(
         vat_liability_facts,
         transition_notices,
     })
+}
+
+/// Défait le lien d'une transaction rapprochée de `entry_id` : elle redevient
+/// `pending`, son marqueur de rejet est effacé, sa version avance (#1413).
+/// `version` : celle qu'elle doit encore porter ; `None` pour une autre ligne du
+/// même paiement, dont la ligne est déjà verrouillée. Rend `false` si elle n'est
+/// plus dans cet état. Appelée par [`cancel_in_tx`] seule, après
+/// `bank_accounts::ensure_open_in_tx` sur le compte de la transaction.
+async fn unlink_transaction_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    bank_transaction_id: i64,
+    entry_id: i64,
+    version: Option<i32>,
+) -> Result<bool, DbError> {
+    let updated = sqlx::query(
+        "UPDATE bank_transactions \
+         SET matched_entry_id = NULL, status = 'pending', auto_match_rejected_at = NULL, \
+             version = version + 1, updated_at = NOW(3) \
+         WHERE id = ? AND company_id = ? AND status = 'reconciled' AND matched_entry_id = ? \
+           AND version = COALESCE(?, version)",
+    )
+    .bind(bank_transaction_id)
+    .bind(company_id)
+    .bind(entry_id)
+    .bind(version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(updated.rows_affected() == 1)
+}
+
+/// L'audit `reconciliation.cancelled` d'une transaction dé-rapprochée (#1413).
+async fn audit_cancelled_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    acteur: Acteur,
+    bank_transaction_id: i64,
+    details: serde_json::Value,
+) -> Result<(), DbError> {
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "reconciliation.cancelled",
+            "bank_transaction",
+            bank_transaction_id,
+            Some(details),
+        ),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Story 39-11c (amendement A-2) — prédicat SQL sur `bt` (une transaction

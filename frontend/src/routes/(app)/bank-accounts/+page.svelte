@@ -37,6 +37,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
+	import LedgerChangeNotice from '$lib/features/bank-accounts/LedgerChangeNotice.svelte';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
@@ -2082,6 +2083,7 @@
 													{/each}
 												</select>
 												{@render conflictLine('journalAccountId')}
+												<LedgerChangeNotice stored={formStored?.journalAccountId ?? null} selected={formJournalAccountId} />
 											</div>
 											{#if !isCard && !isProviderForm}
 												<div class="col-span-2 flex items-center gap-2">

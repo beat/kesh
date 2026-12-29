@@ -184,13 +184,17 @@ export type ProposalNotice =
  *   prestataire. `> 0` si et seulement si le serveur **refuse** les gestes qui passeraient une
  *   écriture sur la transaction (écriture manuelle, éclatement, acceptation de tout genre,
  *   règlement groupé : `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) ; le rattachement reste ouvert.
- *   Les trois autres nombres ne font demander qu'une confirmation : rien n'y est refusé.
+ *   Les autres nombres, `fullyMatchedCount` compris, ne font demander qu'une confirmation ;
+ * - `fullyMatchedCount` (#1034), **hors** des précédents : les écritures de virement de même
+ *   montant déjà rapprochées de leurs deux côtés, à cinq jours au plus de la transaction ;
+ *   absent vaut zéro.
  */
 export interface AlreadyBooked {
 	settlementCount: number;
 	entryCount: number;
 	matchedElsewhereCount: number;
 	providerPostedCount: number;
+	fullyMatchedCount?: number;
 }
 
 export interface ReconciliationProposal {
@@ -426,10 +430,7 @@ export type ReconciliationCancelCode =
 	// Story 85-5 (revue de code P3, M1) : l'écriture porte de la TVA codée dans une période de
 	// TVA déposée — la contre-passation, qui la recopie, serait refusée.
 	| 'VAT_PERIOD_FILED'
-	| 'ACCOUNT_FROZEN'
-	// Inatteignable pour le dé-rapprochement depuis la Story 53-6a (datée de l'écriture),
-	// gardé : le type reste celui des codes que le serveur peut rendre.
-	| 'FISCAL_YEAR_INVALID';
+	| 'ACCOUNT_FROZEN';
 
 /** `GET /api/v1/reconciliation/transactions/{id}` — lu au clic, pour une transaction. */
 export interface ReconciliationTransactionResponse {

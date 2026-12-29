@@ -9810,7 +9810,7 @@ impl IntoResponse for AppError {
                     "ACCOUNT_CURRENCY_IN_USE",
                     t(
                         "error-account-currency-in-use",
-                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire, article ou règle de rapprochement) : il ne peut pas recevoir de devise.",
+                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire ou article) : il ne peut pas recevoir de devise.",
                     ),
                     site.details(),
                 ),
@@ -10423,13 +10423,6 @@ impl IntoResponse for AppError {
                         SettlementCancelBlocker::AccountArchived => (
                             "settlement-cancel-blocked-account-archived",
                             "Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.",
-                        ),
-                        // Inatteignable en production depuis la Story 63-1
-                        // (D7) : plus aucun geste ne passe `Today` à la queue ;
-                        // clé et repli gardés (issue #1759).
-                        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-                            "settlement-cancel-blocked-no-fiscal-year",
-                            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
                         ),
                         // Story 63-1 (#1752, #1753, D5) — `PeriodLocked`, la clé
                         // de l'écran (queue partagée). ⚠️ Inatteignable ICI :
@@ -11263,7 +11256,7 @@ impl IntoResponse for AppError {
                     let (key, default): (String, &str) = match code.as_str() {
                         "settledOnBeforeInvoiceDate" => (
                             "invoice-error-settled-on-before-invoice-date".to_string(),
-                            "La date de règlement ne peut être antérieure à la date de facture.",
+                            "La date de règlement ne peut pas précéder la date de facture de plus d’un jour.",
                         ),
                         // Story 25-4-d2a (#384, #490) — le solde du reste.
                         "nothingToWriteOff" => (
@@ -11448,14 +11441,6 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-account-frozen",
             "Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
         ),
-        // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
-        // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
-        // couvre la date. Clé et repli conservés, le `match` reste exhaustif
-        // (la variante sert encore les gestes depuis la fiche).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "reconciliation-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.",
-        ),
         // Motifs propres à l'annulation d'une facture fournisseur : jamais
         // produits par un dé-rapprochement ; le `match` reste exhaustif.
         SettlementCancelBlocker::SupplierInvoiceDraft
@@ -11614,13 +11599,6 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::AccountArchived => (
             "supplier-invoices-cancel-blocked-account-archived",
             "Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.",
-        ),
-        // Inatteignable depuis la Story 63-1 (D7) : l'annulation d'une facture
-        // est datée de l'achat, dont l'exercice, ouvert, couvre la date ; clé et
-        // repli gardés (issue #1759).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "supplier-invoices-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date de l'achat : créez-le pour pouvoir annuler cette facture.",
         ),
         // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
         // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
@@ -11912,14 +11890,14 @@ fn settlement_counterparty_message(
             None => (
                 "error-settlement-counterparty-is-payable",
                 format!(
-                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…)."
+                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
                 ),
             ),
         },
         (SettlementAccountRole::Counterparty, ClaimSide::Receivable) => (
             "error-settlement-counterparty-is-receivable",
             format!(
-                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…)."
+                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
             ),
         ),
         (SettlementAccountRole::Rounding, _) => (
@@ -13794,6 +13772,11 @@ mod tests {
         );
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("1100") && msg.contains("débiteurs"), "{msg}");
+        // #579 (B-2) : le remède du compte bancaire mal relié.
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
         assert!(!msg.contains('$'), "gabarit non résolu : {msg}");
     }
 
@@ -14057,6 +14040,10 @@ mod tests {
         assert_eq!(body["error"]["details"]["claim"], "payable");
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("créanciers"), "{msg}");
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
     }
 
     /// Story 15-6b (AC2, AC6) — à la confirmation d'un lot, le message dit les
