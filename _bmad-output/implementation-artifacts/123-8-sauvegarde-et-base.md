@@ -37,11 +37,11 @@ Lot de huit issues, relues au code à `fb5b2a22a`. Ni migration, ni route, ni re
 - **#538.** Confirmé : `seed_demo` valide quatre transactions avant celle qui prend le verrou d'état. Recommandation : une seule transaction, le verrou `onboarding_state` en premier.
 - **#546.** Confirmé : `repair_installation_in_tx` ne traite que les utilisateurs et les clés d'API. Recommandation : ne rien effacer maintenant ; une migration de données triée, avant toute migration qui touche une clé étrangère de ces tables.
 
-## Questions à soumettre avant d'écrire
+## Questions posées, réponses reçues
 
-1. Export et import figés (#725) : aujourd'hui, ils attendent le verrou sans limite. Leur donner un délai demande un refus neuf sur ces deux routes. Le code existe déjà (`409 BACKUP_IN_PROGRESS`, celui de « Sauvegarder maintenant »).
-2. Incohérences de devise (#1291, #1380) : les montrer à l'écran demande un champ neuf dans la réponse de la restauration.
-3. Réglages de session (#669) : imposer ou non le mode strict et `innodb_snapshot_isolation=OFF`. Recommandation : non, tant que l'image de la base ne change pas de version ; sinon compléter le `sql_mode`, jamais le remplacer.
+1. Export et import figés (#725) : un délai, puis `409 BACKUP_IN_PROGRESS`. Accordé ; écrit dans la story 126-2.
+2. Incohérences de devise (#1291, #1380) : le journal du serveur et le journal d'audit suffisent, sans écran. Accordé ainsi.
+3. Réglages de session (#669) : avertir au démarrage, ne rien imposer. Accordé ainsi.
 
 ## Essais
 
