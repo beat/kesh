@@ -497,6 +497,116 @@ async fn detail_texte_servi_egal_a_prompts_get(pool: MySqlPool) {
     );
 }
 
+/// Un texte aux fins de ligne `\r\n`, écrit hors de Kesh (#794) : la version reste
+/// servable, le texte enregistré montre ses `\r`, le texte servi est normalisé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn detail_d_un_texte_a_retours_chariot(pool: MySqlPool) {
+    let s = societe_servie(&pool).await;
+    let b = banc(&pool);
+    b.creer(&s.jwt, "retours", "D", "T").await;
+    let id = id_du_prompt(&pool, s.c, "retours").await;
+    sqlx::query("UPDATE mcp_prompt_versions SET body = 'a\r\nb' WHERE prompt_id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let v = b.detail(&s.jwt, id).await.json()["versions"][0].clone();
+    assert_eq!(v["servable"], json!(true));
+    assert_eq!(v["texte"]["visible"], json!("a\\u{000D}\nb"));
+    assert_eq!(v["texteServi"], texte_rendu("a\nb"));
+    assert_eq!(
+        b.obtenir(&s.jeton, "retours").await["result"]["messages"][0]["content"]["text"],
+        json!("a\nb")
+    );
+}
+
+/// Les deux refus d'état sans test jusqu'ici (#794) : décider d'une version qui n'est
+/// pas une proposition, revenir au standard d'un prompt que le code n'a plus. Chacun
+/// rend 409 et son message, sans rien écrire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refus_d_etat_sans_proposition_ni_standard(pool: MySqlPool) {
+    let s = societe_servie(&pool).await;
+    let b = banc(&pool);
+    b.creer(&s.jwt, "de-l-admin", "D", "T").await;
+    let admin = id_du_prompt(&pool, s.c, "de-l-admin").await;
+    let assistant = id_du_prompt(&pool, s.c, KESH_ASSISTANT.nom).await;
+    sqlx::query("UPDATE mcp_prompts SET name = 'kesh-retire' WHERE id = ?")
+        .bind(assistant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let versions = compte(&pool, "SELECT COUNT(*) FROM mcp_prompt_versions").await;
+    let refus = |message: &str| {
+        (
+            StatusCode::CONFLICT,
+            "ILLEGAL_STATE_TRANSITION".to_string(),
+            message.to_string(),
+        )
+    };
+    for verbe in ["approve", "refuse"] {
+        let r = b.decider(&s.jwt, admin, 1, verbe, json!(1)).await;
+        assert_eq!(
+            erreur(&r),
+            refus("Seule une proposition d'agent s'approuve ou se refuse."),
+            "{verbe}"
+        );
+    }
+    let r = b.standard(&s.jwt, assistant, json!(1)).await;
+    assert_eq!(
+        erreur(&r),
+        refus(
+            "Ce prompt standard n'est plus dans cette version de Kesh : aucun texte du code où \
+             revenir."
+        )
+    );
+    assert_eq!(
+        compte(&pool, "SELECT COUNT(*) FROM mcp_prompt_versions").await,
+        versions,
+        "rien d'écrit"
+    );
+}
+
+/// Le prompt d'une autre société rend la réponse d'un prompt absent, corps compris, sur
+/// la lecture et les quatre routes d'écriture (#794) : rien ne dit qu'il existe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn prompt_d_une_autre_societe_indiscernable_d_un_absent(pool: MySqlPool) {
+    let s = societe_servie(&pool).await;
+    let b = banc(&pool);
+    let ailleurs: i64 =
+        sqlx::query_scalar("SELECT id FROM mcp_prompts WHERE company_id <> ? LIMIT 1")
+            .bind(s.c)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let v = json!({"version": 1});
+    for (methode, suite, corps) in [
+        ("GET", "", None),
+        (
+            "POST",
+            "/versions",
+            Some(json!({"version": 1, "nature": "withdrawal"})),
+        ),
+        ("POST", "/versions/1/approve", Some(v.clone())),
+        ("POST", "/versions/1/refuse", Some(v.clone())),
+        ("POST", "/standard", Some(v.clone())),
+    ] {
+        let autre = b
+            .api(
+                methode,
+                &format!("{RACINE}/{ailleurs}{suite}"),
+                &s.jwt,
+                corps.clone(),
+            )
+            .await;
+        let absent = b
+            .api(methode, &format!("{RACINE}/99999999{suite}"), &s.jwt, corps)
+            .await;
+        assert_eq!(autre.statut, StatusCode::NOT_FOUND, "{methode} {suite}");
+        assert_eq!(absent.statut, StatusCode::NOT_FOUND, "{methode} {suite}");
+        assert_eq!(autre.json(), absent.json(), "{methode} {suite}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // D2 — l'approbation revalide le contenu
 // ---------------------------------------------------------------------------

@@ -174,8 +174,8 @@ pub struct VersionDetailResponse {
     pub description: Option<TexteRendu>,
     /// Le texte **enregistré** ; nul pour un retrait.
     pub texte: Option<TexteRendu>,
-    /// `composer_version(…).is_ok()` : la version serait-elle servie si elle
-    /// était en vigueur ? Toujours faux pour un retrait.
+    /// La version serait-elle servie si elle était en vigueur
+    /// (`composer_version`, nom du prompt conforme) ? Toujours faux pour un retrait.
     pub servable: bool,
     /// La description telle que `prompts/get` la servirait (marque comprise
     /// pour une version d'agent) ; nulle si la version n'est pas servable.
@@ -438,8 +438,10 @@ async fn historique(
         .ok_or(AppError::Database(DbError::NotFound))
 }
 
-/// Une version de l'historique, composée comme le catalogue la servirait.
-fn version_detail(h: VersionHistorique) -> Result<VersionDetailResponse, AppError> {
+/// Une version de l'historique du prompt `nom`, composée comme le catalogue la
+/// servirait : un nom non conforme n'est jamais servi, quel que soit le texte
+/// (`prompts_mcp::servir`, #794).
+fn version_detail(nom: &str, h: VersionHistorique) -> Result<VersionDetailResponse, AppError> {
     let v = &h.version;
     let contenu = v.contenu()?;
     let (description, texte, servie) = match &contenu {
@@ -454,7 +456,8 @@ fn version_detail(h: VersionHistorique) -> Result<VersionDetailResponse, AppErro
                 description,
                 texte,
             )
-            .ok(),
+            .ok()
+            .filter(|_| nom_conforme(nom)),
         ),
     };
     Ok(VersionDetailResponse {
@@ -507,6 +510,10 @@ fn detail(
     } else {
         None
     };
+    let versions = versions
+        .into_iter()
+        .map(|h| version_detail(&prompt.name, h))
+        .collect::<Result<_, _>>()?;
     Ok(PromptDetailResponse {
         id: prompt.id,
         nom: prompt.name,
@@ -516,10 +523,7 @@ fn detail(
         standard_differe,
         standard_du_code,
         modifie_le: prompt.updated_at,
-        versions: versions
-            .into_iter()
-            .map(version_detail)
-            .collect::<Result<_, _>>()?,
+        versions,
     })
 }
 
@@ -836,4 +840,43 @@ pub async fn revenir_au_standard(
     .await?;
     commit(tx).await?;
     Ok((StatusCode::CREATED, Json(ecrite.into())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kesh_db::entities::mcp_prompt::McpPromptVersion;
+
+    /// #794 — `servable` suit aussi le nom, comme `prompts_mcp::servir`. La base refuse
+    /// un nom non conforme : seul un test pur l'atteint.
+    #[test]
+    fn un_nom_non_conforme_n_est_pas_servable() {
+        let date = chrono::DateTime::UNIX_EPOCH.naive_utc();
+        let historique = || VersionHistorique {
+            version: McpPromptVersion {
+                id: 1,
+                prompt_id: 1,
+                number: 1,
+                origin: Origine::Admin,
+                state: Etat::Approuvee,
+                nature: Nature::Texte,
+                description: Some("D".into()),
+                body: Some("T".into()),
+                author_user_id: Some(1),
+                author_mcp_key_id: None,
+                decided_by_user_id: Some(1),
+                decided_at: Some(date),
+                created_at: date,
+            },
+            auteur_nom: None,
+            decideur_nom: None,
+            cle_nom: None,
+            cle_revoquee: None,
+        };
+        for (nom, servable) in [("conforme", true), ("Non conforme", false)] {
+            let v = version_detail(nom, historique()).ok().unwrap();
+            assert_eq!(v.servable, servable, "{nom}");
+            assert_eq!(v.texte_servi.is_some(), servable, "{nom}");
+        }
+    }
 }

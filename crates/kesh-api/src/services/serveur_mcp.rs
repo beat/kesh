@@ -242,7 +242,8 @@ pub enum IssuePrompt {
     /// Le prompt est servi.
     Servi,
     /// Nom inconnu, non servi (à valider, refusé, retiré, invalide), d'une
-    /// autre société, non conforme, ou clé sans `books:read` : **une seule**
+    /// autre société, non conforme, absent de la demande (#794), ou clé sans
+    /// `books:read` : **une seule**
     /// issue, comme la réponse (aucun oracle).
     Inconnu,
     /// Erreur de lecture.

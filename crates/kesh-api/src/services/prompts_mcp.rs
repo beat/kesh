@@ -604,13 +604,16 @@ pub async fn proposer(
         Err(ErreurEcriturePrompt::NomInvalide) => {
             Err(RefusProposition::ArgumentsInvalides { champ: "nom" })
         }
-        Err(ErreurEcriturePrompt::ContenuInvalide) => {
-            Err(RefusProposition::ArgumentsInvalides { champ: "texte" })
-        }
+        // Inatteignable : [`valider_contenu`] a déjà tenu les bornes du dépôt. Le
+        // dépôt ne dit pas lequel des deux champs il refuse (#794).
+        Err(ErreurEcriturePrompt::ContenuInvalide) => Err(RefusProposition::ArgumentsInvalides {
+            champ: "(arguments)",
+        }),
         Err(e) => {
             // Le message d'une erreur du dépôt ne porte ni la description ni
-            // le texte (énumération sans chaîne libre ; une erreur de base
-            // nomme une contrainte, non une valeur).
+            // le texte (énumération sans chaîne libre). Une erreur de base nomme
+            // une contrainte ; celle d'un doublon porterait aussi le nom reçu,
+            // cas que le verrou de société exclut (#794).
             tracing::error!(
                 mcp_key_id = cle.cle_id,
                 "proposer_prompt : proposition en échec : {e}"

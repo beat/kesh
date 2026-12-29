@@ -240,21 +240,26 @@ pub(crate) async fn repartir(
             }
         }
         Methode::PromptsGet => {
-            let Some(nom) = params.get("name").and_then(|n| n.as_str()) else {
-                return params_invalides(id);
-            };
+            let nom = params.get("name").and_then(|n| n.as_str());
             // Les `arguments` du client sont ignorés, jamais interpolés
             // (AC-ii6, C-32-10a-10). Inconnu, non servi, autre société, nom non
             // conforme, clé sans `books:read` : la même réponse.
             //
-            // Story 32-10a-iii (AC-iii5) : chaque `prompts/get` est journalisé
-            // **avant** que la réponse parte — **fail closed** : si l'entrée ne
+            // Story 32-10a-iii (AC-iii5) : chaque `prompts/get`, mal formé
+            // compris (#794, comme un `tools/call`), est journalisé **avant** que la réponse parte — **fail closed** : si l'entrée ne
             // s'écrit pas, aucun texte n'est servi. Le nom écrit est celui du
             // catalogue (le prompt servi), jamais le nom reçu du client.
             let id_journal = id.clone();
-            let (issue, reponse) = match prompts::obtenir(etat, cle, nom).await {
-                Ok(Some(prompt)) => (IssuePrompt::Servi, ReponseMcp::PromptRendu { id, prompt }),
-                Ok(None) | Err(ErreurPrompts::HorsPortee) => (
+            let lu = match nom {
+                Some(nom) => Some(prompts::obtenir(etat, cle, nom).await),
+                None => None,
+            };
+            let (issue, reponse) = match lu {
+                None => (IssuePrompt::Inconnu, params_invalides(id)),
+                Some(Ok(Some(prompt))) => {
+                    (IssuePrompt::Servi, ReponseMcp::PromptRendu { id, prompt })
+                }
+                Some(Ok(None) | Err(ErreurPrompts::HorsPortee)) => (
                     IssuePrompt::Inconnu,
                     erreur(
                         id,
@@ -262,7 +267,7 @@ pub(crate) async fn repartir(
                         textes::TEXTE_PROMPT_INCONNU,
                     ),
                 ),
-                Err(ErreurPrompts::Interne) => (IssuePrompt::Erreur, erreur_interne(id)),
+                Some(Err(ErreurPrompts::Interne)) => (IssuePrompt::Erreur, erreur_interne(id)),
             };
             let servi = match &reponse {
                 ReponseMcp::PromptRendu { prompt, .. } => Some(PromptJournalise {
