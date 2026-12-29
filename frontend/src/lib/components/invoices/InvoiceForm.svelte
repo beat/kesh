@@ -1840,7 +1840,7 @@
 					<th class="py-2 pr-2 w-56">
 						{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}
 					</th>
-					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
+					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total HT')}</th>
 					<th class="py-2 w-28"></th>
 				</tr>
 			</thead>
