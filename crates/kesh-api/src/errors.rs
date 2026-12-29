@@ -321,9 +321,6 @@ pub enum MotifPdfDisparu {
     Annulee,
     /// PDF d'origine : restaurer, ou joindre de nouveau le même fichier.
     Original,
-    /// PDF de Kesh que le retrait d'un original doit rendre (#2316) : restaurer,
-    /// puis retirer. La facture étant externe, rien ne se refige.
-    Retrait,
 }
 
 impl MotifPdfDisparu {
@@ -345,12 +342,6 @@ impl MotifPdfDisparu {
                 "error-invoice-pdf-gone-original",
                 format!(
                     "Le PDF d’origine de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
-                ),
-            ),
-            Self::Retrait => (
-                "error-invoice-pdf-gone-removal",
-                format!(
-                    "Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture est introuvable. Le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine."
                 ),
             ),
         };
@@ -378,12 +369,6 @@ impl MotifPdfDisparu {
                 "error-invoice-pdf-integrity-original",
                 format!(
                     "Le PDF d’origine de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
-                ),
-            ),
-            Self::Retrait => (
-                "error-invoice-pdf-integrity-removal",
-                format!(
-                    "Le PDF d’origine n’a pas été retiré : le PDF que Kesh avait produit pour cette facture a été altéré. Le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; retirez ensuite le PDF d’origine."
                 ),
             ),
         };
@@ -437,7 +422,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExerciceClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} » est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
+                    "« {exercice} » est clôturé : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -448,7 +433,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExercicePosterieurClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -460,7 +445,7 @@ impl MotifGelPiece {
             Self::EffacerPeriodeVerrouillee { jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur déverrouille d’abord la période."
+                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur déverrouille d’abord la période."
                 );
                 args.set("through", jour);
                 t_args(
@@ -472,7 +457,7 @@ impl MotifGelPiece {
             Self::EffacerCompteGele { compte, jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur lève d’abord le gel."
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace, ni ne se retire. Pour le permettre, un administrateur lève d’abord le gel."
                 );
                 args.set("account", compte.clone());
                 args.set("through", jour);

@@ -407,7 +407,7 @@ describe("joindre et remplacer", () => {
 
 describe("retirer (#2316)", () => {
   const joint = { pdfOrigin: "external", pdfFrozenAt: FIGE } as const;
-  const retire = (p = {}) => ({ invoiceId: 5, removed: true, removedDocumentId: null, keshPdfRestored: false, ...p });
+  const retire = (p = {}) => ({ invoiceId: 5, removed: true, removedDocumentId: null, keshPdfRestored: false, keshPdfLost: false, ...p });
 
   it("sans fichier à choisir ; page relue, focus au titre", async () => {
     removeMock.mockResolvedValue(retire({ removedDocumentId: 7, keshPdfRestored: true }));
@@ -435,6 +435,10 @@ describe("retirer (#2316)", () => {
 
   it.each([
     [{}, "PDF d’origine retiré."],
+    [
+      { keshPdfRestored: true, keshPdfLost: true },
+      "PDF d’origine retiré. Le fichier du PDF que Kesh avait produit manque ou est altéré : le téléchargement dira comment le réparer.",
+    ],
     [{ removed: false }, "La facture n’a déjà plus de PDF d’origine."],
   ])("%o : « %s »", async (rep, texte) => {
     removeMock.mockResolvedValue(retire(rep));

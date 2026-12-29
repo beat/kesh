@@ -4112,33 +4112,48 @@ pub struct KeshPdfBefore {
     pub frozen_at: NaiveDateTime,
 }
 
-/// Le PDF de Kesh auquel l'original `original_sha256` a succédé sur cette facture
-/// (#2316), ou `None` si Kesh n'en avait pas produit.
+/// Le délai admis entre l'instant du dépôt posé sur la facture et sa trace, écrite
+/// juste après dans la même transaction.
+const DEPOT_ET_SA_TRACE: chrono::TimeDelta = chrono::TimeDelta::seconds(60);
+
+/// Le PDF de Kesh auquel l'original `original_sha256`, joint à `joint_le`
+/// (`pdf_frozen_at`), a succédé sur cette facture (#2316) ; `None` si Kesh n'en
+/// avait pas produit, ou dans le doute.
 ///
 /// La ligne de la facture ne le garde pas : seule la piste d'audit le dit. Une
-/// création ou une dévalidation l'oublie, car le PDF d'avant ne dit plus la
-/// facture. La trace qui a joint `original_sha256` fait foi, et non la dernière
-/// trace : après une restauration, la piste peut porter des gestes que la facture
-/// restaurée n'a pas connus.
+/// restauration laisse dans la piste des gestes que la facture restaurée n'a pas
+/// connus. Le PDF se lit donc dans la trace de **ce** dépôt (`oldPdfSha256`,
+/// `oldPdfOrigin`), jamais dans la dernière trace de figeage. S'il a remplacé un
+/// autre original, on remonte aux dépôts de cet original-là : s'ils ne disent pas
+/// tous le même PDF, `None`. Une dévalidation postérieure l'oublie, car le PDF
+/// d'avant ne dit plus la facture.
 pub async fn kesh_pdf_before_original_in_tx(
     tx: &mut Transaction<'_, MySql>,
     invoice_id: i64,
     original_sha256: &str,
+    joint_le: NaiveDateTime,
 ) -> Result<Option<KeshPdfBefore>, DbError> {
+    // `created_at` d'abord : une restauration réattribue les `id`.
     let traces: Vec<(String, Option<serde_json::Value>, NaiveDateTime)> = sqlx::query_as(
         "SELECT action, details_json, created_at FROM audit_log \
          WHERE entity_type = 'invoice' AND entity_id = ? \
          AND action IN ('invoice.created', 'invoice.unvalidated', 'invoice.pdf_frozen', \
                         'invoice.pdf_refrozen', 'invoice.original_pdf_attached') \
-         ORDER BY id",
+         ORDER BY created_at, id",
     )
     .bind(invoice_id)
     .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let mut de_kesh = None;
-    let mut avant = None;
-    for (action, details, created_at) in traces {
+
+    struct Depot {
+        original: String,
+        le: NaiveDateTime,
+        de_kesh: Option<String>,
+    }
+    let mut figes: Vec<KeshPdfBefore> = Vec::new();
+    let mut depots: Vec<Depot> = Vec::new();
+    for (action, details, le) in traces {
         let texte = |cle: &str| {
             details
                 .as_ref()
@@ -4147,29 +4162,49 @@ pub async fn kesh_pdf_before_original_in_tx(
         };
         match action.as_str() {
             "invoice.pdf_frozen" | "invoice.pdf_refrozen" => {
-                de_kesh = texte("pdfSha256")
-                    .zip(texte("pdfLanguage"))
-                    .map(|(sha256, language)| KeshPdfBefore {
+                if let Some((sha256, language)) = texte("pdfSha256").zip(texte("pdfLanguage")) {
+                    figes.push(KeshPdfBefore {
                         pdf: FrozenPdf {
                             storage_path: format!("{sha256}.pdf"),
                             sha256: sha256.to_string(),
                             language: language.to_string(),
                         },
-                        frozen_at: created_at,
+                        frozen_at: le,
                     });
-            }
-            "invoice.original_pdf_attached" => {
-                if texte("pdfSha256") == Some(original_sha256) {
-                    avant = de_kesh.clone();
                 }
             }
-            _ => {
-                de_kesh = None;
-                avant = None;
+            "invoice.original_pdf_attached" => {
+                let Some(original) = texte("pdfSha256") else {
+                    continue;
+                };
+                let de_kesh = match (texte("oldPdfOrigin"), texte("oldPdfSha256")) {
+                    (Some("kesh"), Some(ancien)) => Some(ancien.to_string()),
+                    (Some("external"), Some(ancien)) => {
+                        let mut dits = depots.iter().filter(|d| d.original == ancien);
+                        let premier = dits.next().and_then(|d| d.de_kesh.clone());
+                        premier.filter(|sha| dits.all(|d| d.de_kesh.as_ref() == Some(sha)))
+                    }
+                    _ => None,
+                };
+                depots.push(Depot {
+                    original: original.to_string(),
+                    le,
+                    de_kesh,
+                });
             }
+            // Créée ou dévalidée : aucun PDF d'avant ne la dit plus.
+            _ => depots.iter_mut().for_each(|d| d.de_kesh = None),
         }
     }
-    Ok(avant)
+    let Some(sha256) = depots
+        .into_iter()
+        .find(|d| d.original == original_sha256 && d.le >= joint_le)
+        .filter(|d| d.le - joint_le <= DEPOT_ET_SA_TRACE)
+        .and_then(|d| d.de_kesh)
+    else {
+        return Ok(None);
+    };
+    Ok(figes.into_iter().rev().find(|k| k.pdf.sha256 == sha256))
 }
 
 /// Rend une facture à Kesh (#2316) : `pdf_origin = 'kesh'`, avec le PDF que Kesh

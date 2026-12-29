@@ -696,4 +696,6 @@ export interface OriginalPdfRemovedResponse {
 	removedDocumentId: number | null;
 	/** La facture a repris le PDF que Kesh avait produit. */
 	keshPdfRestored: boolean;
+	/** Le fichier du PDF repris manque ou est altéré : le téléchargement dit comment le réparer. */
+	keshPdfLost: boolean;
 }

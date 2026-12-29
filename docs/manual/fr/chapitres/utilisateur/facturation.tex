@@ -974,9 +974,10 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Un compte de l'écriture gelé complètement empêche aussi de joindre. L'exercice clôturé, la période verrouillée et le décompte de TVA déposé le permettent. % R1917
     \item Un PDF d'origine disparu se répare~: restaurez le fichier, ou joignez de nouveau le même. Sur une facture validée ou annulée, le téléchargement est refusé, et le bouton \emph{Joindre de nouveau le PDF d'origine} paraît alors. Il en va de même d'un PDF d'origine altéré. % R1918
     \item \emph{Retirer le PDF d'origine} paraît sur une facture créée dans Kesh, validée ou annulée, que Kesh n'a pas envoyée par e-mail. Il demande le même rôle et les mêmes conditions que le remplacement. Une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}) garde son PDF d'origine~: remplacez-le. % R1993
-    \item La facture reprend le PDF que Kesh avait produit, avec sa date. S'il n'y en avait pas, ou si la facture a été dévalidée depuis, Kesh en produit un au prochain téléchargement ou envoi~; une facture annulée reste alors sans PDF.
+    \item La facture reprend le PDF que Kesh avait produit, avec sa date. S'il n'y en avait pas, si la facture a été dévalidée depuis, ou si le journal d'audit ne permet pas de dire lequel reprendre, Kesh en produit un au prochain téléchargement ou envoi~; une facture annulée reste alors sans PDF.
     \item Le PDF retiré devient une pièce de l'écriture, «~Facture F-2026-0012 - PDF retiré le 26.12.2026.pdf~». Une pièce déjà jointe y reste. Le journal d'audit inscrit le geste.
-    \item Si le fichier du PDF que Kesh avait produit a disparu ou est altéré, Kesh refuse et le nomme~: restaurez-le, puis retirez l'original.
+    \item Un règlement ou un rappel n'empêche pas de retirer, même si le rappel est parti par e-mail~: seul l'envoi de la facture elle-même l'empêche.
+    \item Si le fichier du PDF que Kesh avait produit a disparu ou est altéré, l'original se retire quand même et Kesh vous le dit. Le téléchargement est alors refusé et dit comment réparer.
 \end{itemize}
 
 %%── 21 ──

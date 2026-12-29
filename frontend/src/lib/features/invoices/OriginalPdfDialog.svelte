@@ -116,9 +116,15 @@
 
 	function removedText(r: OriginalPdfRemovedResponse): string {
 		if (!r.removed) return i18nMsg('invoices-original-pdf-already-removed', 'La facture n’a déjà plus de PDF d’origine.');
-		return r.removedDocumentId !== null
-			? i18nMsg('invoices-original-pdf-removed-kept', 'PDF d’origine retiré. Il est parmi les pièces de l’écriture.')
-			: i18nMsg('invoices-original-pdf-removed', 'PDF d’origine retiré.');
+		const done =
+			r.removedDocumentId !== null
+				? i18nMsg('invoices-original-pdf-removed-kept', 'PDF d’origine retiré. Il est parmi les pièces de l’écriture.')
+				: i18nMsg('invoices-original-pdf-removed', 'PDF d’origine retiré.');
+		if (!r.keshPdfLost) return done;
+		return `${done} ${i18nMsg(
+			'invoices-original-pdf-removed-kesh-lost',
+			'Le fichier du PDF que Kesh avait produit manque ou est altéré : le téléchargement dira comment le réparer.',
+		)}`;
 	}
 
 	/** Envoie le geste ; le texte de sa réussite, `null` s'il n'est pas parti. */

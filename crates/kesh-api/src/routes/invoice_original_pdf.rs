@@ -52,7 +52,7 @@ use sqlx::{MySql, Transaction};
 
 use crate::AppState;
 use crate::document_storage::{ContentKind, detect_signature, mime_for_ext, nom_de_la_piece};
-use crate::errors::{AppError, MotifPdfDisparu, t_args};
+use crate::errors::{AppError, t_args};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
@@ -323,14 +323,19 @@ pub struct OriginalPdfRemovedResponse {
     /// `true` : la facture a retrouvé le PDF que Kesh avait figé. `false` : elle n'a
     /// pas de PDF, le prochain téléchargement ou envoi le figera.
     pub kesh_pdf_restored: bool,
+    /// `true` : le fichier du PDF repris manque ou est altéré. Le téléchargement le
+    /// refuse et dit comment le réparer.
+    pub kesh_pdf_lost: bool,
 }
 
 /// Une tentative de retirer (rejouée sur interblocage).
 ///
 /// Ordre des refus : facture inconnue, créée comme émise ailleurs, brouillon,
-/// envoyée par e-mail, gels du remplacement, PDF de Kesh disparu ou altéré, borne
-/// des pièces. Une facture qui n'est plus externe n'a rien à retirer : un renvoi
-/// est sans effet.
+/// envoyée par e-mail, gels du remplacement, borne des pièces. Une facture qui n'est
+/// plus externe n'a rien à retirer : un renvoi est sans effet.
+///
+/// Un PDF de Kesh perdu n'empêche pas de retirer : la facture le retrouve, et le
+/// téléchargement dit comment le réparer. Kesh n'en refait pas un en silence.
 async fn retirer(
     state: &AppState,
     user: &CurrentUser,
@@ -350,6 +355,7 @@ async fn retirer(
             removed: false,
             removed_document_id: None,
             kesh_pdf_restored: false,
+            kesh_pdf_lost: false,
         });
     }
     // Garder le PDF retiré demande l'écriture de vente, qu'un brouillon n'a pas.
@@ -363,24 +369,21 @@ async fn retirer(
     exiger_le_geste(&gels, Gesture::DeleteDocument)?;
     // Sans original (détaché par une correction), la facture a été dévalidée : le
     // PDF que Kesh avait figé ne la dit plus.
-    let de_kesh = match facture.pdf_sha256.as_deref() {
-        Some(original) => {
-            invoices::kesh_pdf_before_original_in_tx(&mut tx, invoice_id, original).await?
+    let de_kesh = match (facture.pdf_sha256.as_deref(), facture.pdf_frozen_at) {
+        (Some(original), Some(joint_le)) => {
+            invoices::kesh_pdf_before_original_in_tx(&mut tx, invoice_id, original, joint_le)
+                .await?
         }
-        None => None,
+        _ => None,
     };
-    if let Some(k) = &de_kesh {
-        // Kesh ne refait pas en silence un document déjà produit : perdu, il se
-        // restaure d'abord.
-        let dossier = std::path::Path::new(state.config.documents_dir.as_str());
-        let sha256 = k.pdf.sha256.clone();
-        let motif = MotifPdfDisparu::Retrait;
-        match read_checked(dossier, &k.pdf.storage_path, &sha256).await? {
-            FrozenFile::Intact(_) => {}
-            FrozenFile::Missing => return Err(AppError::InvoicePdfGone { sha256, motif }),
-            FrozenFile::Altered => return Err(AppError::InvoicePdfIntegrity { sha256, motif }),
+    let perdu = match &de_kesh {
+        Some(k) => {
+            let dossier = std::path::Path::new(state.config.documents_dir.as_str());
+            let fichier = read_checked(dossier, &k.pdf.storage_path, &k.pdf.sha256).await?;
+            !matches!(fichier, FrozenFile::Intact(_))
         }
-    }
+        None => false,
+    };
     let gardee = match facture.pdf_sha256 {
         Some(_) => conserver_l_ancien(&mut tx, state, user, &facture, Depart::Retire).await?,
         None => None,
@@ -408,6 +411,7 @@ async fn retirer(
         removed: true,
         removed_document_id: gardee,
         kesh_pdf_restored: de_kesh.is_some(),
+        kesh_pdf_lost: perdu,
     })
 }
 
