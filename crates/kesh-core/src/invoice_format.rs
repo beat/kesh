@@ -587,10 +587,8 @@ mod tests {
     }
 
     /// Story 58-1 (#1119) — le serveur admet `{SEQ:+4}` (`u32::from_str` accepte un
-    /// `+`), que l'écran refuse par « caractères non autorisés » : l'écart est connu
-    /// et fixé des deux côtés. Si ce test rougit parce que le serveur se resserre, le
-    /// miroir TypeScript (`invoice-number-format.ts`, `ALLOWED_CHAR_RE`) est à mettre à
-    /// jour.
+    /// `+`), et l'écran aussi (`invoice-number-format.ts`, `SIGNED_SEQ_RE`). Si ce test
+    /// rougit parce que le serveur se resserre, le miroir est à mettre à jour.
     #[test]
     fn validates_template_signed_padding_is_accepted_by_the_server() {
         assert!(validate_template("F-{SEQ:+4}").is_ok());
