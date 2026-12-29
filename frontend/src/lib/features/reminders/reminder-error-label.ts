@@ -25,8 +25,12 @@ const LABELS: Record<string, [string, string]> = {
 	RATE_LIMITED: ['rate-limited', "Limite d'envoi atteinte"],
 	DATABASE_ERROR: ['database-error', 'Erreur technique'],
 	// Codes « e-mail parti » : le message dit explicitement qu'il a été envoyé.
-	// #2275 : l'échec sans délai dépassé ; le délai dépassé a son texte (`reminderFailureText`).
-	SMTP_SEND_FAILED: ['smtp-failed', 'Échec de l’envoi e-mail. Rien n’est enregistré.'],
+	// #2275 : l'échec sans délai dépassé, connexion coupée comprise, d'où la réserve ; le délai
+	// dépassé a son texte (`reminderFailureText`).
+	SMTP_SEND_FAILED: [
+		'smtp-failed',
+		'Échec de l’envoi e-mail. Si la connexion s’est coupée, le message a pu partir : vérifiez avant de renvoyer.',
+	],
 	REMINDER_SENT_BUT_INVOICE_GONE: [
 		'sent-but-gone',
 		'E-mail envoyé, mais la facture a disparu entre-temps (non enregistré)',

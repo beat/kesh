@@ -131,7 +131,7 @@ describe('reminderFailureText — rappel pas encore dû (118-8)', () => {
 	});
 });
 
-// #2275 — un envoi du lot sans réponse : le message a pu partir ; un échec ou une facture non tentée, non.
+// #2275 — un envoi du lot sans réponse : le message a pu partir ; un autre échec garde la réserve d'une connexion coupée ; une facture non tentée, non.
 describe('reminderFailureText — envoi en échec, facture non tentée (#2275)', () => {
 	const errorCode = 'SMTP_SEND_FAILED';
 
@@ -142,11 +142,11 @@ describe('reminderFailureText — envoi en échec, facture non tentée (#2275)',
 		expect(texte).not.toContain('Échec');
 	});
 
-	it('échec sans délai dépassé : le libellé seul, sans « a pu partir »', () => {
+	it('autre échec : le libellé, et la réserve d’une connexion coupée', () => {
 		for (const details of [null, {}, { timeout: false }, { timeout: 'oui' }]) {
 			const texte = reminderFailureText({ errorCode, details });
 			expect(texte).toContain('Échec de l’envoi e-mail');
-			expect(texte).not.toContain('a pu partir');
+			expect(texte).toContain('Si la connexion s’est coupée, le message a pu partir');
 		}
 	});
 
