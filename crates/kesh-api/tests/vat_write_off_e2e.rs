@@ -1795,3 +1795,161 @@ async fn s2186_part_taxee_arrondie_a_zero_et_avoir_inchanges(pool: MySqlPool) {
     let f = formulaire(&m.c, 3).await;
     assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(-94));
 }
+
+/// L'arrondi à 5 centimes de la société, actif (le réglage par défaut).
+async fn arrondir_a_5_centimes(m: &M) {
+    sqlx::query(
+        "UPDATE company_invoice_settings SET round_to_5_centimes = TRUE WHERE company_id = ?",
+    )
+    .bind(m.c.seeded.company_id)
+    .execute(&m.c.pool)
+    .await
+    .unwrap();
+}
+
+/// Une vente fictive soldée en perte : `(prix, taux)` par ligne, celles à 0 % au
+/// code 220, les autres au taux normal ; `tva`, la TVA de la ligne taxée ; `regle`,
+/// la part payée avant.
+struct Vente<'a> {
+    lignes: &'a [(&'a str, &'a str)],
+    tva: Option<&'a str>,
+    regle: Option<&'a str>,
+}
+
+/// Valide la vente — codée dès le départ, ou recodée après coup —, puis solde le
+/// reste ; rend l'écriture du solde, sans avertissement.
+async fn perdre(m: &M, v: &Vente<'_>, codee: bool) -> Value {
+    let zero = |t: &str| t == "0.00";
+    let code = |t: &str| if zero(t) { m.exonere } else { m.normal };
+    let compte = |t: &str| {
+        if zero(t) {
+            m.produit_exonere
+        } else {
+            m.compte("3000")
+        }
+    };
+    let id = if codee {
+        let l: Vec<_> = v.lignes.iter().map(|(p, t)| (*p, *t, code(t))).collect();
+        facture_codee(m, &l).await
+    } else {
+        let l: Vec<_> = v.lignes.iter().map(|(p, t)| (*p, *t, compte(t))).collect();
+        let (id, vente) = facture(m, "2025-02-10", &l).await;
+        let mut attributs = Vec::new();
+        for (groupe, (prix, taux)) in (1i64..).zip(v.lignes) {
+            attributs.push((compte(taux), *prix, vat(code(taux), "base", groupe)));
+            if let Some(tva) = v.tva.filter(|_| !zero(taux)) {
+                attributs.push((m.c.tva_due, tva, vat(m.normal, "tax", groupe)));
+            }
+        }
+        recoder(&m.c, vente, &attributs).await;
+        id
+    };
+    if let Some(r) = v.regle {
+        regler(m, id, r, "2025-03-01").await;
+    }
+    let (w, e) = solder_lu(m, id, "bad_debt", "2025-05-12").await;
+    assert_eq!(w, json!([]), "{:?}", v.lignes);
+    e
+}
+
+/// Revue P1 (H-1) — arrondi à 5 centimes **actif** : la base de la part à 0 % se
+/// borne au débit du compte du solde. À la main : 100.02 arrondi à 100.00, tout
+/// perdu → base 100.00 (non 100.02, qui dépassait le débit : erreur 500) ; reste de
+/// 25.00 → 25 × 100.02 / 100 = 25.005 → 25.01, borné à 25.00. À 99.98, arrondi à
+/// 100.00 : base 99.98, inchangée, et 0.02 sans code.
+async fn arrondi_actif_une_part(pool: &MySqlPool, codee: bool) {
+    let m = monter(pool).await;
+    let diminution = designer_diminution(&m).await;
+    arrondir_a_5_centimes(&m).await;
+    for (prix, regle, solde, base) in [
+        ("99.98", None, dec!(100.00), dec!(99.98)),
+        ("100.02", None, dec!(100.00), dec!(100.00)),
+        ("100.02", Some("75.00"), dec!(25.00), dec!(25.00)),
+    ] {
+        let mut attendu = vec![base_codee(diminution, base, m.exonere, 1)];
+        if solde > base {
+            attendu.push(sans_code(diminution, solde - base, dec!(0)));
+        }
+        attendu.push(sans_code(m.compte("1100"), dec!(0), solde));
+        let v = Vente {
+            lignes: &[(prix, "0.00")],
+            tva: None,
+            regle,
+        };
+        let e = perdre(&m, &v, codee).await;
+        assert_eq!(lignes_de(&e), attendu, "{prix} {regle:?}");
+    }
+}
+
+/// H-1, facture recodée après coup ([`arrondi_actif_une_part`]).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_arrondi_actif_facture_recodee(pool: MySqlPool) {
+    arrondi_actif_une_part(&pool, false).await;
+}
+
+/// H-1, facture codée dès le départ ([`arrondi_actif_une_part`]).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_arrondi_actif_facture_codee_des_le_depart(pool: MySqlPool) {
+    arrondi_actif_une_part(&pool, true).await;
+}
+
+/// H-1, facture codée à deux codes à 0 % : 50.01 + 50.01 = 100.02, arrondi à
+/// 100.00 ; l'excédent de 0.02 se retire d'une seule base.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_arrondi_actif_deux_codes_a_zero(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let diminution = designer_diminution(&m).await;
+    let etranger = code(&pool, cid, ("ET", "CH"), "sale", Some(221), None).await;
+    arrondir_a_5_centimes(&m).await;
+    let id = facture_codee(
+        &m,
+        &[("50.01", "0.00", m.exonere), ("50.01", "0.00", etranger)],
+    )
+    .await;
+    let (w, e) = solder_lu(&m, id, "bad_debt", "2025-05-12").await;
+    assert_eq!(w, json!([]));
+    assert_eq!(
+        lignes_de(&e),
+        vec![
+            base_codee(diminution, dec!(49.99), m.exonere, 1),
+            base_codee(diminution, dec!(50.01), etranger, 2),
+            sans_code(m.compte("1100"), dec!(0), dec!(100.00)),
+        ]
+    );
+}
+
+/// H-1 — arrondi actif, une part taxée et une part à 0 %, les deux sortes : la
+/// borne ne joue pas, rien ne change. À la main : 100.00 à 8,1 % (TVA 8.10) et 100.02
+/// à 0 % = 208.12, arrondi à 208.10 ; tout perdu : TVA 8.10, base à 0 % 100.02, reste
+/// de la nature 208.10 − 8.10 − 100.02 = 99.98.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_arrondi_actif_plusieurs_parts(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let diminution = designer_diminution(&m).await;
+    arrondir_a_5_centimes(&m).await;
+    let v = Vente {
+        lignes: &[("100.00", "8.10"), ("100.02", "0.00")],
+        tva: Some("8.10"),
+        regle: None,
+    };
+    for codee in [false, true] {
+        let e = perdre(&m, &v, codee).await;
+        let mut lues: Vec<_> = lignes_de(&e).iter().map(|l| (l.0, l.1, l.2)).collect();
+        let mut attendu: Vec<_> = [
+            (diminution, dec!(100.02), dec!(0)),
+            (diminution, dec!(99.98), dec!(0)),
+            (m.c.tva_due, dec!(8.10), dec!(0)),
+            (m.compte("1100"), dec!(0), dec!(208.10)),
+        ]
+        .iter()
+        .map(|(c, d, k)| (*c, d.normalize(), k.normalize()))
+        .collect();
+        lues.sort();
+        attendu.sort();
+        assert_eq!(lues, attendu, "codée : {codee}");
+    }
+    let f = formulaire(&m.c, 2).await;
+    assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(-16.2));
+    assert_eq!(chiffre(&f, 220), dec!(-200.04));
+}
