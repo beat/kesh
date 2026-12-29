@@ -2149,7 +2149,8 @@ const ATTENDU = {
 	// Reprise du lot 3B dans l’Epic 125.
 	// Reprise des Epics 123 à 125 (lot 3B) : total inchangé, **6850**.
 	// Réunion de la Story 126-2 : + 1 = **6851**.
-	sitesTotal: 6851,
+	// Story 125-15 (#1527), venue de l’Epic 125 : + 1 = **6852**.
+	sitesTotal: 6852,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

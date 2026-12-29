@@ -2111,6 +2111,7 @@ development_status:
   125-12-duplications-et-charte-ecran: review
   125-13-presentation-vue-aux-captures: review
   125-14-echecs-connus-97: review  # KF-029 : les sept échecs connus de la suite Playwright, tests périmés
+  125-15-derniers-points-accordes: review
   epic-125-retrospective: optional
 
   # Epic 124 — Nos défauts, vague 4 : listes, champs, réimputation, plan comptable, serveur MCP, gardes et E2E ; sans migration ;
