@@ -6,7 +6,7 @@
  * rôles. Mutation (a) : retirer la condition `openPaymentBatch` de la vue ; (d) : un lien
  * vers un autre identifiant. Mocks recopiés de `supplier-invoice-display-page.test.ts`.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
 import type { SupplierInvoiceResponse } from "$lib/features/supplier-invoices/supplier-invoices.types";
 
@@ -53,6 +53,12 @@ vi.mock("$lib/features/supplier-invoices/supplier-invoices.api", () => ({
   paySupplierInvoice: (id: number, req: unknown) => payMock(id, req),
   cancelSupplierInvoice: (id: number) => cancelInvoiceMock(id),
   cancelSupplierInvoiceSettlement: (id: number) => cancelSettlementMock(id),
+}));
+const listBatchesMock = vi.fn();
+const getBatchMock = vi.fn();
+vi.mock("$lib/features/payment-batches/payment-batches.api", () => ({
+  listPaymentBatches: () => listBatchesMock(),
+  getPaymentBatch: (id: number) => getBatchMock(id),
 }));
 vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
   listBankAccounts: vi.fn(async () => []),
@@ -120,6 +126,10 @@ function inv(
     ...partial,
   };
 }
+
+beforeEach(() => {
+  listBatchesMock.mockResolvedValue({ items: [], total: 0 });
+});
 
 afterEach(() => {
   cleanup();
@@ -284,5 +294,95 @@ describe("fiche facture fournisseur — facture dans un lot « Créé » (96-10)
     expect(queryByTestId("supplier-invoice-pay-in-batch")).toBeNull();
     expect(queryByTestId("supplier-invoice-pay-error")).toBeNull();
     expect(container.textContent).not.toContain("Facture engagée dans un lot de paiement en cours.");
+  });
+});
+
+// #2342 — un lot annulé après le téléchargement de son fichier retient encore la facture : la
+// fiche le nomme avant « Payer », sans bloquer.
+describe("fiche facture fournisseur — facture retenue par un lot annulé (#2342)", () => {
+  const annule = (partial: Record<string, unknown>) => ({
+    status: "cancelled",
+    pain001FileState: "downloaded",
+    cancelDeclaration: null,
+    ...partial,
+  });
+  const ligne = (supplierInvoiceId: number, releasedAt: string | null = null) => ({
+    supplierInvoiceId,
+    releasedAt,
+  });
+
+  it("débit au relevé : nomme le lot, renvoie à la réconciliation, « Payer » reste offert", async () => {
+    role.value = "Comptable";
+    getMock.mockResolvedValue(ouverte());
+    listBatchesMock.mockResolvedValue({
+      items: [annule({ id: 7, cancelDeclaration: "debit_on_statement" })],
+      total: 1,
+    });
+    getBatchMock.mockResolvedValue({ items: [ligne(8), ligne(9)] });
+    const { findByTestId, getByTestId } = render(Page);
+    const avis = await findByTestId("supplier-invoice-cancelled-batch-hold");
+    expect(avis.textContent).toContain("lot de paiement n° 7");
+    expect(avis.textContent).toContain("Ne la payez pas une seconde fois");
+    expect([...avis.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/payment-batches/7",
+      "/reconciliation",
+    ]);
+    expect(getByTestId("supplier-invoice-pay-submit")).toBeTruthy();
+  });
+
+  it("fichier d'état inconnu, brouillon : dit de vérifier l'e-banking et le relevé ; le lot le plus récent d'abord", async () => {
+    role.value = "Consultation";
+    getMock.mockResolvedValue(ouverte({ status: "draft" }));
+    listBatchesMock.mockResolvedValue({
+      items: [annule({ id: 3 }), annule({ id: 5, pain001FileState: "unknown" })],
+      total: 2,
+    });
+    getBatchMock.mockResolvedValue({ items: [ligne(9)] });
+    const { findByTestId } = render(Page);
+    const avis = await findByTestId("supplier-invoice-cancelled-batch-hold");
+    expect(avis.textContent).toContain("lot de paiement n° 5");
+    expect(avis.textContent).toContain("Vérifiez votre e-banking et votre relevé");
+    expect(avis.querySelectorAll("a")).toHaveLength(1);
+    expect(getBatchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ligne libérée, fichier jamais téléchargé, paiements refusés, lot en cours : aucun avis", async () => {
+    role.value = "Comptable";
+    getMock.mockResolvedValue(ouverte());
+    listBatchesMock.mockResolvedValue({
+      items: [
+        annule({ id: 1 }),
+        annule({ id: 2, pain001FileState: "not_downloaded" }),
+        annule({ id: 3, cancelDeclaration: "payments_rejected" }),
+        annule({ id: 4, status: "generated" }),
+      ],
+      total: 4,
+    });
+    getBatchMock.mockImplementation(async (id: number) => ({
+      items: [ligne(9, id === 1 ? "2026-07-02T00:00:00" : null)],
+    }));
+    const { findByTestId, queryByTestId } = render(Page);
+    await findByTestId("supplier-invoice-pay");
+    await waitFor(() => expect(getBatchMock).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r));
+    expect(getBatchMock).toHaveBeenCalledWith(1);
+    expect(queryByTestId("supplier-invoice-cancelled-batch-hold")).toBeNull();
+  });
+
+  it("lecture des lots en échec : la fiche dit qu'elle n'a pas pu contrôler", async () => {
+    role.value = "Comptable";
+    getMock.mockResolvedValue(ouverte());
+    listBatchesMock.mockRejectedValue(new Error("réseau"));
+    const { findByTestId } = render(Page);
+    const avis = await findByTestId("supplier-invoice-cancelled-batch-hold");
+    expect(avis.textContent).toContain("n'a pas pu contrôler");
+  });
+
+  it("facture payée : les lots ne se lisent pas", async () => {
+    role.value = "Comptable";
+    getMock.mockResolvedValue(inv());
+    const { findByTestId } = render(Page);
+    await findByTestId("supplier-invoice-settlement");
+    expect(listBatchesMock).not.toHaveBeenCalled();
   });
 });

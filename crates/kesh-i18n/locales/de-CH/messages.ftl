@@ -3766,6 +3766,10 @@ supplier-invoices-cancel-blocked-period-locked = Die Einkaufsbuchung dieser Rech
 supplier-invoices-cancel-blocked-in-payment-batch = Diese Rechnung ist in einem laufenden Zahlungsstapel enthalten: Stornieren Sie zuerst den Zahlungsstapel, wenn er nie heruntergeladen wurde; andernfalls gibt ein Administrator die Rechnung frei.
 supplier-invoices-pay-in-batch = Zahlung ausstehend im Zahlungsstapel Nr. { $batch } (Ausführung am { $date }). Um sie einzeln zu bezahlen, stornieren Sie zuerst diesen Zahlungsstapel, wenn er nie heruntergeladen wurde; andernfalls gibt ein Administrator die Rechnung aus dem Zahlungsstapel frei. Hat die Bank ihn ausgeführt, bestätigen Sie den Zahlungsstapel.
 supplier-invoices-pay-in-batch-link = Zahlungsstapel Nr. { $batch } öffnen
+supplier-invoices-held-cancelled-batch = Der stornierte Zahlungsstapel Nr. { $batch } hält diese Rechnung noch zurück: Die Bank kann seine Datei erhalten haben. Prüfen Sie Ihr E-Banking und Ihren Kontoauszug, bevor Sie die Rechnung bezahlen oder ihren Betrag ändern.
+supplier-invoices-held-cancelled-batch-debited = Der stornierte Zahlungsstapel Nr. { $batch } hält diese Rechnung noch zurück: Seine Belastung steht auf Ihrem Kontoauszug. Bezahlen Sie sie nicht ein zweites Mal: Begleichen Sie sie über die Abstimmung.
+supplier-invoices-held-cancelled-batch-unknown = Kesh konnte nicht prüfen, ob ein stornierter Zahlungsstapel diese Rechnung zurückhält. Prüfen Sie Ihre Zahlungsstapel und Ihren Kontoauszug, bevor Sie sie bezahlen.
+supplier-invoices-held-cancelled-batch-reconcile = Abstimmung öffnen
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Zahlung stornieren

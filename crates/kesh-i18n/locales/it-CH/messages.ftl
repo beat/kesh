@@ -3767,6 +3767,10 @@ supplier-invoices-cancel-blocked-period-locked = La scrittura d'acquisto di ques
 supplier-invoices-cancel-blocked-in-payment-batch = Questa fattura figura in un lotto di pagamento in corso: annullate prima il lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto.
 supplier-invoices-pay-in-batch = In attesa di pagamento nel lotto n. { $batch } (esecuzione il { $date }). Per pagarla da sola, annullate prima questo lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto. Se la banca lo ha eseguito, confermate il lotto.
 supplier-invoices-pay-in-batch-link = Apri il lotto n. { $batch }
+supplier-invoices-held-cancelled-batch = Il lotto di pagamento n. { $batch }, annullato, trattiene ancora questa fattura: la banca può averne ricevuto il file. Verificate il vostro e-banking e l’estratto conto prima di pagare la fattura o di modificarne l’importo.
+supplier-invoices-held-cancelled-batch-debited = Il lotto di pagamento n. { $batch }, annullato, trattiene ancora questa fattura: il suo addebito figura sul vostro estratto conto. Non pagatela una seconda volta: regolatela con la riconciliazione bancaria.
+supplier-invoices-held-cancelled-batch-unknown = Kesh non ha potuto controllare se un lotto di pagamento annullato trattiene questa fattura. Prima di pagarla, verificate i vostri lotti di pagamento e l’estratto conto.
+supplier-invoices-held-cancelled-batch-reconcile = Apri la riconciliazione
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annulla il pagamento

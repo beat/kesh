@@ -3772,6 +3772,10 @@ supplier-invoices-cancel-blocked-period-locked = This invoice's purchase entry i
 supplier-invoices-cancel-blocked-in-payment-batch = This invoice is part of a payment batch in progress: cancel the batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch.
 supplier-invoices-pay-in-batch = Awaiting payment in batch no. { $batch } (execution on { $date }). To pay it on its own, cancel this batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch. If the bank executed it, confirm the batch.
 supplier-invoices-pay-in-batch-link = Open batch no. { $batch }
+supplier-invoices-held-cancelled-batch = Payment batch no. { $batch }, cancelled, still holds this invoice: the bank may have received its file. Check your e-banking and your bank statement before paying the invoice or changing its amount.
+supplier-invoices-held-cancelled-batch-debited = Payment batch no. { $batch }, cancelled, still holds this invoice: its debit is on your bank statement. Do not pay it a second time: settle it through bank reconciliation.
+supplier-invoices-held-cancelled-batch-unknown = Kesh could not check whether a cancelled payment batch holds this invoice. Before paying it, check your payment batches and your bank statement.
+supplier-invoices-held-cancelled-batch-reconcile = Open reconciliation
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Cancel the settlement

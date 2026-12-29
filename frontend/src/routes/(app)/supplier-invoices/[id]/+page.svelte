@@ -90,6 +90,10 @@
 		SUPPLIER_DUPLICATE_CODES,
 		type DuplicateRefusal,
 	} from '$lib/features/supplier-invoices/supplier-invoice-form';
+	import {
+		findCancelledBatchHold,
+		type CancelledBatchHold,
+	} from '$lib/features/payment-batches/cancelled-batch-hold';
 	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
@@ -199,6 +203,57 @@
 	}
 	let loading = $state(true);
 	let errorMsg = $state('');
+
+	/**
+	 * #2342 — le lot annulé qui retient encore la facture : son fichier a pu partir à la banque.
+	 * Relu à chaque lecture d'une facture à payer ou en brouillon, sans lot en cours ;
+	 * `'unknown'` si la lecture des lots échoue.
+	 */
+	let cancelledBatchHold = $state<CancelledBatchHold | 'unknown' | null>(null);
+	let lectureDuLotAnnule = 0;
+	$effect(() => {
+		const f = invoice;
+		const lecture = ++lectureDuLotAnnule;
+		if (!f || (f.status !== 'open' && f.status !== 'draft') || f.openPaymentBatch) {
+			cancelledBatchHold = null;
+			return;
+		}
+		findCancelledBatchHold(f.id).then(
+			(r) => {
+				if (lecture === lectureDuLotAnnule) cancelledBatchHold = r;
+			},
+			() => {
+				if (lecture === lectureDuLotAnnule) cancelledBatchHold = 'unknown';
+			},
+		);
+	});
+
+	/** L'avis du lot annulé qui retient la facture. */
+	function cancelledBatchHoldText(hold: CancelledBatchHold | 'unknown'): string {
+		if (hold === 'unknown') {
+			return i18nMsg(
+				'supplier-invoices-held-cancelled-batch-unknown',
+				"Kesh n'a pas pu contrôler si un lot de paiement annulé retient cette facture. Avant de la payer, vérifiez vos lots de paiement et votre relevé.",
+			);
+		}
+		return hold.debitOnStatement
+			? i18nMsg(
+					'supplier-invoices-held-cancelled-batch-debited',
+					'Le lot de paiement n° { $batch }, annulé, retient encore cette facture : son débit figure sur votre relevé. Ne la payez pas une seconde fois : réglez-la par la réconciliation bancaire.',
+					{ batch: hold.batchId },
+				)
+			: i18nMsg(
+					'supplier-invoices-held-cancelled-batch',
+					"Le lot de paiement n° { $batch }, annulé, retient encore cette facture : la banque a pu recevoir son fichier. Vérifiez votre e-banking et votre relevé avant de payer la facture ou de changer son montant.",
+					{ batch: hold.batchId },
+				);
+	}
+
+	function openBatchLabel(batchId: number): string {
+		return i18nMsg('supplier-invoices-pay-in-batch-link', 'Ouvrir le lot n° { $batch }', {
+			batch: batchId,
+		});
+	}
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
@@ -1208,6 +1263,27 @@
 			{/if}
 		</div>
 	{/if}
+	{#if cancelledBatchHold}
+		<div
+			class="mb-6 space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+			role="note"
+			data-testid="supplier-invoice-cancelled-batch-hold"
+		>
+			<p>{cancelledBatchHoldText(cancelledBatchHold)}</p>
+			{#if cancelledBatchHold !== 'unknown'}
+				<p class="flex flex-wrap gap-4">
+					<a class="underline" href="/payment-batches/{cancelledBatchHold.batchId}">
+						{openBatchLabel(cancelledBatchHold.batchId)}
+					</a>
+					{#if cancelledBatchHold.debitOnStatement}
+						<a class="underline" href="/reconciliation">
+							{i18nMsg('supplier-invoices-held-cancelled-batch-reconcile', 'Ouvrir la réconciliation')}
+						</a>
+					{/if}
+				</p>
+			{/if}
+		</div>
+	{/if}
 	<!-- Revue P1 (E-1 = A-6) : les refus des gestes du cycle se rendent HORS des blocs de
 	     statut — un refus d'écran périmé relit la facture, dont le statut a changé, et le
 	     motif doit rester lisible quel que soit l'état relu. Chaque geste efface ceux d'avant
@@ -1505,9 +1581,7 @@
 				)}
 			</p>
 			<a class="underline" href="/payment-batches/{invoice.openPaymentBatch.id}">
-				{i18nMsg('supplier-invoices-pay-in-batch-link', 'Ouvrir le lot n° { $batch }', {
-					batch: invoice.openPaymentBatch.id,
-				})}
+				{openBatchLabel(invoice.openPaymentBatch.id)}
 			</a>
 		</div>
 	{:else if invoice.status === 'open'}
