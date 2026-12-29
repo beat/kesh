@@ -643,3 +643,39 @@ describe('liste du journal — « Nouvelle écriture » selon le rôle (#2340)',
 	});
 });
 
+// #2341 — un filtre qui ne laisse rien ne dit pas « aucune écriture saisie ».
+describe('liste du journal — liste vidée par un filtre (#2341)', () => {
+	const SAISIE = "Aucune écriture saisie pour l'instant";
+	const vide = { items: [], total: 0, offset: 0, limit: 50 };
+	afterEach(() => {
+		adresse.url = new URL('http://localhost/journal-entries');
+	});
+
+	it.each(['description=loyer', 'amountMin=10', 'dateTo=2026-01-31', 'journal=OD', 'accountId=10'])(
+		'%s : le message du filtre ; « Effacer les filtres » rend la liste',
+		async (filtre) => {
+			adresse.url = new URL(`http://localhost/journal-entries?${filtre}`);
+			fetchEntriesMock.mockResolvedValueOnce(vide);
+			const { container, findByText } = render(Page);
+			const effacer = await findByText('Effacer les filtres');
+			expect(container.textContent).toContain('Aucune écriture ne correspond à ces filtres.');
+			expect(container.textContent).not.toContain(SAISIE);
+			await fireEvent.click(effacer);
+			await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+			const [cle] = filtre.split('=');
+			expect((fetchEntriesMock.mock.calls.at(-1)![0] as Record<string, unknown>)[cle]).toBeUndefined();
+		},
+	);
+
+	it('sans filtre, ou avec une borne refusée qui n’est pas appliquée : « aucune écriture saisie »', async () => {
+		for (const recherche of ['', '?amountMin=1.250']) {
+			adresse.url = new URL(`http://localhost/journal-entries${recherche}`);
+			fetchEntriesMock.mockResolvedValueOnce(vide);
+			const { container } = render(Page);
+			await waitFor(() => expect(container.textContent).toContain(SAISIE));
+			expect(container.textContent).not.toContain('ne correspond à ces filtres');
+			cleanup();
+		}
+	});
+});
+

@@ -191,6 +191,19 @@
 		}
 	}
 
+	/** #2341 — un filtre appliqué ; une borne de montant refusée, non envoyée, n'en est pas un. */
+	const filtered = $derived(
+		!!(
+			description ||
+			amountBound(amountMin) ||
+			amountBound(amountMax) ||
+			dateFrom ||
+			dateTo ||
+			journalFilter ||
+			accountFilter !== null
+		)
+	);
+
 	async function loadFiltered() {
 		loadError = '';
 		const seq = ++loadSeq;
@@ -730,6 +743,16 @@
 					</Button>
 				{/snippet}
 			</Notice>
+		{:else if entries.length === 0 && filtered}
+			<!-- #2341 — des écritures existent peut-être : c'est le filtre qui n'en laisse aucune. -->
+			<div class="flex flex-wrap items-center gap-3" data-testid="journal-entries-empty-filtered">
+				<p class="text-sm text-muted-foreground">
+					{i18nMsg('journal-entries-empty-filtered', 'Aucune écriture ne correspond à ces filtres.')}
+				</p>
+				<Button type="button" variant="outline" size="sm" onclick={resetFilters}>
+					{i18nMsg('journal-entries-filter-clear', 'Effacer les filtres')}
+				</Button>
+			</div>
 		{:else if entries.length === 0}
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-empty-list', "Aucune écriture saisie pour l'instant")}
