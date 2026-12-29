@@ -6,7 +6,7 @@ Status: review
 
 | Issue | Sujet | Verdict |
 |---|---|---|
-| #549 | harnais des tests recopié | corrigée en partie (`refs`) : 21 fichiers branchés, le reste plus bas |
+| #549 | harnais des tests recopié | corrigée en partie (`refs`) : 25 fichiers branchés, le reste plus bas |
 | #794 | prompts du serveur MCP, huit points | corrigée, sauf le point 7 (question 2) |
 | #2031 | nom de la liste des absences admises | corrigée |
 | #2222 | garde des noms de trois lettres | corrigée pour les catalogues (`refs`, question 1) |
@@ -32,7 +32,7 @@ Status: review
 
 **Phrase demandée au manuel** (suite de la fiche 125-10) : chapitre *Facturation*, § *Le code TVA d'une ligne*.
 
-**#549.** `crates/kesh-api/tests/common/harnais.rs` porte la configuration, le serveur et le jeton. Les 21 fichiers branchés en avaient une copie identique. Quatre autres copies identiques restent, parce que d'autres lots modifient ces fichiers : `reconciliation_e2e`, `reconciliation_group_e2e`, `credit_card_e2e`, `bank_accounts_e2e`. Il reste 46 fichiers avec leur propre `forge_jwt`, dont ces quatre ; beaucoup diffèrent par l'horloge, les messages traduits ou le délai de la base. Ils se branchent au fil des stories qui les touchent.
+**#549.** `crates/kesh-api/tests/common/harnais.rs` porte la configuration, le serveur et le jeton. Les 21 fichiers branchés en avaient une copie identique. À la réunion des lots, quatre autres fichiers à copie identique y sont branchés : `reconciliation_e2e`, `reconciliation_group_e2e`, `credit_card_e2e`, `bank_accounts_e2e`. Il reste 42 fichiers avec leur propre `forge_jwt` ; beaucoup diffèrent par l'horloge, les messages traduits ou le délai de la base. Ils se branchent au fil des stories qui les touchent.
 
 **#1086.** Mesure : 335 messages français portent des guillemets. Leur texte est répété en repli sur environ 930 lignes de code, et des centaines de lignes de test le comparent. Modifier le catalogue aurait donc touché tout le dépôt. Les espaces deviennent insécables quand Kesh compose le dictionnaire de l'écran (`I18nBundle::all_messages`), en français seulement ; tout message futur en profite. Test : `guillemets_du_dictionnaire_francais_insecables`. **Reste** : les textes que le serveur compose lui-même (messages d'erreur, PDF, courriels, exports), les textes de repli, et les autres langues.
 
