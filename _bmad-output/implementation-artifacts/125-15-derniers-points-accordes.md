@@ -52,7 +52,7 @@ L'état de l'assistant porte `resetEnabled`, vrai si `KESH_PRODUCTION_RESET` est
 
 - Rust, premier essai groupé : 233 tests, 231 verts. Deux rouges, corrigés dans les tests seuls : la liste des lectures de l'environnement (`configuration_transmise`), et la place du `limit` dans le compte d'un client. Second essai sur ces deux seuls points : tous verts.
 - Rouge sans le correctif : joué à l'écran pour c, d, e et h (la bannière) ; **non joué au serveur** pour a et h.
-- Écran : tests des dossiers touchés verts, `npm run check` sans erreur, `lint-i18n-ownership` vert, `i18n-keys` vert sans changer de compteur.
+- Écran : tests des dossiers touchés verts, `npm run check` sans erreur, `lint-i18n-ownership` vert, `i18n-keys` vert. La mention « archivé » aux capitaux propres, ajoutée après la relecture, porte `sitesTotal` de 6828 à 6829.
 - Après la relecture : écran 303 verts sur les sept fichiers touchés ou voisins, dont trois rouges sans le correctif ; test de la taille de page rejoué, vert ; `npm run check` sans erreur.
 - Suite complète, clippy et E2E : non lancés.
 

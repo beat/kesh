@@ -2140,7 +2140,8 @@ const ATTENDU = {
 	// montants TVA comprise en TDFN et au forfait.
 	// Reprise du lot 3B (points T1 à T6) : − 2 + 2, total inchangé.
 	// Reprise du lot 3B dans l’Epic 125.
-	sitesTotal: 6828,
+	// Story 125-15 (#1527) : + 1 = **6829**, « archivé » aux capitaux propres du bilan.
+	sitesTotal: 6829,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
