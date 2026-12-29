@@ -3819,7 +3819,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 			expect(c?.value).toContain('6960');
 			return c;
 		})) as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await fireEvent.input(champ, { target: { value: '6900' } });
 		const option = (await view.findAllByRole('option')).find((o) => o.textContent?.includes('6900'));
 		await fireEvent.mouseDown(option as HTMLElement);

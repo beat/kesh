@@ -53,7 +53,7 @@ function compte(id: number, number: string): AccountResponse {
 /** Choisit le seul compte proposé dans `racine`, avec le vrai champ. */
 async function choisir(racine: ParentNode) {
 	const champ = racine.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-	await fireEvent.focus(champ);
+	await fireEvent.click(champ);
 	const option = await waitFor(() => {
 		const o = racine.querySelector<HTMLElement>('[role="option"]');
 		expect(o).not.toBeNull();

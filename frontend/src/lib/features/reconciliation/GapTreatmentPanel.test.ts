@@ -134,7 +134,7 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		const b = r.getByTestId('gap-panel-confirm') as HTMLButtonElement;
 		expect(b.disabled).toBe(true);
 		const c = champ() as HTMLInputElement;
-		await fireEvent.focus(c);
+		await fireEvent.click(c);
 		await fireEvent.input(c, { target: { value: '6900' } });
 		const option = (await r.findAllByRole('option')).find((o) => o.textContent?.includes('6900'));
 		await fireEvent.mouseDown(option as HTMLElement);
@@ -204,7 +204,7 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		const { r, onCancel } = monter(proposal('99.97'));
 		await waitFor(() => expect(champ()?.value).toContain('6960'));
 		const c = champ() as HTMLInputElement;
-		await fireEvent.focus(c);
+		await fireEvent.click(c);
 		await fireEvent.input(c, { target: { value: texte } });
 		expect(r.queryAllByRole('option')).toHaveLength(options);
 		await fireEvent.keyDown(c, { key: 'Escape' });

@@ -11,9 +11,8 @@
 	} from '$lib/features/accounts/accounts.types';
 	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
-	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 	import { CLASSE_CADRE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
@@ -172,8 +171,6 @@
 	const loadFailedMsgId = `account-load-failed-${uid}`;
 	/** Liste des propositions et ses options, désignées par `aria-controls` et `aria-activedescendant` (#1168). */
 	const listboxId = `account-listbox-${uid}`;
-	/** Phrase « liste coupée », sous la liste (#998). */
-	const truncatedMsgId = `account-truncated-${uid}`;
 	const optionId = (accountId: number) => `account-opt-${uid}-${accountId}`;
 
 	// ── LE TEXTE AFFICHÉ EST DÉRIVÉ DE LA VALEUR, PLUS UN ÉTAT MUTABLE ────────
@@ -334,29 +331,37 @@
 		});
 	});
 
-	/** Au plus ce nombre de comptes sous le champ ; au-delà, la liste le dit (#998). */
-	const MAX_SHOWN = 20;
+	/**
+	 * Texte comparé : minuscules, et tout tiret (trait d'union, demi-cadratin, cadratin) ramené à
+	 * « - » entre deux espaces. « 3200 - Honoraires » retrouve « 3200 — Honoraires » (#1185).
+	 */
+	const comparable = (texte: string) =>
+		texte
+			.toLowerCase()
+			.replace(/\s*[\u2010-\u2015\u2212-]+\s*/g, ' - ')
+			.trim();
 
-	/** Les comptes qui répondent à la saisie, tous. */
-	const matching = $derived.by(() => {
+	/**
+	 * Les comptes qui répondent à la saisie, **tous** : la liste défile, elle n'est pas coupée
+	 * (#998). Sans saisie, tous les comptes proposables, même si le champ porte déjà un compte :
+	 * la liste ne s'ouvre que sur un geste (#2300), et ce geste demande à voir les choix.
+	 */
+	const filtered = $derived.by(() => {
 		if (loadError) return [];
-		const q = query.trim().toLowerCase();
-		if (q === '') return active;
+		const saisie = (draft ?? '').trim();
+		if (saisie === '') return active;
+		const numero = saisie.toLowerCase();
+		const q = comparable(saisie);
 		return active.filter(
 			(a) =>
-				a.number.toLowerCase().startsWith(q) ||
-				a.name.toLowerCase().includes(q) ||
-				// Story 36-1 (revue P1, E1) : un BROUILLON qui reprend le début du
-				// libellé affiché (« 3200 — Honoraires » retapé, « 3200 — Hon »)
-				// désigne ce compte, au lieu d'un faux « aucun compte ne
-				// correspond ». Sans brouillon, `query` est le libellé affiché :
-				// le champ non touché garde sa liste vide (C-36-1-10).
-				(draft !== null && labelOf(a).toLowerCase().startsWith(q))
+				a.number.toLowerCase().startsWith(numero) ||
+				comparable(a.name).includes(q) ||
+				// Story 36-1 (revue P1, E1) : une saisie qui reprend le début du libellé
+				// affiché (« 3200 — Honoraires » retapé, « 3200 — Hon ») désigne ce
+				// compte, au lieu d'un faux « aucun compte ne correspond ».
+				comparable(labelOf(a)).startsWith(q)
 		);
 	});
-
-	/** Les comptes montrés : les premiers de `matching`. */
-	const filtered = $derived(matching.slice(0, MAX_SHOWN));
 
 	// ── LA DÉSIGNATION (Story 36-1, #1165, D1 principe ii) ───────────────────
 	//
@@ -370,7 +375,7 @@
 	// du brouillon (non son seul caractère blanc : `30`, Échap, `0` doit
 	// redésigner), la suite des identifiants de `filtered` (comptes arrivés,
 	// liste rétrécie) ou `value` (bouton ×, valeur posée par le parent, même
-	// non résoluble) ; réassigné par les flèches, le focus, Échap, le choix et
+	// non résoluble) ; réassigné par les flèches, l'ouverture, Échap, le choix et
 	// le `blur`. Il lit la CHAÎNE des identifiants, jamais le tableau : un
 	// nouveau tableau aux mêmes comptes (rendu du parent) ne doit pas effacer
 	// une désignation faite aux flèches. Écartés : remettre l'index à `-1` dans
@@ -402,13 +407,42 @@
 	$effect(() => {
 		if (accounts.length === 0) return;
 		// L'arrivée de la liste remet l'index à son défaut : les flèches repartent de là.
-		const n = filteredIds === '' ? 0 : filtered.length;
+		void filteredIds;
 		untrack(() => {
 			if (fleches.length === 0) return;
-			if (open) highlightIndex = fleches.reduce((h, f) => apresFleche(h, f, n), highlightIndex);
+			if (open) highlightIndex = fleches.reduce(rangApres, highlightIndex);
 			fleches = [];
 		});
 	});
+
+	let listeEl = $state<HTMLUListElement | null>(null);
+
+	/**
+	 * Ouvre la liste sans rien désigner (#1165) : au clic (#2300) ; la frappe et les flèches
+	 * l'ouvrent elles-mêmes. Le compte déjà choisi est amené en vue, dans la liste seulement
+	 * (`scrollTop` : ni la page ni la fenêtre ne bougent).
+	 */
+	async function ouvrir() {
+		// Mode dégradé : la liste ne doit pas surgir d'elle-même au retour des comptes.
+		if (open || loadError) return;
+		open = true;
+		highlightIndex = -1;
+		if (draft !== null || value === null) return;
+		const choisi = optionId(value);
+		await tick();
+		const option = document.getElementById(choisi);
+		if (listeEl && option) listeEl.scrollTop = option.offsetTop;
+	}
+
+	/**
+	 * Rang désigné après une flèche. Sur un champ qui porte un compte, la première flèche désigne
+	 * ce compte : dans une liste de plusieurs centaines, on part de son choix, et *Entrée* n'y
+	 * change rien.
+	 */
+	function rangApres(rang: number, fleche: Fleche): number {
+		const choisi = rang < 0 && draft === null ? filtered.findIndex((a) => a.id === value) : -1;
+		return choisi >= 0 ? choisi : apresFleche(rang, fleche, filtered.length);
+	}
 
 	/** Une flèche : ouvre la liste et désigne, ou attend les comptes. */
 	function onArrow(e: KeyboardEvent, fleche: Fleche) {
@@ -419,7 +453,7 @@
 			if (!e.repeat && draft === null) fleches.push(fleche);
 			return;
 		}
-		highlightIndex = apresFleche(highlightIndex, fleche, filtered.length);
+		highlightIndex = rangApres(highlightIndex, fleche);
 	}
 
 	/**
@@ -506,9 +540,9 @@
 			// frappe, Échap ferme la liste et s'arrête là — ni le panneau de page (`PagePanel`, qui
 			// lit `defaultPrevented`) ni une fenêtre (bits-ui écoute `document` et ne lit pas
 			// `defaultPrevented` : d'où `stopPropagation`, comme `VatCodeSelect`) ne se ferment, la
-			// saisie n'est pas perdue. `open` seul ne suffit pas (#2230) : un champ intact qui porte
-			// un compte est `open` au focus sans rien montrer, et Échap reste alors à qui l'attend
-			// (le panneau, une fenêtre).
+			// saisie n'est pas perdue. `open` seul ne suffit pas (#2230) : sans compte proposable, un
+			// champ intact est `open` sans rien montrer, et Échap reste alors à qui l'attend (le
+			// panneau, une fenêtre).
 			if (listeVisible || (open && draft !== null)) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -682,11 +716,7 @@
 			title={displayLabel === '' ? undefined : displayLabel}
 			oninput={handleInput}
 			onkeydown={handleKeydown}
-			onfocus={() => {
-				open = true;
-				// Ouvrir n'est pas désigner (#1165).
-				highlightIndex = -1;
-			}}
+			onclick={ouvrir}
 			onblur={handleBlur}
 			{disabled}
 			placeholder={loadError
@@ -706,8 +736,7 @@
 				ariaDescribedby,
 				isInvalid ? invalidMsgId : undefined,
 				showNoMatch ? noMatchMsgId : undefined,
-				loadError ? loadFailedMsgId : undefined,
-				listeVisible && matching.length > filtered.length ? truncatedMsgId : undefined
+				loadError ? loadFailedMsgId : undefined
 			]
 				.filter(Boolean)
 				.join(' ') || undefined}
@@ -810,10 +839,11 @@
 	{/if}
 
 	{#if listeVisible}
-		<!-- `preventDefault` au `mousedown` : un clic sur l'avis ou sur la barre de défilement garde le
-		     focus et la saisie. L'avis est sous la liste, hors d'elle : visible sans défiler (#998). -->
+		<!-- `preventDefault` au `mousedown` : un clic sur la barre de défilement garde le focus et la
+		     saisie (#1081). -->
 		<div class={CLASSE_CADRE} role="presentation" onmousedown={(e) => e.preventDefault()}>
 			<ul
+				bind:this={listeEl}
 				id={listboxId}
 				class="max-h-60 overflow-auto"
 				role="listbox"
@@ -839,7 +869,6 @@
 					</li>
 				{/each}
 			</ul>
-			<TruncatedListNotice id={truncatedMsgId} shown={filtered.length} total={matching.length} />
 		</div>
 	{/if}
 </div>

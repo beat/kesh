@@ -299,7 +299,7 @@ describe('ManualMatchModal — la liste des contreparties (Story 15-6d, Story 34
 			bankLedgerAccountId,
 			onSuccess: () => {},
 		});
-		await fireEvent.focus(getByRole('combobox', { name: 'Compte de contrepartie' }));
+		await fireEvent.click(getByRole('combobox', { name: 'Compte de contrepartie' }));
 		const options = await findAllByRole('option');
 		const numbers = options.map((o) => o.querySelector('.font-mono')?.textContent?.trim() ?? '');
 		unmount();
@@ -352,7 +352,7 @@ describe('ManualMatchModal — compte retiré de la sélection (Story 35-7, AC3)
 	}
 
 	async function choisir(r: Rendu, numero: string): Promise<void> {
-		await fireEvent.focus(champ());
+		await fireEvent.click(champ());
 		await fireEvent.input(champ(), { target: { value: numero } });
 		const option = (await r.findAllByRole('option')).find((o) => o.textContent?.includes(numero));
 		expect(option, `le compte ${numero} doit être proposé`).toBeTruthy();
@@ -425,7 +425,7 @@ describe('ManualMatchModal — avis débiteurs / créanciers (Story 34-3, AC-4)'
 
 	async function choisir(r: Rendu, numero: string): Promise<void> {
 		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		// Saisir le numéro : une fois un compte choisi, le champ montre son libellé, qui filtre
 		// la liste ; l'utilisateur tape pour en changer.
 		await fireEvent.input(champ, { target: { value: numero } });
@@ -551,7 +551,7 @@ describe('ManualMatchModal — soumission rejetée (Story 28-2, B13)', () => {
 			onSuccess: () => {},
 		});
 		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		const options = await r.findAllByRole('option');
 		const frais = options.find((o) => o.textContent?.includes('6810'));
 		expect(frais, 'le compte 6810 doit être proposé').toBeTruthy();
@@ -625,7 +625,7 @@ describe('ManualMatchModal — description sans maxlength (Story 71-2b, #1338, #
 			onSuccess: () => {},
 		});
 		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		const options = await r.findAllByRole('option');
 		const frais = options.find((o) => o.textContent?.includes('6810'));
 		expect(frais, 'le compte 6810 doit être proposé').toBeTruthy();

@@ -44,7 +44,7 @@ function account(id: number, number: string): AccountResponse {
 
 async function pick(index: number, number: string) {
 	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
-	await fireEvent.focus(input);
+	await fireEvent.click(input);
 	const option = screen
 		.getAllByRole('option')
 		.find((o) => (o.textContent ?? '').includes(number));

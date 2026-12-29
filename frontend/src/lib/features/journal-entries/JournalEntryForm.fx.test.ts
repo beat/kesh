@@ -94,7 +94,7 @@ function cache(rate = '0.8846', source = 'afc') {
 
 async function pick(index: number, number: string) {
 	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
-	await fireEvent.focus(input);
+	await fireEvent.click(input);
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
 	await fireEvent.mouseDown(option);
@@ -103,7 +103,7 @@ async function pick(index: number, number: string) {
 
 function optionsOf(index: number): string[] {
 	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
-	void fireEvent.focus(input);
+	void fireEvent.click(input);
 	return screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 }
 
@@ -527,7 +527,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
 		// Le même compte repris dans la liste (frappe, puis choix).
 		const input = screen.getAllByRole('combobox', { name: 'Compte' })[0];
-		await fireEvent.focus(input);
+		await fireEvent.click(input);
 		await fireEvent.input(input, { target: { value: '1022' } });
 		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1022'));
 		expect(option).toBeTruthy();
