@@ -95,7 +95,8 @@ export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
  * Story 118-7 (#2271) — l'**envoi d'une facture par e-mail** l'emploie, **moins deux codes** que la
  * page retire : `SMTP_SEND_FAILED`, qui a sa phrase et garde la fenêtre ouverte, et
  * `PDF_GENERATION_FAILED`, rendu avant tout envoi. La règle large est nécessaire, à la différence des
- * rappels : un 500 ordinaire peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
+ * rappels : une panne du serveur peut suivre un envoi réussi. (Un enregistrement qui échoue se dit,
+ * lui, par le 409 `EMAIL_SENT_NOT_RECORDED`, #2332.)
  *
  * Story 118-3 (#1358) — la **création d'un contact** (carnet d'adresses, panneau « Nouveau
  * fournisseur ») l'emploie aussi : la route enregistre le contact, puis compte ses factures

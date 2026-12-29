@@ -314,8 +314,9 @@ describe('fiche facture — la réponse d’un envoi par e-mail se perd (118-7, 
 		api.sendInvoiceEmail.mockRejectedValueOnce(erreur('EMAIL_SENT_NOT_RECORDED', 409));
 		await envoyer();
 		await fermee();
-		expect(notify.notifyWarning).toHaveBeenCalledTimes(1);
-		expect(notify.notifyError).not.toHaveBeenCalled();
+		// L'avis d'erreur reste affiché jusqu'à sa fermeture ; un avertissement partirait en 6 s.
+		expect(notify.notifyError).toHaveBeenCalledTimes(1);
+		expect(notify.notifyWarning).not.toHaveBeenCalled();
 		expect(notify.notifySuccess).not.toHaveBeenCalled();
 		await waitFor(() => expect(api.getInvoice).toHaveBeenCalledTimes(1));
 		expect(tid('invoice-detail')).not.toBeNull();

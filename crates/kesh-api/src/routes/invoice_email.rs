@@ -960,6 +960,10 @@ async fn envoyer_une_facture(
     let rendered =
         issued_invoice_pdf::get_or_freeze(&ctx, id, issued_invoice_pdf::Usage::Send).await?;
 
+    // La réponse se calcule une première fois AVANT l'envoi : une facture dont les montants ne se
+    // calculent pas est refusée ici, et non une fois l'e-mail parti.
+    InvoiceResponse::from_parts(invoice.clone(), lines.clone(), state.horloge.aujourd_hui())?;
+
     let email = OutgoingEmail {
         to: to.clone(),
         subject: subject.clone(),
@@ -982,14 +986,17 @@ async fn envoyer_une_facture(
     // l'e-mail est PARTI : un échec de marquage ne doit plus se présenter
     // comme un échec d'envoi (review Pass 1 ECH-1/BH-3 — facture supprimée
     // #219 pendant l'envoi → 404 trompeur → renvoi en double par l'appelant).
-    let updated = match invoices::mark_emailed(
-        &state.pool,
-        company.id,
-        id,
-        &to,
-        &subject,
-        current_user.acteur(),
-    )
+    // Le marquage est rejoué sur interblocage ; l'envoi, hors de l'enveloppe, ne l'est jamais.
+    let updated = match kesh_db::retry::retry_on_deadlock("invoices::mark_emailed", || {
+        invoices::mark_emailed(
+            &state.pool,
+            company.id,
+            id,
+            &to,
+            &subject,
+            current_user.acteur(),
+        )
+    })
     .await
     {
         Ok(updated) => updated,

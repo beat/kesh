@@ -847,6 +847,50 @@ async fn envoi_parti_mais_non_marque_est_un_409_avec_trace(pool: MySqlPool) {
     assert_eq!(details["subject"], "Objet");
 }
 
+/// #2332 — un interblocage pendant le marquage : seul le **marquage** est rejoué. L'e-mail part une
+/// fois, la facture est marquée, une seule trace. Le déclencheur lève une 1213 à la première
+/// écriture seulement (compteur MyISAM, que l'annulation n'efface pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn marquage_rejoue_sur_interblocage_sans_renvoyer_l_e_mail(pool: MySqlPool) {
+    let (_, _, invoice_id) = seed_sendable(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    sqlx::raw_sql(
+        "CREATE TABLE t_2332 (n INT NOT NULL) ENGINE = MyISAM; INSERT INTO t_2332 VALUES (0); \
+         CREATE TRIGGER t_2332_interblocage BEFORE UPDATE ON invoices FOR EACH ROW \
+         BEGIN IF NOT (NEW.emailed_at <=> OLD.emailed_at) AND (SELECT n FROM t_2332) = 0 THEN \
+         UPDATE t_2332 SET n = n + 1; \
+         SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'interblocage simulé'; \
+         END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(&token)
+        .json(&json!({ "subject": "Objet", "body": "b" }))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status();
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(statut, 200, "{body}");
+    let leve: i32 = sqlx::query_scalar("SELECT n FROM t_2332")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(leve, 1, "la 1213 a bien été levée, une fois");
+    assert_eq!(mock.sent_emails().len(), 1, "un seul e-mail");
+    assert!(fetch_emailed(&pool, invoice_id).await.0.is_some());
+    assert_eq!(count_audit_emailed(&pool, invoice_id).await, 1);
+    let details = last_audit_emailed_details(&pool, invoice_id).await;
+    assert!(details["recordFailed"].is_null(), "{details}");
+}
+
 /// SMTP non configuré (smtp_ready=false) → 412 SMTP_NOT_CONFIGURED, aucune
 /// capture mock (garde AVANT l'envoi — anti « envoi fantôme » NoopMailer).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -2023,7 +2067,7 @@ async fn send_reminder_batch_smtp_failure_is_per_invoice(pool: MySqlPool) {
     assert_eq!(failed.len(), 2, "les 2 factures échouent individuellement");
     for f in failed {
         assert_eq!(f["errorCode"], "SMTP_SEND_FAILED");
-        // #2275 : un refus certain n'annonce pas de délai dépassé.
+        // #2275 : hors échéance de Kesh, aucun délai dépassé n'est annoncé.
         assert!(f["details"].is_null(), "{f}");
     }
     // Aucun e-mail parti → aucune trace, cohérent avec l'unitaire.

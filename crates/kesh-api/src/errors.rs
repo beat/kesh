@@ -1246,6 +1246,10 @@ pub enum AppError {
     /// [`AppError::ReminderSentButNotRecorded`]. HTTP 409 `EMAIL_SENT_NOT_RECORDED`, i18n key
     /// `error-email-sent-not-recorded`. L'envoi est tracé à l'audit au mieux ; le message ne
     /// l'affirme donc pas.
+    ///
+    /// Une connexion perdue pendant le `COMMIT` peut rendre cette erreur alors que la facture est
+    /// marquée : l'audit porte alors deux entrées, dont une `recordFailed`. « Ne renvoyez pas »
+    /// reste juste, et l'écran relit la facture.
     #[error("E-mail envoyé mais facture non marquée")]
     EmailSentNotRecorded,
 

@@ -1571,9 +1571,11 @@
 					await goto('/invoices');
 					break;
 				// #2332 : l'e-mail est PARTI, la facture existe mais n'est pas marquée
-				// « envoyée » : même message anti-renvoi, sans quitter la fiche.
+				// « envoyée » : même message anti-renvoi, sans quitter la fiche. Avis d'erreur, qui
+				// reste affiché jusqu'à sa fermeture : la fiche relue ne porte rien de l'envoi, et
+				// un avis de 6 s laisserait renvoyer.
 				case 'EMAIL_SENT_NOT_RECORDED':
-					notifyWarning(err.message);
+					notifyError(err.message);
 					sendEmailOpen = false;
 					void rereadAfterGesture();
 					break;
