@@ -5117,7 +5117,7 @@ projects-reassign-nothing = Niente da cambiare: la fattura e le sue registrazion
 projects-reassign-load-error = Non è stato possibile leggere i conti analitici. Riprovare.
 projects-reassign-conflict-reread = Il documento è cambiato nel frattempo. È stato riletto: verificare la scelta, poi salvare di nuovo.
 projects-reassign-conflict-reread-failed = Il documento è cambiato nel frattempo e non è stato possibile rileggerlo: ricaricare la pagina.
-projects-reassign-conflict-already-saved = Il documento è cambiato nel frattempo. Ha già il conto scelto: non c’è nulla da salvare.
+projects-reassign-conflict-already-saved = Il documento è cambiato nel frattempo. Ha già il conto scelto.
 projects-reassign-conflict-other-account = Il documento è cambiato nel frattempo. Il suo conto analitico è ora «{ $name }». Salvare di nuovo per sostituirlo con la propria scelta.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---

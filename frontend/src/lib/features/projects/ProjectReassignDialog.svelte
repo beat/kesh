@@ -121,7 +121,7 @@
 		if (!changed) {
 			return i18nMsg(
 				'projects-reassign-conflict-already-saved',
-				'La pièce a changé entre-temps. Elle porte déjà le compte choisi : il n’y a rien à enregistrer.',
+				'La pièce a changé entre-temps. Elle porte déjà le compte choisi.',
 			);
 		}
 		if (remplacees.length > 0) {

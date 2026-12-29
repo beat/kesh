@@ -799,17 +799,18 @@
 	 */
 	async function submitReassign(choices: ReassignChoice[], acknowledge: boolean) {
 		if (!invoice) return;
+		const versionEnvoyee = invoice.version;
 		const res = await reassignInvoiceProject(
 			invoice.id,
 			choices[0]?.projectId ?? null,
-			invoice.version,
+			versionEnvoyee,
 			acknowledge,
 		);
 		invoice = garderLaVente(res.invoice);
 		clearSettleNotice();
-		// Aucune écriture changée (#1217) : la facture portait déjà ce compte, partout.
+		// La version ne monte que si quelque chose a changé, facture ou écritures (#1217).
 		notifySuccess(
-			res.journalEntryIds.length > 0
+			res.invoice.version !== versionEnvoyee
 				? i18nMsg('projects-reassign-done', 'Compte analytique changé.')
 				: i18nMsg(
 						'projects-reassign-nothing',

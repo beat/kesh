@@ -5122,7 +5122,7 @@ projects-reassign-nothing = Nothing to change: the invoice and its entries alrea
 projects-reassign-load-error = The analytical accounts could not be read. Try again.
 projects-reassign-conflict-reread = The document has changed in the meantime. It has been read again: check your choice, then save again.
 projects-reassign-conflict-reread-failed = The document has changed in the meantime and could not be read again: reload the page.
-projects-reassign-conflict-already-saved = The document has changed in the meantime. It already has the chosen account: there is nothing to save.
+projects-reassign-conflict-already-saved = The document has changed in the meantime. It already has the chosen account.
 projects-reassign-conflict-other-account = The document has changed in the meantime. Its analytical account is now “{ $name }”. Save again to replace it with your choice.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---

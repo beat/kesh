@@ -191,7 +191,7 @@ Une facture client déjà validée peut changer de compte analytique, même pay�
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} changent le compte d'une facture client. % R026
     \item Une clé API en lecture et écriture le change aussi, sauf dans une période close.
     \item La fenêtre propose les comptes actifs, «~— Aucun~», et le compte actuel même s'il est archivé. Kesh refuse tout autre compte archivé. % R027
-    \item \emph{Enregistrer} est toujours actif, même si vous gardez le compte actuel. Kesh remet alors à ce compte les lignes d'écriture qui en portent un autre. Si aucune n'en porte un autre, Kesh le dit et n'écrit rien. % #1217
+    \item \emph{Enregistrer} est toujours actif, même si vous gardez le compte actuel. Kesh remet alors à ce compte les lignes d'écriture qui en portent un autre. Si aucune n'en porte un autre, Kesh le dit et n'écrit rien. Une facture réglée dans un groupe reste refusée dans tous les cas. % #1217
 \end{itemize}
 
 \Needspace{4\baselineskip}

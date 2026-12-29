@@ -789,6 +789,28 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
     reassignMock.mockReset();
   });
 
+  // #1217 : « rien à changer » se lit à la version, non aux seules écritures — la facture
+  // peut changer alors que ses lignes portaient déjà le compte choisi.
+  it.each([
+    { cas: "des écritures changent", version: 4, journalEntryIds: [9], message: "Compte analytique changé." },
+    { cas: "la facture seule change", version: 4, journalEntryIds: [], message: "Compte analytique changé." },
+    {
+      cas: "rien ne change",
+      version: 3,
+      journalEntryIds: [],
+      message: "Rien à changer : la facture et ses écritures portent déjà ce compte.",
+    },
+  ])("avis du changement de compte analytique : $cas", async ({ version, journalEntryIds, message }) => {
+    vi.mocked(notifySuccess).mockClear();
+    reassignMock.mockResolvedValue({ invoice: aRegler({ version }), journalEntryIds });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-reassign-project-button"));
+    await fireEvent.click(await r.findByTestId("project-reassign-save"));
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledTimes(1));
+    expect(notifySuccess).toHaveBeenCalledWith(message);
+    expect(reassignMock).toHaveBeenCalledWith(5, 11, 3, false);
+  });
+
   it("le règlement qui suit part avec la version rendue par le geste (ancienne + 1)", async () => {
     reassignMock.mockResolvedValue({
       invoice: aRegler({ projectId: 12, version: 4 }),

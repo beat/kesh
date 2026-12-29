@@ -5116,7 +5116,7 @@ projects-reassign-nothing = Nichts zu ändern: Die Rechnung und ihre Buchungen t
 projects-reassign-load-error = Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut.
 projects-reassign-conflict-reread = Der Beleg wurde inzwischen geändert. Er wurde neu gelesen: Prüfen Sie Ihre Auswahl und speichern Sie erneut.
 projects-reassign-conflict-reread-failed = Der Beleg wurde inzwischen geändert und konnte nicht neu gelesen werden: Laden Sie die Seite neu.
-projects-reassign-conflict-already-saved = Der Beleg wurde inzwischen geändert. Er trägt das gewählte Konto bereits: Es gibt nichts zu speichern.
+projects-reassign-conflict-already-saved = Der Beleg wurde inzwischen geändert. Er trägt das gewählte Konto bereits.
 projects-reassign-conflict-other-account = Der Beleg wurde inzwischen geändert. Sein analytisches Konto ist jetzt «{ $name }». Speichern Sie erneut, um es durch Ihre Auswahl zu ersetzen.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---

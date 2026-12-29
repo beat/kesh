@@ -302,10 +302,11 @@ describe('ProjectReassignDialog', () => {
 	const enregistrer = (r: Awaited<ReturnType<typeof enConflit>>) =>
 		r.getByTestId('project-reassign-save') as HTMLButtonElement;
 
-	it('409 de version, le choix est déjà enregistré : rien à enregistrer (mutation : « enregistrez de nouveau »)', async () => {
+	it('409 de version, le choix est déjà enregistré : l’avis le dit (mutation : « enregistrez de nouveau »)', async () => {
 		const r = await enConflit(12, '12');
 		expect(message(r)).toContain('Elle porte déjà le compte choisi');
 		expect(message(r)).not.toContain('nregistrez de nouveau');
+		expect(message(r)).not.toContain('rien à enregistrer');
 		// Le bouton reste actif : une ligne d'écriture peut encore diverger (#1217).
 		expect(enregistrer(r).disabled).toBe(false);
 	});
