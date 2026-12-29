@@ -610,6 +610,25 @@ async fn table_de_version_absente_d_une_base_migree_est_refusee(pool: MySqlPool)
     assert!(e.to_string().contains("restaurez une sauvegarde complète"));
 }
 
+/// #921 — la table **et** la ligne de sa migration effacées du registre : les migrations
+/// suivantes, notées réussies, disent que la base n'est pas neuve.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn table_de_version_et_sa_ligne_du_registre_absentes_sont_refusees(pool: MySqlPool) {
+    sqlx::query("DROP TABLE _kesh_version")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let effacees = sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
+        .bind(kesh_db::version::MIGRATION_KESH_VERSION)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(effacees, 1);
+    let lu = check_downgrade_protection(&pool, env!("CARGO_PKG_VERSION")).await;
+    assert!(matches!(lu, Err(VersionError::TableMissing)), "{lu:?}");
+}
+
 /// #921 — la même base, relue depuis une copie de toutes ses tables (un vidage restauré) :
 /// la table de version revient, Kesh démarre et n'a rien à migrer.
 #[sqlx::test(migrator = "kesh_db::MIGRATOR")]

@@ -279,16 +279,17 @@ fn table_absente(e: &sqlx::Error) -> bool {
         .is_some_and(|e| e.number() == 1146))
 }
 
-/// Vrai si `_sqlx_migrations` note [`MIGRATION_KESH_VERSION`] comme **réussie** (#921).
+/// Vrai si `_sqlx_migrations` note comme **réussie** [`MIGRATION_KESH_VERSION`] ou une migration
+/// postérieure (#921) : l'une des deux suffit, même si la ligne de la première a été effacée.
 ///
-/// On regarde cette migration-là, et non « au moins une migration appliquée » : une
+/// On ne se contente pas d'« au moins une migration appliquée » : une
 /// installation neuve interrompue avant elle porte déjà des migrations sans avoir encore la
 /// table, et doit pouvoir reprendre. Une ligne `success = 0` (interruption pendant la
 /// migration) est laissée à `sqlx`, qui la refuse avec son propre message. Table
 /// `_sqlx_migrations` absente ou vide : base neuve. Toute autre erreur est rendue.
-async fn migration_kesh_version_appliquee(pool: &MySqlPool) -> Result<bool, sqlx::Error> {
+async fn table_de_version_attendue(pool: &MySqlPool) -> Result<bool, sqlx::Error> {
     let lue = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM _sqlx_migrations WHERE version = ? AND success = 1",
+        "SELECT COUNT(*) FROM _sqlx_migrations WHERE version >= ? AND success = 1",
     )
     .bind(MIGRATION_KESH_VERSION)
     .fetch_one(pool)
@@ -305,7 +306,7 @@ async fn migration_kesh_version_appliquee(pool: &MySqlPool) -> Result<bool, sqlx
 /// Appelée AVANT `MIGRATOR.run()` au boot — si la table n'existe pas
 /// encore, retourne `Ok(FreshInstall)` et le caller continue (la migration
 /// `_kesh_version.sql` créera la table juste après). Si elle manque **alors que
-/// cette migration est notée appliquée** : `Err(TableMissing)` (#921).
+/// cette migration ou une suivante est notée appliquée** : `Err(TableMissing)` (#921).
 ///
 /// Arguments :
 /// - `pool` : pool MariaDB déjà ouvert.
@@ -328,7 +329,7 @@ pub async fn check_downgrade_protection(
         // À distinguer du cas `RowNotFound` (table présente, row id=1
         // absente — état pathologique géré par le bras suivant).
         Err(ref e) if table_absente(e) => {
-            if migration_kesh_version_appliquee(pool).await? {
+            if table_de_version_attendue(pool).await? {
                 Err(VersionError::TableMissing)
             } else {
                 Ok(DowngradeCheckOutcome::FreshInstall)
