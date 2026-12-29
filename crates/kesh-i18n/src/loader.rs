@@ -18,6 +18,12 @@ fn is_missing_variable_error(err: &FluentError) -> bool {
     )
 }
 
+/// Rend insécables les espaces placées à l'intérieur des guillemets français (#1086) :
+/// un guillemet ne reste plus seul en bout de ligne à l'écran.
+fn guillemets_insecables(texte: &str) -> String {
+    texte.replace("« ", "«\u{a0}").replace(" »", "\u{a0}»")
+}
+
 /// Type alias pour le FluentBundle concurrent (Send + Sync).
 type ConcurrentBundle = fluent_bundle::bundle::FluentBundle<
     FluentResource,
@@ -126,7 +132,10 @@ impl I18nBundle {
 
     /// Retourne toutes les paires clé/valeur pour une locale (sans arguments).
     ///
-    /// Inclut les clés FR-CH en fallback pour les clés manquantes.
+    /// Inclut les clés FR-CH en fallback pour les clés manquantes. Les messages
+    /// français y portent des guillemets à espaces insécables (#1086) : c'est le
+    /// dictionnaire de l'écran. [`Self::format`] garde les espaces du catalogue,
+    /// parce que ses textes partent aussi dans les livres, les exports et l'API.
     pub fn all_messages(&self, locale: &Locale) -> HashMap<String, String> {
         let mut messages = HashMap::new();
 
@@ -168,7 +177,11 @@ impl I18nBundle {
                 if !real_errs.is_empty() {
                     tracing::warn!(key = %key, locale = %locale, "Fluent resolution errors: {:?}", real_errs);
                 }
-                out.insert(key.clone(), value.to_string());
+                let value = match locale {
+                    Locale::FrCh => guillemets_insecables(&value),
+                    _ => value.into_owned(),
+                };
+                out.insert(key.clone(), value);
             }
         }
     }
@@ -205,6 +218,38 @@ mod tests {
     fn load_all_locales() {
         let bundle = I18nBundle::load(&locales_dir()).expect("should load all locales");
         assert_eq!(bundle.bundles.len(), 4);
+    }
+
+    /// #1086 — le dictionnaire français de l'écran n'a plus d'espace ordinaire à
+    /// l'intérieur des guillemets, valeurs à variables comprises ; les autres langues
+    /// et `format` rendent le catalogue tel quel.
+    #[test]
+    fn guillemets_du_dictionnaire_francais_insecables() {
+        let bundle = I18nBundle::load(&locales_dir()).unwrap();
+        let dico = bundle.all_messages(&Locale::FrCh);
+        let fautifs: Vec<_> = dico
+            .iter()
+            .filter(|(_, v)| v.contains("« ") || v.contains(" »"))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(fautifs.is_empty(), "espace ordinaire : {fautifs:?}");
+        let insecables = dico.values().filter(|v| v.contains("«\u{a0}")).count();
+        assert!(insecables > 200, "{insecables} messages à guillemets ?");
+        for (cle, valeur) in &dico {
+            assert_eq!(
+                valeur.replace('\u{a0}', " "),
+                bundle
+                    .format(&Locale::FrCh, cle, None)
+                    .replace('\u{a0}', " "),
+                "{cle} : seules les espaces changent"
+            );
+        }
+        for locale in [Locale::DeCh, Locale::ItCh, Locale::EnCh] {
+            let dico = bundle.all_messages(&locale);
+            for cle in &bundle.keys[&locale] {
+                assert_eq!(dico[cle], bundle.format(&locale, cle, None), "{cle}");
+            }
+        }
     }
 
     #[test]
