@@ -473,6 +473,14 @@ mod tests {
             .await,
             valeur_refusee("lines[0].accountId")
         );
+        // Le guide de l'API cite ce chemin.
+        assert_eq!(
+            refus::<Corps>(&avec(
+                r#"[{"accountId": 1, "debit": "1", "credit": "0", "vat": {"codeId": "recu-42", "role": "base", "group": 1}}]"#
+            ))
+            .await,
+            valeur_refusee("lines[0].vat.codeId")
+        );
         assert_eq!(
             refus::<Corps>(r#"{"journal": "OD"}"#).await,
             "Champ « entryDate » manquant."

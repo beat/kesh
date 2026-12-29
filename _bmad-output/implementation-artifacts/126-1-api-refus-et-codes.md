@@ -31,6 +31,7 @@ Status: review
 - **Rust, vert** : 1800 joués, 1800 passés (`kesh-api` : bibliothèque et dix-sept binaires de test). Les autres essais adaptés par #2156 ont tourné avant son commit : 1341 joués, 1340 passés ; le seul échec, un cas d'essai mal choisi, est corrigé et repassé.
 - **Relecture P1, rouge** : 223 joués, 6 en échec, tous attendus (corps trop gros, corps illisible sur les trois routes, liste des corps en octets, valeur au journal). **Vert** : 1631 joués, 1631 passés (bibliothèque et huit binaires).
 - **Corps aplatis, rouge** (mécanisme neutralisé) : 22 joués, 6 en échec, un par corps et l'essai du gate. **Vert** : 1414 joués, 1414 passés (bibliothèque et neuf binaires).
+- **Revue ciblée du correctif** : 0 au-dessus de LOW dans le code ; 1 MEDIUM au guide de l’API (un `422` périmé sur le type d’un champ de `vat`, corrigé, chemin cité éprouvé), la garde n’admet plus que `champs_aplatis` et dit ses angles morts.
 - **Écran** : 384 joués, 384 passés (dix fichiers qui lisent ces refus) ; `npm run check` 0 erreur, 32 avertissements ; `lint-i18n-ownership` passé.
 - **Non joués** : clippy, parcours Playwright, suite complète. Aucune capture à prendre : aucun écran ne change.
 
