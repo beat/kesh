@@ -3144,7 +3144,8 @@ sous-comptes actifs, désignation, version. `PUT /company/invoice-settings` ne
 refuse plus un compte archivé reconduit à l'identique ; choisir un compte archivé
 reste refusé (`400 VALIDATION_ERROR` ; `400 INACTIVE_OR_INVALID_ACCOUNTS` si
 l'archivage survient pendant l'enregistrement, *(depuis la prochaine release
-planifiée)*).
+planifiée)*). ⚠️ Limite connue : un compte devenu non imputable, ou changé de type, au
+même instant est encore accepté ; l'écriture qui l'emploie est alors refusée.
 
 **Archiver un compte déjà archivé n'écrit rien** *(depuis la prochaine release
 planifiée)*. La version est alors jugée la première : à la version courante, `PUT
