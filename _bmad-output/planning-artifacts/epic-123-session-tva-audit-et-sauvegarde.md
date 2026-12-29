@@ -86,7 +86,6 @@ Stories réunies :
 - **#1841** : ne rien changer à l'`id` des erreurs. Recommandé.
 - **#1347** : `limit` et `offset` facultatifs sur les lignes de `kesh_facture`. Recommandé.
 - **#725** : un délai pour un export ou un import figé. Recommandé, dans une story à part.
-- **Rétention des sauvegardes** : si l'état d'une sauvegarde automatique ne se note jamais, les reprises de chaque heure remplacent les anciennes archives, sauf la dernière complète connue. L'éviter demande une règle neuve.
 - **#669** : ne pas imposer de réglage au serveur tant que la version de MariaDB ne change pas. Recommandé.
 - **#538** : une seule transaction pour la démonstration, le verrou en premier. Recommandé.
 - **#546** : ne rien effacer maintenant. Recommandé.

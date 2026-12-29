@@ -1346,17 +1346,12 @@ async fn tour_lent_n_est_pas_abandonne(pool: MySqlPool) {
 }
 
 /// #725 (2) — l'archive est écrite, son état ne s'enregistre pas : l'erreur remonte,
-/// l'archive reste, et la rétention tourne en protégeant la dernière complète connue.
+/// l'archive reste, et aucune ancienne n'est effacée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn etat_non_enregistre_garde_l_archive_et_la_retention(pool: MySqlPool) {
+async fn etat_non_enregistre_n_efface_aucune_archive(pool: MySqlPool) {
     let i = monter(pool.clone()).await;
     let deposees = i.deposer(5);
     i.retention(2).await;
-    sqlx::query("UPDATE _kesh_backup_schedule SET last_complete_file = ? WHERE id = 1")
-        .bind(&deposees[0])
-        .execute(&pool)
-        .await
-        .unwrap();
     sqlx::raw_sql(
         "CREATE TRIGGER t_123_8_succes BEFORE UPDATE ON _kesh_backup_schedule FOR EACH ROW \
          BEGIN IF NOT (NEW.last_success_file <=> OLD.last_success_file) THEN \
@@ -1368,11 +1363,8 @@ async fn etat_non_enregistre_garde_l_archive_et_la_retention(pool: MySqlPool) {
     let now = instant(0);
     let issue = run_once(&i.state, TestEnv::large(), now, Trigger::Schedule).await;
     assert!(issue.is_err(), "{issue:?}");
-    let mut attendu = vec![
-        deposees[0].clone(),
-        deposees[4].clone(),
-        nom_de_sauvegarde(now),
-    ];
+    let mut attendu = deposees;
+    attendu.push(nom_de_sauvegarde(now));
     attendu.sort();
     assert_eq!(i.noms_auto(), attendu);
     assert_eq!(reglage(&pool).await.last_success_file, None);
