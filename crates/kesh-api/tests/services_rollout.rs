@@ -550,6 +550,80 @@ async fn ac10_c_bornes_et_refus_par_la_route(pool: MySqlPool) {
     );
 }
 
+/// Story 125-15 (b) — ce que `docs/api-external.md` dit d'une taille de page trop grande, liste
+/// par liste : refusée (`None`) ou ramenée au maximum. Sans trois listes, dont la réponse ne
+/// porte pas `limit`, et que leurs propres tests bornent : les propositions
+/// (`reconciliation_e2e`), les candidates du règlement groupé (`effective_limit`) et le grand
+/// livre (`general_ledger`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_page_trop_grande_est_refusee_ou_ramenee_comme_le_dit_le_guide(pool: MySqlPool) {
+    let l = poser_livres(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(l.s.admin_user_id, "Admin", l.s.company_id);
+    let compte = l.compte("1000");
+    let contact = l.contact_id;
+
+    let mut echecs = Vec::new();
+    for (chemin, attendu) in [
+        ("/products?limit=100000".to_string(), None),
+        ("/invoices?limit=100000".to_string(), None),
+        ("/invoices/due-dates?limit=100000".to_string(), None),
+        (
+            "/vat-recoding/lines?from=2026-01-01&to=2026-12-31&limit=100000".to_string(),
+            None,
+        ),
+        (
+            "/vat-recoding/pairings?from=2026-01-01&to=2026-12-31&limit=100000".to_string(),
+            None,
+        ),
+        (
+            format!("/accounts/{compte}/lettering-proposals?limit=100000"),
+            Some(500),
+        ),
+        ("/contacts?limit=100000".to_string(), Some(100)),
+        ("/bank-imports?limit=100000".to_string(), Some(100)),
+        ("/supplier-invoices?limit=100000".to_string(), Some(200)),
+        ("/credit-notes?limit=100000".to_string(), Some(200)),
+        ("/payment-batches?limit=100000".to_string(), Some(200)),
+        (
+            format!("/contacts/{contact}/account?limit=100000"),
+            Some(200),
+        ),
+        ("/bank-profiles?per_page=100000".to_string(), Some(200)),
+        (
+            "/reconciliation/rules?perPage=100000".to_string(),
+            Some(200),
+        ),
+        ("/journal-entries?limit=100000".to_string(), Some(500)),
+        (
+            format!("/accounts/{compte}/open-items?limit=100000"),
+            Some(500),
+        ),
+    ] {
+        let (statut, corps) = get_json(&app, &jwt, &format!("/api/v1{chemin}")).await;
+        let conforme = match attendu {
+            None => {
+                statut == 400
+                    && corps["error"]["code"] == "VALIDATION_ERROR"
+                    && corps["error"]["message"]
+                        .as_str()
+                        .is_some_and(|m| m.contains("limit"))
+            }
+            // Le compte d'un client porte sa page dans `chronology`.
+            Some(max) => {
+                statut == 200 && (corps["limit"] == max || corps["chronology"]["limit"] == max)
+            }
+        };
+        if !conforme {
+            echecs.push(format!(
+                "{chemin} : attendu {attendu:?} ; rendu {statut}, limit {}, {}",
+                corps["limit"], corps["error"]
+            ));
+        }
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
 // ============================================================
 // AC11 (c) — ce que la `Lecture` de test fait d'un verrou
 // ============================================================

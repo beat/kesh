@@ -14,7 +14,8 @@
 	// route est passée dans le bloc `admin_routes`. Le bouton est MASQUÉ et non
 	// désactivé : un contrôle visible mais mort fait chercher la panne du mauvais
 	// côté. Patron `isAdmin` déjà en usage pour la navigation admin-only.
-	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// Masqué aussi quand le serveur le refuserait (`KESH_PRODUCTION_RESET` absent, Story 125-15).
+	let canReset = $derived(authState.currentUser?.role === 'Admin' && onboardingState.resetEnabled);
 
 	function msg(key: string, fallback: string): string {
 		return i18nMsg(key, fallback);
@@ -61,7 +62,7 @@
 	data-testid="demo-banner"
 >
 	<span>{msg('demo-banner-text', 'Instance de démonstration — données fictives')}</span>
-	{#if isAdmin}
+	{#if canReset}
 		<Button variant="outline" size="sm" onclick={() => (showConfirm = true)} data-testid="demo-banner-reset">
 			{msg('demo-banner-reset', 'Réinitialiser pour la production')}
 		</Button>

@@ -4,7 +4,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 
-const { resetDemo, notifyError, toastError, goto } = vi.hoisted(() => ({
+const { resetDemo, notifyError, toastError, goto, etat, session } = vi.hoisted(() => ({
+	etat: { resetEnabled: true },
+	session: { currentUser: { role: 'Admin' } },
 	resetDemo: vi.fn(),
 	notifyError: vi.fn(),
 	toastError: vi.fn(),
@@ -14,10 +16,15 @@ const { resetDemo, notifyError, toastError, goto } = vi.hoisted(() => ({
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
 	// Rend « clé::repli » : le test tient la clé ET le repli français.
 	i18nMsg: (key: string, fallback: string) => `${key}::${fallback}`,
-	onboardingState: { resetDemo }
+	onboardingState: {
+		resetDemo,
+		get resetEnabled() {
+			return etat.resetEnabled;
+		}
+	}
 }));
 vi.mock('$lib/app/stores/auth.svelte', () => ({
-	authState: { currentUser: { role: 'Admin' } }
+	authState: session
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError }));
 vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
@@ -30,6 +37,26 @@ async function cliquerReinitialiser() {
 	await fireEvent.click(getByRole('button', { name: /demo-banner-reset/ }));
 	await fireEvent.click(await findByText(/demo-reset-confirm-ok/));
 }
+
+// Story 125-15 (h) — le bouton que le serveur refuserait n'est pas montré ; la bannière reste.
+describe('DemoBanner — le bouton de réinitialisation', () => {
+	it.each([
+		['Admin', true, true],
+		['Admin', false, false],
+		['Comptable', true, false]
+	])('%s, réglage du serveur %s : bouton montré = %s', (role, resetEnabled, montre) => {
+		session.currentUser.role = role;
+		etat.resetEnabled = resetEnabled;
+		try {
+			const { getByTestId, queryByTestId } = render(DemoBanner);
+			expect(getByTestId('demo-banner').textContent).toContain('Instance de démonstration');
+			expect(queryByTestId('demo-banner-reset') !== null).toBe(montre);
+		} finally {
+			session.currentUser.role = 'Admin';
+			etat.resetEnabled = true;
+		}
+	});
+});
 
 describe('DemoBanner — refus de réinitialiser (#1961)', () => {
 	beforeEach(() => {

@@ -43,6 +43,14 @@ const REINITIALISATION_ACTIVEE = ['1', 'true', 'yes', 'on'].includes(
 
 const REINITIALISATION = '**/api/v1/onboarding/reset';
 
+/** Fait dire à l'état de l'assistant que le réglage est posé : le bouton de la bannière se montre. */
+async function simulerReglagePose(page: Page) {
+	await page.route(/\/api\/v1\/onboarding\/(state|language|mode|seed-demo)$/, async (route) => {
+		const reponse = await route.fetch();
+		await route.fulfill({ response: reponse, json: { ...(await reponse.json()), resetEnabled: true } });
+	});
+}
+
 async function etatServeur(page: Page): Promise<{ stepCompleted: number; isDemo: boolean }> {
 	const ctx = await authedApiContext(page);
 	try {
@@ -85,12 +93,13 @@ test.describe('Onboarding Wizard', () => {
 	});
 
 	test('bannière démo — reset redirige vers onboarding', async ({ page }) => {
+		if (!REINITIALISATION_ACTIVEE) await simulerReglagePose(page);
 		await choisirDemo(page);
 		if (!REINITIALISATION_ACTIVEE) {
 			// Réponse du serveur simulée : `onboarding_e2e.rs` couvre la vraie.
 			await page.route(REINITIALISATION, (route) =>
 				route.fulfill({
-					json: { stepCompleted: 0, isDemo: false, uiMode: null, isStub: true },
+					json: { stepCompleted: 0, isDemo: false, uiMode: null, isStub: true, resetEnabled: true },
 				}),
 			);
 		}
@@ -104,22 +113,21 @@ test.describe('Onboarding Wizard', () => {
 		}
 	});
 
-	test('bannière démo — réglage du serveur absent : le refus le nomme, rien ne change', async ({
+	test('bannière démo — réglage du serveur absent : pas de bouton, et le serveur refuse', async ({
 		page,
 	}) => {
 		test.skip(REINITIALISATION_ACTIVEE, 'KESH_PRODUCTION_RESET est posé : le serveur accepte');
 		await choisirDemo(page);
 
-		const [reponse] = await Promise.all([
-			page.waitForResponse(REINITIALISATION),
-			demanderReinitialisation(page),
-		]);
-
-		expect(reponse.status()).toBe(403);
-		expect((await reponse.json()).error.code).toBe('ONBOARDING_RESET_FORBIDDEN');
-		await expect(page.locator('[data-sonner-toast]')).toContainText('KESH_PRODUCTION_RESET');
-		await expect(page).toHaveURL('/');
-		await expect(page.getByTestId('demo-banner')).toBeVisible();
+		await expect(page.getByTestId('demo-banner-reset')).toHaveCount(0);
+		const ctx = await authedApiContext(page);
+		try {
+			const reponse = await ctx.post('/api/v1/onboarding/reset');
+			expect(reponse.status()).toBe(403);
+			expect((await reponse.json()).error.code).toBe('ONBOARDING_RESET_FORBIDDEN');
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 		expect(await etatServeur(page)).toMatchObject({ stepCompleted: 3, isDemo: true });
 	});
 });

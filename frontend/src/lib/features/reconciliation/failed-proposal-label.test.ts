@@ -650,6 +650,8 @@ describe('failedProposalLabel', () => {
 		expect(calls).toEqual(['reconciliation-failed-dunning-fee-account-not-configured-fees']);
 		expect(label).toContain('20.00');
 		expect(label).toContain('Rappels débiteurs');
+		// Story 125-15 (#1519) : l'apostrophe des milliers, comme le plafond de l'écart.
+		expect(failedProposalLabel('DUNNING_FEE_ACCOUNT_NOT_CONFIGURED', { fees: '1234.50' })).toContain('1’234.50');
 	});
 
 	it('RECONCILIATION_FEE_AMOUNT_NOT_EXACT renvoie au règlement depuis la fiche de la facture', () => {

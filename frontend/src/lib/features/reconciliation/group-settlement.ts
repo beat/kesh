@@ -26,6 +26,7 @@
  * compte proposé ; `settleWithLoss` enchaîne les gestes existants de la perte. Le seuil ne
  * joue qu'ici : le serveur ne le lit jamais.
  */
+import Big from 'big.js';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
 	getInvoice,
@@ -34,6 +35,7 @@ import {
 	writeOffInvoice,
 } from '$lib/features/invoices/invoices.api';
 import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
+import { formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError, SESSION_RENEWAL_TIMEOUT } from '$lib/shared/utils/api-error';
 import { getLinkCandidates, linkTransaction } from './reconciliation.api';
@@ -70,6 +72,9 @@ function abs(u: bigint): bigint {
  * Des unités en texte, à `decimals` décimales (2 ou 4), sans signe pour un montant positif ou
  * nul, `-` devant un montant négatif. À deux décimales, la fraction sous le centime est
  * **arrondie** (demi en s'éloignant de zéro) — l'appelant n'y passe que des multiples de 100.
+ *
+ * Sans séparateur de milliers : c'est la forme qu'on envoie au serveur ou qu'on relit. Pour
+ * l'écran, `displayUnits`.
  */
 export function formatUnits(units: bigint, decimals: 2 | 4 = 2): string {
 	const negative = units < 0n;
@@ -80,24 +85,34 @@ export function formatUnits(units: bigint, decimals: 2 | 4 = 2): string {
 	return `${negative && a !== 0n ? '-' : ''}${whole.toString()}.${frac}`;
 }
 
-/** Comme `formatUnits`, avec `+` devant un montant strictement positif (l'arrondi signé). */
+/** Comme `formatUnits`, à l'écriture suisse de l'écran : « 1’234.50 » (#1519). */
+export function displayUnits(units: bigint, decimals: 2 | 4 = 2): string {
+	return formatSwissAmount(new Big(formatUnits(units, decimals)), decimals);
+}
+
+/** Comme `displayUnits`, avec `+` devant un montant strictement positif (l'arrondi signé). */
 export function formatSignedUnits(units: bigint, decimals: 2 | 4 = 4): string {
-	return units > 0n ? `+${formatUnits(units, decimals)}` : formatUnits(units, decimals);
+	return units > 0n ? `+${displayUnits(units, decimals)}` : displayUnits(units, decimals);
 }
 
 /**
  * Le reste dû d'une facture tel que l'écran l'affiche : **brut** (quatre décimales) s'il porte
  * une fraction de centime, au centime sinon — la somme affichée est alors celle qui est
- * comparée (fiche, D3).
+ * comparée (fiche, D3). À l'écriture suisse ; un texte illisible reste tel quel.
  */
 export function displayDue(raw: string): string {
 	const u = parseUnits(raw);
-	return u === null ? raw : formatTotal(u);
+	return u === null ? raw : displayTotal(u);
 }
 
-/** Un montant en unités, au centime s'il n'a pas de fraction de centime, brut sinon. */
-export function formatTotal(units: bigint): string {
-	return units % CENTIME === 0n ? formatUnits(units, 2) : formatUnits(units, 4);
+/** Deux décimales, ou quatre si le montant porte une fraction de centime. */
+function decimalsOf(units: bigint): 2 | 4 {
+	return units % CENTIME === 0n ? 2 : 4;
+}
+
+/** Un montant en unités pour l'écran, au centime s'il n'a pas de fraction de centime, brut sinon. */
+export function displayTotal(units: bigint): string {
+	return displayUnits(units, decimalsOf(units));
 }
 
 /** `d` décomposé : frais de rappel encaissés, écart au centime `e` et arrondi `r = d − e`. */
@@ -598,7 +613,9 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 	const shown = parseUnits(input.displayedAmountDue);
 	if (paid === null || shown === null) return { status: 'unconfirmed' };
 	const amount = formatUnits(abs(paid));
-	const remaining = formatTotal(shown - abs(paid));
+	const left = shown - abs(paid);
+	// Sans séparateur : `writeOffAfterPayment` le relit.
+	const remaining = formatUnits(left, decimalsOf(left));
 
 	// (1) Relecture : `version` et reste dû, égal à l'affiché à l'unité près.
 	const reading = await readInvoiceDue(invoiceId, (due) => due === shown);
@@ -659,7 +676,7 @@ export function amountChangedText(remaining: string, amountDue: string): string 
 	return i18nMsg(
 		'reconciliation-group-loss-amount-changed',
 		'Paiement enregistré, mais le reste dû de la facture a changé : { $amountDue } au lieu de { $amount }. Rien n’a été passé en perte ; vérifiez ses règlements depuis sa fiche avant de solder le reste.',
-		{ amountDue: displayDue(amountDue), amount: remaining },
+		{ amountDue: displayDue(amountDue), amount: displayDue(remaining) },
 	);
 }
 

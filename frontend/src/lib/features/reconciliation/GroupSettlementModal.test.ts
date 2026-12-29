@@ -355,14 +355,32 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 
 	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
 	// décomposition manque et le montant du relevé se rend par `displayDue` : la notation de la
-	// fenêtre (sans séparateur des milliers, D8) et la forme de la branche décomposée (`|montant|`,
+	// fenêtre (l'apostrophe des milliers, #1519) et la forme de la branche décomposée (`|montant|`,
 	// sans le signe du débit).
 	it('montant du relevé sans décomposition : notation de la fenêtre, valeur absolue', async () => {
 		serve([inv(12, '??'), inv(15, '300.0000', 'Autre SàRL')]);
 		const { r } = monter(proposal('-1450.00'));
 		await r.findAllByTestId('group-result-row');
 		await ajouter(r, 12);
-		expect(texte(r, 'group-transaction-amount')).toBe('1450.00');
+		expect(texte(r, 'group-transaction-amount')).toBe('1’450.00');
+	});
+
+	// Story 125-15 (#1519) : résultats, factures imputées, relevé, total et écart, tous pareils.
+	it('au-delà de mille francs, tous les montants portent l’apostrophe des milliers', async () => {
+		serve([inv(12, '1234.5000'), inv(15, '2000.0000', 'Autre SàRL')]);
+		const { r } = monter(proposal('4500.00'));
+		const lignes = await r.findAllByTestId('group-result-row');
+		expect(lignes[0].textContent).toContain('1’234.50');
+		await ajouter(r, 12);
+		await ajouter(r, 15);
+		expect(texte(r, 'group-tx-summary')).toContain('4’500.00');
+		expect(r.getAllByTestId('group-imputed-due').map((x) => x.textContent?.trim())).toEqual([
+			'1’234.50',
+			'2’000.00',
+		]);
+		expect(texte(r, 'group-transaction-amount')).toBe('4’500.00');
+		expect(texte(r, 'group-total-imputed')).toBe('3’234.50');
+		expect(texte(r, 'group-gap')).toContain('1’265.50');
 	});
 
 	it('une facture ajoutée part dans exclude et quitte les résultats ; retirée, elle y revient', async () => {

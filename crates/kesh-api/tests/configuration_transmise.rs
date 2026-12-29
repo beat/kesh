@@ -1488,7 +1488,13 @@ const EMPLACEMENTS_AUTORISES: &[Autorisation] = &[
         Forme::Exacte("env_nonempty ( name )"),
         1,
     ),
-    autorise(ONBOARDING, "reset", "env_flag_enabled", Forme::Litteral, 1),
+    autorise(
+        ONBOARDING,
+        "production_reset_enabled",
+        "env_flag_enabled",
+        Forme::Litteral,
+        1,
+    ),
     // Story 49-1b (#1242) — le comparateur du rendu des PDF, module de la seule feature
     // de test `test-support` ([`FEATURES_DE_TEST`]), lit le mode de ses tests de
     // capture (`KESH_REFERENCES`, [`VARIABLES_DE_TEST`]). Gelé depuis la capture des

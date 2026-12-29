@@ -29,6 +29,7 @@
 		NO_CHOICE,
 		accountLabelOf,
 		effectiveDifferenceAccount,
+		displayUnits,
 		formatUnits,
 		loadDifferenceAccountContext,
 		prefillAccount,
@@ -219,7 +220,7 @@
 					{i18nMsg(
 						'reconciliation-group-loss-notice',
 						'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
-						{ amount: formatUnits(-gap), account: accountLabel(ctx.designated.badDebtAccountId) },
+						{ amount: displayUnits(-gap), account: accountLabel(ctx.designated.badDebtAccountId) },
 					)}
 				</p>
 			{/if}

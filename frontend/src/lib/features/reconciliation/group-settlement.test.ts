@@ -11,6 +11,7 @@ import {
 	candidateNumber,
 	decompose,
 	displayDue,
+	displayUnits,
 	effectiveDifferenceAccount,
 	enoughInvoices,
 	gapTreatment,
@@ -118,6 +119,16 @@ describe('parseUnits / formatUnits', () => {
 		expect(displayDue('500.0000')).toBe('500.00');
 		expect(displayDue('10.0050')).toBe('10.0050');
 		expect(displayDue('300.00')).toBe('300.00');
+	});
+
+	// Story 125-15 (#1519) : l'écran groupe les milliers, la forme envoyée au serveur jamais.
+	it('à l’écran, l’apostrophe des milliers ; `formatUnits`, sans séparateur', () => {
+		expect(displayUnits(12_345_000n)).toBe('1’234.50');
+		expect(displayDue('1234.5000')).toBe('1’234.50');
+		expect(displayDue('-1234.5050')).toBe('-1’234.5050');
+		expect(displayDue('illisible')).toBe('illisible');
+		expect(formatSignedUnits(12_345_000n, 2)).toBe('+1’234.50');
+		expect(formatUnits(12_345_000n)).toBe('1234.50');
 	});
 });
 
@@ -550,6 +561,17 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		});
 		expect(mocks.linkTransaction).toHaveBeenCalledWith(77, 2);
 		expect(mocks.writeOffInvoice).toHaveBeenCalledWith(5, { nature: 'bad_debt', settledOn: '2026-03-05', version: 4 });
+	});
+
+	// Story 125-15 (#1519) : les montants envoyés et relus restent sans séparateur de milliers.
+	it('au-delà de mille francs : montants envoyé et relu sans apostrophe', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice
+			.mockResolvedValueOnce({ amountDue: '3000.00', version: 3 })
+			.mockResolvedValueOnce({ amountDue: '1500.00', version: 4 });
+		const gros = { ...input, transaction: { ...tx, amount: '1500.00' }, displayedAmountDue: '3000.0000' };
+		expect(await settleWithLoss(gros)).toEqual({ status: 'done' });
+		expect(mocks.settleInvoice.mock.calls[0][1].amount).toBe('1500.00');
 	});
 
 	it('sans date de valeur : la date de comptabilisation', async () => {

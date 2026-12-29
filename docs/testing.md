@@ -595,6 +595,8 @@ périmés ; aucun ne montrait un défaut de Kesh.
   le serveur refuse (`403`), et l'écran le dit. La réponse acceptée y est désormais simulée, et un test neuf
   vérifie le vrai refus. **Pour jouer la vraie réinitialisation**, poser `KESH_PRODUCTION_RESET=true` au serveur
   **et** au runner ; le test du refus est alors ignoré.
+  *(Annoté le 2026-12-29, Story 125-15 : sans le réglage, l'écran ne montre plus le bouton ; le test du refus
+  appelle la route.)*
 
 ⏰ **Note historique — la KF-077 ([#2225]) et la KF-069 (#2013), corrigées par la Story 124-1, le 2026-12-28.**
 Le `page.goto('/login')` d'une spec était par moments interrompu par une navigation vers
