@@ -1384,7 +1384,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 51] = [
+        const EXEMPTEES: [&str; 52] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1453,6 +1453,8 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // #2257 : de même, une pièce validée après la transition.
+            "invoices-warning-transition-to-reconfirm-validated",
             // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
             "accounts-archive-usages-closed-banks",
             // Story 123-7 : rouvrir une RÈGLE d'affectation, non un exercice.
@@ -1556,7 +1558,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 51] = [
+        const EXEMPTEES: [&str; 52] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1621,6 +1623,8 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // #2257 : de même, une pièce validée après la transition.
+            "invoices-warning-transition-to-reconfirm-validated",
             // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
             "accounts-archive-usages-closed-banks",
             // Story 123-7 : rouvrir une RÈGLE d'affectation, non un exercice.
