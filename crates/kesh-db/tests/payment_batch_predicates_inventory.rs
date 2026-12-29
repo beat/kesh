@@ -28,7 +28,11 @@ use std::path::{Path, PathBuf};
 /// Les sites de niveau lot admis pour `status = 'generated'` sans `pb.` :
 /// `(fichier relatif à crates/, fonction englobante)`.
 const SITES_DE_NIVEAU_LOT: &[(&str, &str)] = &[
-    ("kesh-db/src/repositories/bank_accounts.rs", "close_in_tx"),
+    // La garde de la clôture et de l'archivage (#2347), une seule fonction.
+    (
+        "kesh-db/src/repositories/bank_accounts.rs",
+        "count_open_payment_batches_in_tx",
+    ),
     (
         "kesh-db/src/repositories/payment_batches.rs",
         "confirm_batch",
