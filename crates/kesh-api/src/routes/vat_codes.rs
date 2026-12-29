@@ -245,7 +245,7 @@ pub struct VatCodeBody {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateVatCodeBody {
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]
     pub fields: VatCodeBody,
     pub version: i32,
 }

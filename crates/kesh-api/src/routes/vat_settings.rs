@@ -304,7 +304,7 @@ pub struct RegistrationFieldsBody {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateRegistrationBody {
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]
     pub fields: RegistrationFieldsBody,
     #[serde(default)]
     pub reason: Option<String>,
@@ -314,7 +314,7 @@ pub struct CreateRegistrationBody {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateRegistrationBody {
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "crate::extractors::champs_aplatis")]
     pub fields: RegistrationFieldsBody,
     pub version: i32,
     #[serde(default)]
