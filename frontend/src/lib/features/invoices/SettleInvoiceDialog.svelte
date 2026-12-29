@@ -30,7 +30,7 @@
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { withoutCreditCards } from '$lib/features/bank-accounts/credit-card';
 	import { withoutProviders } from '$lib/features/bank-accounts/provider';
-	import { dueToCentime, formatExactAmount } from './invoice-helpers';
+	import { dueToCentime, earliestSettlementDate, formatExactAmount } from './invoice-helpers';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -249,12 +249,12 @@
 		}
 		// Pas de borne haute : `settledOn` est une date de valeur, qui peut être
 		// future (ordre programmé, décalage week-end ou jour férié).
-		if (invoiceDate && settledOn < invoiceDate.slice(0, 10)) {
+		if (invoiceDate && settledOn < earliestSettlementDate(invoiceDate)) {
 			return {
 				field: 'date',
 				text: i18nMsg(
 					'invoice-error-settled-on-before-invoice-date',
-					'La date de règlement ne peut être antérieure à la date de facture',
+					'La date de règlement ne peut pas précéder la date de facture de plus d’un jour.',
 				),
 			};
 		}
@@ -489,7 +489,7 @@
 				error={errorOf('date')}
 			>
 				{#snippet children(control)}
-					<Input type="date" bind:value={settledOn} min={invoiceDate} {...control} />
+					<Input type="date" bind:value={settledOn} min={earliestSettlementDate(invoiceDate)} {...control} />
 				{/snippet}
 			</FormField>
 		</div>

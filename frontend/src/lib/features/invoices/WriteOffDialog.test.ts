@@ -49,6 +49,21 @@ describe('WriteOffDialog', () => {
 		expect(r2.getByTestId('write-off-sub-centime')).toBeTruthy();
 	});
 
+	// #1842 — la veille de la facture est admise, comme par l'API ; l'avant-veille, non.
+	it('un solde daté de la veille part, de l’avant-veille non', async () => {
+		const onConfirm = vi.fn();
+		const r = open('60.0000', onConfirm);
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		const date = r.getByTestId('write-off-date') as HTMLInputElement;
+		expect(date.min).toBe('2026-02-28');
+		await fireEvent.input(date, { target: { value: '2026-02-27' } });
+		await fireEvent.click(r.getByTestId('write-off-confirm'));
+		expect(onConfirm).not.toHaveBeenCalled();
+		await fireEvent.input(date, { target: { value: '2026-02-28' } });
+		await fireEvent.click(r.getByTestId('write-off-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith({ nature: 'discount', settledOn: '2026-02-28' });
+	});
+
 	it('une nature sans compte est signalée et sa confirmation désactivée (mutation : bouton actif)', async () => {
 		const onConfirm = vi.fn();
 		const r = open('60.0000', onConfirm);

@@ -11260,7 +11260,7 @@ impl IntoResponse for AppError {
                     let (key, default): (String, &str) = match code.as_str() {
                         "settledOnBeforeInvoiceDate" => (
                             "invoice-error-settled-on-before-invoice-date".to_string(),
-                            "La date de règlement ne peut être antérieure à la date de facture.",
+                            "La date de règlement ne peut pas précéder la date de facture de plus d’un jour.",
                         ),
                         // Story 25-4-d2a (#384, #490) — le solde du reste.
                         "nothingToWriteOff" => (
