@@ -178,9 +178,9 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // `format_exchange_rate` (`.prec$`, précision jamais inférieure à l'échelle de la valeur :
     // elle complète) et quatre `f32` de géométrie en millimètres dans `mod tests` (`{bord:.3}`,
     // `{fin:.1}` et `{:.1}`, messages d'échec des tests de bords, story 71-3) : pas un `Decimal`.
-    // Stories 120-6a et 120-6b : + 7, du même genre, dans `mod tests` seulement (bords, titres, bas de page).
+    // Stories 120-6a et 120-6b : + 8, du même genre, dans `mod tests` seulement (bords, titres, bas de page).
     // Lot 122-1 : + 2, largeur des libellés voisins d'un montant, dans `mod tests` seulement.
-    ("kesh-report/src/pdf.rs", 14),
+    ("kesh-report/src/pdf.rs", 15),
     // Story 120-6b : un `f32` en millimètres (`{fin:.3}`), message d'échec d'un test de bord.
     ("kesh-report/src/pdf/vat_form/tests.rs", 1),
     // Story 87-7a : la TVA d'une écriture de transition passée, somme de lignes au centime du
