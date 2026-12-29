@@ -3537,8 +3537,9 @@ fn g23_la_sonde_voit_un_nom_de_programme() {
 /// - (c) dans les quatre catalogues, `mcp-server-guarantee-tailscale` contient
 ///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Docker` ;
 /// - (d) aucune clé `mcp-server-*` ne nomme un programme (#2323) : en français, italien
-///   et anglais, aucun nom propre hors de [`NOMS_ADMIS_MCP`]. **Angle mort écrit** :
-///   l'allemand, où tout nom commun prend la majuscule.
+///   et anglais, aucun nom propre hors de [`NOMS_ADMIS_MCP`]. **Angles morts écrits** :
+///   l'allemand, où tout nom commun prend la majuscule ; ailleurs, un nom écrit en
+///   minuscules, en début de phrase, après « : » ou juste après un guillemet.
 ///
 /// Les blocs s'extraient du source **brut** (`lire`), jamais après `normaliser`.
 /// **Angle mort écrit** : les phrases de portée du manuel et de l'écran sont tenues vraies
