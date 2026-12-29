@@ -679,3 +679,42 @@ describe('liste du journal — liste vidée par un filtre (#2341)', () => {
 	});
 });
 
+// #1889 — la numérotation repart à chaque exercice : le numéro seul est ambigu.
+describe('liste du journal — l’exercice sous le numéro (#1889)', () => {
+	const N = { id: 1, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31' };
+	const AVANT = { id: 9, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31' };
+	beforeEach(async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 3600 });
+		fetchEntriesMock.mockResolvedValue({
+			items: [entry(1, '2026-01-29'), { ...entry(2, '2025-03-02'), entryNumber: 1, fiscalYearId: 9 }],
+			total: 2,
+			offset: 0,
+			limit: 50,
+		});
+	});
+	afterEach(async () => {
+		fiscalYearsMock.mockReset();
+		await authState.logout();
+	});
+
+	it('deux écritures n° 1 : chacune dit son exercice', async () => {
+		fiscalYearsMock.mockResolvedValue([N, AVANT]);
+		const { findByTestId, getByTestId } = render(Page);
+		expect((await findByTestId('journal-entries-row-year-1')).textContent).toBe('Exercice 2026');
+		expect(getByTestId('journal-entries-row-year-2').textContent).toBe('Exercice 2025');
+		expect(getByTestId('journal-entries-number-link-2').textContent).toBe('1');
+	});
+
+	it('un seul exercice, ou liste illisible : le numéro seul', async () => {
+		for (const lecture of [() => Promise.resolve([N]), () => Promise.reject(new Error('réseau'))]) {
+			(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+			fiscalYearsMock.mockImplementation(lecture);
+			const { container, queryByTestId } = render(Page);
+			await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+			await new Promise((r) => setTimeout(r, 0));
+			expect(queryByTestId('journal-entries-row-year-1')).toBeNull();
+			cleanup();
+		}
+	});
+});

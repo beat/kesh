@@ -1062,14 +1062,15 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Compte (un seul).
     \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
     \item Libellé (recherche par mots).
-    \item Journal (Achats, Ventes, Banque, Caisse, OD, ou \emph{Tous}). % R1731
+    \item Journal (Achats, Ventes, Banque, Caisse, Opérations diverses, ou \emph{Tous}). % R1731
 \end{itemize}
 
 Si les filtres ne laissent aucune écriture, la liste le dit et offre \emph{Effacer les filtres}.
 
 \textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
 fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
-qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+qui peut écrire. La numérotation repart à chaque exercice~: dès que la société en a plusieurs, le nom de
+l'exercice est écrit sous le numéro. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
 le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
 posées toutes deux et dans l'ordre. Sinon --- une seule date posée, aucune, ou \textbf{deux dates
 inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, celui qui contient la date
