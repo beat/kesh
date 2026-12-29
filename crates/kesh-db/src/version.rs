@@ -49,7 +49,7 @@ pub enum VersionError {
     RowMissing,
 
     /// #921 — la table `_kesh_version` manque alors que la migration qui la crée
-    /// ([`MIGRATION_KESH_VERSION`]), ou une suivante, est notée appliquée : la base n'est pas neuve,
+    /// ([`MIGRATION_TABLE_DE_VERSION`]), ou une suivante, est notée appliquée : la base n'est pas neuve,
     /// et rien ne dit plus quelle version de Kesh elle exige. Démarrer passerait
     /// outre la protection contre un binaire trop ancien.
     #[error(
@@ -270,7 +270,7 @@ pub enum DowngradeCheckOutcome {
 }
 
 /// La migration qui crée `_kesh_version`.
-pub const MIGRATION_KESH_VERSION: i64 = 20260522000001;
+pub const MIGRATION_TABLE_DE_VERSION: i64 = 20260522000001;
 
 /// ER_NO_SUCH_TABLE (1146).
 fn table_absente(e: &sqlx::Error) -> bool {
@@ -279,7 +279,7 @@ fn table_absente(e: &sqlx::Error) -> bool {
         .is_some_and(|e| e.number() == 1146))
 }
 
-/// Vrai si `_sqlx_migrations` note comme **réussie** [`MIGRATION_KESH_VERSION`] ou une migration
+/// Vrai si `_sqlx_migrations` note comme **réussie** [`MIGRATION_TABLE_DE_VERSION`] ou une migration
 /// postérieure (#921) : l'une des deux suffit, même si la ligne de la première a été effacée.
 ///
 /// On ne se contente pas d'« au moins une migration appliquée » : une
@@ -291,7 +291,7 @@ async fn table_de_version_attendue(pool: &MySqlPool) -> Result<bool, sqlx::Error
     let lue = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM _sqlx_migrations WHERE version >= ? AND success = 1",
     )
-    .bind(MIGRATION_KESH_VERSION)
+    .bind(MIGRATION_TABLE_DE_VERSION)
     .fetch_one(pool)
     .await;
     match lue {

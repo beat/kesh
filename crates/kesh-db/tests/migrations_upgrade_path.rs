@@ -619,7 +619,7 @@ async fn table_de_version_et_sa_ligne_du_registre_absentes_sont_refusees(pool: M
         .await
         .unwrap();
     let effacees = sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
-        .bind(kesh_db::version::MIGRATION_KESH_VERSION)
+        .bind(kesh_db::version::MIGRATION_TABLE_DE_VERSION)
         .execute(&pool)
         .await
         .unwrap()
@@ -660,7 +660,7 @@ async fn installation_interrompue_avant_la_table_de_version_reprend(pool: MySqlP
     let avant = kesh_db::MIGRATOR
         .migrations
         .iter()
-        .position(|m| m.version == kesh_db::version::MIGRATION_KESH_VERSION)
+        .position(|m| m.version == kesh_db::version::MIGRATION_TABLE_DE_VERSION)
         .expect("la migration de la table de version est embarquée");
     assert!(avant > 0);
     apply_migrations_up_to(&pool, avant)

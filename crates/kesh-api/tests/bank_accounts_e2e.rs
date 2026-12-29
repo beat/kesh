@@ -2524,10 +2524,7 @@ async fn messages_des_extracteurs_nomment_la_description(pool: MySqlPool) {
     .await;
     assert_eq!(status, 400);
     let message = body["error"]["message"].as_str().unwrap();
-    assert!(
-        message.contains("`description?` str"),
-        "message : {message}"
-    );
+    assert!(message.contains("« description »"), "message : {message}");
 
     let (status, body) = put_bank(
         &app,
@@ -2538,10 +2535,7 @@ async fn messages_des_extracteurs_nomment_la_description(pool: MySqlPool) {
     .await;
     assert_eq!(status, 400);
     let message = body["error"]["message"].as_str().unwrap();
-    assert!(
-        message.contains("`description?` str"),
-        "message : {message}"
-    );
+    assert!(message.contains("« description »"), "message : {message}");
 }
 
 // ============================================================

@@ -186,6 +186,8 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // Story 87-7a : la TVA d'une écriture de transition passée, somme de lignes au centime du
     // journal ; la précision complète.
     ("kesh-db/src/repositories/vat_mode_transitions.rs", 1),
+    // Story 126-1 : `{corps:.80}`, le début d'un corps JSON dans un message de test ; pas un montant.
+    ("kesh-api/src/extractors.rs", 2),
 ];
 
 /// Famille 2, la liste close : les deux premières n'affichent aucun montant ; les deux de la
@@ -242,7 +244,7 @@ fn sonde_positive_famille_2() {
     assert_eq!(compte(TRONCATURE, sonde), 2);
 }
 
-/// AC9 — famille 1 : 37 occurrences dans 10 fichiers, tout autre fichier compte 0.
+/// AC9 — famille 1 : 39 occurrences dans 11 fichiers, tout autre fichier compte 0.
 #[test]
 fn famille_1_precision_de_format() {
     let releve = par_fichier(PRECISION, &sources());
@@ -252,8 +254,8 @@ fn famille_1_precision_de_format() {
         PRECISIONS_ADMISES,
     );
     // Le total écrit à la main, pour que la liste ne soit pas sa propre source.
-    assert_eq!(releve.values().sum::<usize>(), 37);
-    assert_eq!(releve.len(), 10);
+    assert_eq!(releve.values().sum::<usize>(), 39);
+    assert_eq!(releve.len(), 11);
 }
 
 /// AC9 — famille 2 : quatre troncatures ; deux n'affichent aucun montant, deux sont la
