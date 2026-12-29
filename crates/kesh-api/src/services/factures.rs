@@ -103,6 +103,9 @@ pub struct DemandeListeFactures {
     /// `cancelled`, un paiement autre que `all` est refusé (une facture sans
     /// paiement ne se filtre pas par paiement).
     pub payment_status: Option<PaymentStatusFilter>,
+    /// #2315 — `true` : les seules factures émises hors de Kesh qui n'ont pas leur
+    /// PDF d'origine, de tout statut.
+    pub original_pdf_missing: bool,
     /// Colonne de tri ; absente → celle par défaut du dépôt (`Date`).
     pub sort_by: Option<InvoiceSortBy>,
     /// Sens du tri ; absent → descendant.
@@ -285,6 +288,7 @@ pub async fn lister(
         // Story 21-6a (D10) — seule surface qui expose ce filtre. `None` quand
         // le client ne fournit rien → `All` → no-op.
         paused: demande.paused,
+        original_pdf_missing: demande.original_pdf_missing,
         sort_by: demande.sort_by.unwrap_or_default(),
         sort_direction: demande.sort_direction.unwrap_or(SortDirection::Desc),
         limit,
@@ -589,6 +593,7 @@ pub fn requete_echeances(demande: DemandeEcheances) -> Result<InvoiceListQuery, 
         // Ne PAS remplacer par un champ de la demande : `DemandeEcheances` n'a
         // volontairement pas ce champ.
         paused: None,
+        original_pdf_missing: false,
         sort_by: demande.sort_by.unwrap_or(InvoiceSortBy::DueDate),
         sort_direction: demande.sort_direction.unwrap_or(SortDirection::Asc),
         limit,

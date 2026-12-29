@@ -361,6 +361,8 @@ export interface ExternalInvoiceRequest {
 export interface InvoiceListItemResponse {
 	/** Story 115-4 (#1609) — présent, à `true`, sur une facture créée comme émise ailleurs. */
 	createdAsExternal?: boolean;
+	/** #2315 — présent, à `true`, sur une facture émise hors de Kesh qui n'a pas son PDF d'origine. */
+	originalPdfMissing?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -637,6 +639,8 @@ export interface ListInvoicesQuery {
 	 * l'association avec `status` = `draft` ou `cancelled`.
 	 */
 	paymentStatus?: PaymentStatusFilter;
+	/** #2315 — `true` : les seules factures sans leur PDF d'origine. */
+	originalPdfMissing?: true;
 	sortBy?: InvoiceSortBy;
 	sortDirection?: SortDirection;
 	limit?: number;

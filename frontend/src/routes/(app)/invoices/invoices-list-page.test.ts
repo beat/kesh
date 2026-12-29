@@ -477,6 +477,34 @@ describe('liste des factures — pastille d’état et montants (98-1, #1970)', 
 		expect(badge.parentElement?.querySelector('[data-testid="invoice-paused-badge"]')).not.toBeNull();
 	});
 
+	it('#2315 : « Original manquant » à côté de l’état, sur les seules factures que le serveur marque', async () => {
+		await pastilles([facture({ id: 1, originalPdfMissing: true }), facture({ id: 2 })]);
+		const marques = [...document.querySelectorAll('[data-testid="invoice-original-missing-badge"]')];
+		expect(marques.map((m) => m.textContent)).toEqual(['Original manquant']);
+		expect(marques[0].parentElement?.querySelector('[data-testid="invoice-status-badge"]')).not.toBeNull();
+	});
+
+	it('#2315 : le filtre part au serveur et dans l’adresse, revient à la première page, et se relit de l’adresse', async () => {
+		page.url = new URL('http://localhost/invoices?originalPdfMissing=true&offset=20') as typeof page.url;
+		vi.mocked(listInvoices).mockResolvedValue({ items: [facture()], total: 30, offset: 20, limit: 20 });
+		const { findByTestId } = render(Page);
+		const filtre = (await findByTestId('invoice-original-filter')) as HTMLSelectElement;
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ originalPdfMissing: true, offset: 20 }),
+			),
+		);
+		expect(filtre.value).toBe('missing');
+		expect(vi.mocked(goto).mock.calls.at(-1)![0]).toContain('originalPdfMissing=true');
+		await fireEvent.change(filtre, { target: { value: 'all' } });
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ originalPdfMissing: undefined, offset: 0 }),
+			),
+		);
+		expect(vi.mocked(goto).mock.calls.at(-1)![0]).not.toContain('originalPdfMissing');
+	});
+
 	it('le total : chiffres de même largeur, police du texte, texte inchangé (AC5)', async () => {
 		await pastilles([facture({ totalTtc: '1081.00' })]);
 		const cellule = document.querySelector<HTMLElement>('[data-testid="invoice-row-total"]')!;

@@ -564,11 +564,19 @@ pub struct InvoiceListQuery {
     pub due_before: Option<NaiveDate>,
     /// Filtre « rappels suspendus » (Story 21-6a). `None`/`All` = no-op.
     pub paused: Option<PausedFilter>,
+    /// #2315 — `true` : les seules factures sans leur PDF d'origine
+    /// ([`ORIGINAL_PDF_MISSING_SQL`]). `false` = no-op.
+    pub original_pdf_missing: bool,
     pub sort_by: InvoiceSortBy,
     pub sort_direction: SortDirection,
     pub limit: i64,
     pub offset: i64,
 }
+
+/// Facture émise hors de Kesh, sans son PDF (#2315) : jamais joint, ou détaché
+/// par une correction. La règle de la fiche (`originalPdfState`, écran), écrite une
+/// fois pour la marque et le filtre de la liste.
+const ORIGINAL_PDF_MISSING_SQL: &str = "(i.pdf_origin = 'external' AND i.pdf_storage_path IS NULL)";
 
 /// Projection légère (liste) : entête + `contact_name` via JOIN,
 /// sans les lignes (optimisation liste paginée).
@@ -610,6 +618,8 @@ pub struct InvoiceListItem {
     /// Story 115-3b — créée comme émise ailleurs. `pdf_origin` ne le dit pas : une
     /// facture de Kesh peut avoir reçu son original.
     pub created_as_external: bool,
+    /// #2315 — émise hors de Kesh, sans son PDF d'origine.
+    pub original_pdf_missing: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -723,6 +733,11 @@ fn push_where_clauses<'a>(
         PausedFilter::NotPaused => {
             qb.push(" AND i.dunning_paused_at IS NULL");
         }
+    }
+
+    if query.original_pdf_missing {
+        qb.push(" AND ");
+        qb.push(ORIGINAL_PDF_MISSING_SQL);
     }
 
     if let Some(ref search) = query.search {
@@ -1499,6 +1514,7 @@ pub async fn list_by_company_paginated(
          {settled} AS amount_settled, {due} AS amount_due, \
          i.paid_at, i.dunning_paused_at, i.dunning_paused_note, \
          i.external_request_sha256 IS NOT NULL AS created_as_external, \
+         {ORIGINAL_PDF_MISSING_SQL} AS original_pdf_missing, \
          i.version, i.created_at, i.updated_at \
          FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id {joins}",
         ttc = INVOICE_TTC_DERIVED_SQL,
@@ -4306,6 +4322,7 @@ mod tests {
             .execute(pool)
             .await
             .expect("montage : pose de paid_at");
+         {ORIGINAL_PDF_MISSING_SQL} AS original_pdf_missing, \
     }
 
     use super::*;

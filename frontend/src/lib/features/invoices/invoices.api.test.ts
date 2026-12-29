@@ -67,6 +67,14 @@ describe('invoices.api — filtre paused (21-6a)', () => {
 	});
 
 	it('sérialise ?paused=not-paused', async () => {
+	it('sérialise ?originalPdfMissing=true, et rien sans ce filtre (#2315)', async () => {
+		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({ items: [], total: 0 });
+		await listInvoices({ originalPdfMissing: true });
+		expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/invoices?originalPdfMissing=true');
+		await listInvoices({ originalPdfMissing: undefined });
+		expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/invoices');
+	});
+
 		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
 		await listInvoices({ paused: 'not-paused' });
 		expect(apiClient.get).toHaveBeenCalledWith('/api/v1/invoices?paused=not-paused');

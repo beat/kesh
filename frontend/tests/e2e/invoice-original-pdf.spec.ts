@@ -98,6 +98,13 @@ test('le PDF d’origine : joint, gardé par une dévalidation, détaché par un
 		await page.reload();
 		await expect(page.getByTestId('invoice-original-pdf-missing')).toBeVisible();
 		await expect(page.getByTestId('invoice-download-pdf')).toHaveCount(0);
+		// #2315 : la liste la marque, et le filtre la garde.
+		await page.goto(`/invoices?contactId=${contact}`);
+		await expect(page.getByTestId('invoice-original-missing-badge')).toHaveCount(1);
+		await page.getByTestId('invoice-original-filter').selectOption('missing');
+		await expect(page).toHaveURL(/originalPdfMissing=true/);
+		await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
+		await page.goto(`/invoices/${facture.id}`);
 		await valider(page);
 		await expect(page.getByTestId('send-email-button')).toBeDisabled();
 		const corrige = original('facture-corrigee');

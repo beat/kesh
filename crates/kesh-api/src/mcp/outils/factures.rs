@@ -347,6 +347,7 @@ impl McpTool for KeshFactures {
                 // Story 99-4 : l'outil de la liste n'expose pas le paiement
                 // (celui de l'échéancier le fait).
                 payment_status: None,
+                original_pdf_missing: false,
                 sort_by: a.sort_by.map(TriFactures::du_service),
                 sort_direction: a.sort_direction.map(SensDuTri::du_service),
                 limit: Some(limit),

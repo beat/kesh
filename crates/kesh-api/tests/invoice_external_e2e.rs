@@ -1501,6 +1501,65 @@ async fn les_droits(pool: MySqlPool) {
     };
     let consultation = creer("lecteur", Role::Consultation).await;
     let comptable = creer("comptable", Role::Comptable).await;
+/// #2315 — la marque et le filtre `originalPdfMissing` : l'externe sans son PDF, à
+/// tout statut, et l'original d'une facture de Kesh détaché par une correction ;
+/// ni une facture de Kesh sans PDF, ni un original joint.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_liste_montre_les_originaux_manquants(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let brouillon = id_de(&a.creee(&a.simple("WEB-1")).await);
+    let validee = id_de(&a.creee(&a.simple("WEB-2")).await);
+    a.validee(validee).await;
+    let jointe = id_de(&a.creee(&a.simple("WEB-3")).await);
+    let (s, b) = a.joindre(jointe, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    let lignes = |prix| json!([ligne(prix, "8.10")]);
+    let kesh = a.de_kesh("2026-02-10", lignes("100.00")).await;
+    a.validee(kesh).await;
+    let detachee = a.de_kesh("2026-02-11", lignes("100.00")).await;
+    a.validee(detachee).await;
+    let (s, b) = a.joindre(detachee, ORIGINAL).await;
+    assert_eq!(s, 200, "{b}");
+    a.devalidee(detachee).await;
+    let (s, b) = a.corriger(detachee, "2026-02-11", lignes("200.00")).await;
+    assert_eq!(s, 200, "{b}");
+
+    for (id, attendu) in [
+        (brouillon, Some(true)),
+        (validee, Some(true)),
+        (detachee, Some(true)),
+        (jointe, None),
+        (kesh, None),
+    ] {
+        let marque = a.ligne_de_liste(id).await;
+        assert_eq!(
+            marque.get("originalPdfMissing").and_then(Value::as_bool),
+            attendu,
+            "{id} : {marque}"
+        );
+    }
+    let filtrees = async |suite: &str| {
+        let (s, b) = get(&a.c, &format!("/api/v1/invoices?limit=100{suite}")).await;
+        assert_eq!(s, 200, "{b}");
+        let mut ids: Vec<i64> = b["items"].as_array().unwrap().iter().map(id_de).collect();
+        ids.sort_unstable();
+        assert_eq!(b["total"], json!(ids.len()), "{suite}");
+        ids
+    };
+    let toutes = [brouillon, validee, jointe, kesh, detachee];
+    assert_eq!(
+        filtrees("&originalPdfMissing=true").await,
+        [brouillon, validee, detachee]
+    );
+    assert_eq!(
+        filtrees("&originalPdfMissing=true&status=validated").await,
+        [validee]
+    );
+    for tout in ["", "&originalPdfMissing=false"] {
+        assert_eq!(filtrees(tout).await, toutes, "{tout}");
+    }
+}
+
     let (_, lecture) =
         create_key_via_http(&a.c.client, &a.c.base_url, &a.c.admin, "lecture", "read").await;
     let demande = a.simple("WEB-1");

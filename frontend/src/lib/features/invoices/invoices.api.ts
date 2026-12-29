@@ -39,6 +39,7 @@ function buildQueryString(q: ListInvoicesQuery): string {
 	// Story 99-4 (#1984) : même convention, `all` (Toutes) n'est jamais écrit.
 	if (q.paymentStatus && q.paymentStatus !== 'all') p.set('paymentStatus', q.paymentStatus);
 	if (q.sortBy) p.set('sortBy', q.sortBy);
+	if (q.originalPdfMissing) p.set('originalPdfMissing', 'true');
 	if (q.sortDirection) p.set('sortDirection', q.sortDirection);
 	if (q.limit !== undefined) p.set('limit', String(q.limit));
 	if (q.offset !== undefined) p.set('offset', String(q.offset));

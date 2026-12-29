@@ -1406,6 +1406,15 @@ elles s'écrivent TVA comprise (« TDFN et taux forfaitaire », plus haut).
 - **Refus** : une valeur inconnue ou vide (`paymentStatus=bogus`, `paymentStatus=`, casse comprise : `PAID`) rend `400`, au corps texte brut (rejet de l'extracteur d'axum), non en JSON ; un statut `draft` ou `cancelled` associé à un paiement autre que `all` rend `400 VALIDATION_ERROR` (un brouillon ou une annulée n'a pas de paiement), sans rien lire. `status=validated` avec un paiement, et `status=draft` avec `paymentStatus=all`, sont acceptés.
 - **Serveur MCP** : l'outil `kesh_factures` n'expose pas ce paramètre (l'outil d'échéancier couvre le paiement).
 
+### Les factures sans leur PDF d'origine — `originalPdfMissing`
+
+*(Depuis la prochaine release planifiée, [#2315](https://github.com/guycorbaz/kesh/issues/2315) ; ajout, aucun contrat existant ne change.)*
+
+- **En lecture** : dans `GET /invoices`, la ligne porte `originalPdfMissing: true` si la facture est émise hors de Kesh (`pdfOrigin: external`) et n'a pas son PDF : il n'a pas été joint, ou une correction l'a détaché. Sinon le champ est absent. Tous les statuts sont concernés.
+- **Filtre** : `GET /invoices?originalPdfMissing=true` ne garde que ces factures, et `total` les compte. Absent ou `false`, rien n'est écarté. Toute autre valeur rend `400`, au corps texte brut.
+- **Limite** : un PDF joint dont le fichier a disparu du dossier des documents n'est pas compté ; `GET /invoices/{id}/pdf` le dit.
+- **Serveur MCP** : l'outil `kesh_factures` n'expose ni le champ ni le filtre.
+
 ### Le pied d'une facture ou d'un avoir — `footer` et la règle d'arrondi `vatRounding`
 
 *(Depuis la v0.29.0 ; champs ajoutés en lecture, aucune route neuve.)*

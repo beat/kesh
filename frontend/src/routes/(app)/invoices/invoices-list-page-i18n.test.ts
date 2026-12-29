@@ -121,6 +121,10 @@ const LITTERAUX_FRANCAIS = [
 	// Story 101-3 (#1987) : l'avis d'erreur de chargement et son bouton.
 	'ont pas pu être chargées',
 	'Réessayer',
+	// #2315 : la marque et le filtre du PDF d'origine.
+	'PDF d’origine',
+	'Manquant',
+	'Original manquant',
 ];
 
 function sansLitteraux(html: string) {
@@ -146,7 +150,7 @@ afterEach(() => {
 
 describe('liste des factures — aucun texte français en dur (#339)', () => {
 	it('liste remplie, deux pages : balisage, attributs, en-têtes, pagination', async () => {
-		etat.items = [facture()];
+		etat.items = [facture({ originalPdfMissing: true })];
 		// 21 factures pour une page de 20 : les deux boutons et la plage se lisent (98-3).
 		etat.total = 21;
 		const { container, findByTestId } = render(Page);
@@ -168,6 +172,10 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'due-dates-filter-unpaid',
 			'due-dates-filter-overdue',
 			'due-dates-filter-paid',
+			'invoices-original-pdf-label',
+			'invoice-original-filter-all',
+			'invoice-original-filter-missing',
+			'invoices-original-pdf-missing',
 			'invoice-filter-contact-label',
 			'invoice-filter-contact-all',
 			'invoice-filter-date-from',

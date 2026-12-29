@@ -81,6 +81,8 @@
 	 * URL ni envoyé. Seules les factures validées ont un paiement (voir `invoice-list-filters`).
 	 */
 	let paymentFilter = $state<PaymentStatusFilter>('all');
+	/** #2315. `missing` : les seules factures sans leur PDF d'origine ; `all` = défaut, ni envoyé ni écrit en URL. */
+	let originalFilter = $state<'all' | 'missing'>('all');
 	let sortBy = $state<InvoiceSortBy>('Date');
 	let sortDirection = $state<SortDirection>('Desc');
 	let limit = $state(20);
@@ -123,6 +125,7 @@
 		pausedFilter = (VALID_PAUSED as string[]).includes(rawPaused)
 			? (rawPaused as PausedFilter)
 			: 'all';
+		originalFilter = params.get('originalPdfMissing') === 'true' ? 'missing' : 'all';
 		// Story 99-4 : valeur inconnue → Toutes ; le paiement l'emporte sur un statut sans paiement
 		// (lien fait à la main) et `syncUrl` réécrit l'adresse cohérente.
 		({ status: statusFilter, payment: paymentFilter } = reconcileStatusAndPayment(
@@ -176,6 +179,7 @@
 			if (pausedFilter !== 'all') p.set('paused', pausedFilter);
 			// Story 99-4 : idem pour `paymentStatus` (les DEUX branches).
 			if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
+			if (originalFilter === 'missing') p.set('originalPdfMissing', 'true');
 			if (sortBy !== 'Date') p.set('sortBy', sortBy);
 			if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 			if (limit !== 20) p.set('limit', String(limit));
@@ -195,6 +199,7 @@
 		if (dateToFilter) p.set('dateTo', dateToFilter);
 		if (pausedFilter !== 'all') p.set('paused', pausedFilter);
 		if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
+		if (originalFilter === 'missing') p.set('originalPdfMissing', 'true');
 		if (sortBy !== 'Date') p.set('sortBy', sortBy);
 		if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 		if (limit !== 20) p.set('limit', String(limit));
@@ -246,6 +251,7 @@
 				dateTo: dateToFilter || undefined,
 				paused: pausedFilter,
 				paymentStatus: envoi.payment,
+				originalPdfMissing: originalFilter === 'missing' ? true : undefined,
 				sortBy,
 				sortDirection,
 				limit,
@@ -287,6 +293,7 @@
 		dateToFilter;
 		pausedFilter;
 		paymentFilter;
+		originalFilter;
 		sortBy;
 		sortDirection;
 		limit;
@@ -453,6 +460,21 @@
 			<option value="not-paused">{i18nMsg('invoice-paused-filter-not-paused', 'Actifs')}</option>
 		</select>
 	</div>
+	<div>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-original-filter">
+			{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}
+		</label>
+		<select
+			id="invoice-original-filter"
+			data-testid="invoice-original-filter"
+			bind:value={originalFilter}
+			onchange={() => (offset = 0)}
+			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
+		>
+			<option value="all">{i18nMsg('invoice-original-filter-all', 'Tous')}</option>
+			<option value="missing">{i18nMsg('invoice-original-filter-missing', 'Manquant')}</option>
+		</select>
+	</div>
 	<div class="min-w-56">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">{i18nMsg('invoice-filter-contact-label', 'Contact')}</label>
 		<ContactPicker
@@ -611,6 +633,13 @@
 							/>
 							{#if inv.dunningPausedAt !== null}
 								<DunningPausedBadge note={inv.dunningPausedNote} />
+							{/if}
+							{#if inv.originalPdfMissing}
+								<StatusBadge
+									tone="warning"
+									label={i18nMsg('invoices-original-pdf-missing', 'Original manquant')}
+									data-testid="invoice-original-missing-badge"
+								/>
 							{/if}
 						</span>
 					</Table.Cell>
