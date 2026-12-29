@@ -1693,7 +1693,7 @@ numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
   Le chemin se ferme par `400 PERIOD_LOCKED` (écritures verrouillées à cette date) et `409 VAT_PERIOD_FILED` (dernier
   décompte déposé : le rectifier). Une créance ainsi réglée et jamais encaissée : Kesh n'écrit aucune perte, et après
   la fin de l'assujettissement aucune période ne porte la correction — à faire vérifier. Pour une **facture
-  fournisseur**, le même chemin (une dette) déduirait l'impôt préalable avant le paiement : à faire vérifier d'abord.
+  fournisseur**, la loi lie la déduction de l'impôt préalable au paiement (art. 40 al. 2 LTVA) : demander à l'AFC.
   Payée par la banque après la fin, elle reste `open` : ne pas la payer une seconde fois ni la mettre dans un lot. **Dernière
   année en TDFN ou au taux forfaitaire** : Kesh refuse ce chemin pour une facture de l'ancienne méthode restée en attente
   (`deferred_document`, point suivant). En contre-prestations reçues, la créance se déclare au dernier décompte, au taux de
