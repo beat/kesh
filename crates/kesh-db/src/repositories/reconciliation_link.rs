@@ -1321,7 +1321,8 @@ pub struct AlreadyBookedCounts {
     /// la transaction.
     pub provider_posted_count: usize,
     /// #1034 — **hors** des précédentes : les écritures de même mouvement déjà
-    /// rapprochées de leurs deux côtés ([`BOTH_SIDES_LINKED`]), à
+    /// rapprochées de leurs deux côtés ([`BOTH_SIDES_LINKED`]), dont un sur le
+    /// compte bancaire de la page, à
     /// [`SAME_AMOUNT_WINDOW_DAYS`] jours au plus de la transaction. Rien ne s'y
     /// rattache : la transaction est peut-être en double.
     pub fully_matched_count: usize,
@@ -1428,6 +1429,7 @@ pub async fn count_already_booked_for_page(
             .filter(|r| {
                 r.movement == t.amount
                     && r.both_sides
+                    && r.own_linked
                     && (r.entry_date - paid).num_days().abs() <= SAME_AMOUNT_WINDOW_DAYS
             })
             .count();

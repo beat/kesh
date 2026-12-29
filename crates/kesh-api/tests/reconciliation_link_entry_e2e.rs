@@ -3081,6 +3081,12 @@ async fn s126_4_virement_rapproche_des_deux_cotes(pool: MySqlPool) {
             "transaction {tx}"
         );
     }
+    // Un autre compte bancaire du même compte du grand livre : l'écriture n'est pas la sienne.
+    let tiers = ctx.banque(IBAN_B).await;
+    let sans_rapport = ctx.transaction(tiers, "-500.00", "2026-06-01").await;
+    let deja = ctx.deja_comptabilisee(tiers, sans_rapport).await;
+    assert_eq!(deja["fullyMatchedCount"], 0, "{deja}");
+
     // Une indication, sans refus : l'écriture manuelle passe encore.
     let seconde = ctx.ecriture_manuelle(carte, proche, ctx.ledger).await;
     assert_ne!(seconde, e);
