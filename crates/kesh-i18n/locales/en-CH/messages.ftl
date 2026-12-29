@@ -1925,6 +1925,8 @@ reconciliation-labels-already-booked-transfer-other = This transaction is probab
 reconciliation-labels-already-booked-transfer-among-one = There is also the entry for a transfer, already reconciled with a transaction on another of your bank accounts: if this transaction is the other side of that transfer, link it to that entry.
 reconciliation-labels-already-booked-transfer-among-other = There are also { $count } transfer entries, already reconciled with transactions on other bank accounts of yours: if this transaction is the other side of one of those transfers, link it to that transfer's entry.
 reconciliation-labels-already-booked-shared-ledger = Another of your bank accounts is linked to the same general ledger account: this transaction may be unrelated to the transfer. Check the date and the description before linking it.
+reconciliation-labels-already-booked-both-sides-one = A transfer of the same amount, no more than five days apart, is already posted and matched on both sides. If this transaction is a duplicate, reject it; otherwise, post its entry.
+reconciliation-labels-already-booked-both-sides-other = { $count } transfers of the same amount, no more than five days apart, are already posted and matched on both sides. If this transaction is a duplicate, reject it; otherwise, post its entry.
 # Story 34-4 (#828, AC-6) — confirmation before Accept, Manual entry or Split on a flagged line.
 reconciliation-labels-already-booked-confirm-title = Confirm despite the warning
 reconciliation-labels-already-booked-confirm-intro = Each transaction below seems already booked (see the warning on its line). Continuing would post an entry for a movement that may already be in the books: it would be counted twice.

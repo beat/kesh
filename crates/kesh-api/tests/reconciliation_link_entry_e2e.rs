@@ -2209,7 +2209,7 @@ async fn s34_4_ac1_null_hors_chf_montant_nul_ou_sans_grand_livre(pool: MySqlPool
     assert_eq!(
         ctx.deja_comptabilisee(bank, chf).await,
         json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
-                "providerPostedCount": 0 })
+                "providerPostedCount": 0, "fullyMatchedCount": 0 })
     );
 
     let sans_grand_livre = bank_accounts::create(
@@ -2276,7 +2276,7 @@ async fn s34_4_ac2_compte_relie_ailleurs_ne_fait_pas_rejeter(pool: MySqlPool) {
         assert_eq!(
             ctx.deja_comptabilisee(a, credit_a).await,
             json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
-                "providerPostedCount": 0 }),
+                "providerPostedCount": 0, "fullyMatchedCount": 0 }),
             "C relié à {relien:?}"
         );
     }
@@ -3034,7 +3034,7 @@ async fn s34_11b_ac2_banque_puis_carte(pool: MySqlPool) {
     assert_eq!(
         ctx.deja_comptabilisee(carte, credit).await,
         json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1,
-                "providerPostedCount": 0 })
+                "providerPostedCount": 0, "fullyMatchedCount": 0 })
     );
 
     let (s, b) = ctx.rattacher(credit, e).await;
@@ -3045,6 +3045,45 @@ async fn s34_11b_ac2_banque_puis_carte(pool: MySqlPool) {
     assert_eq!(ctx.liens_vers(e).await, 2);
     assert_eq!(ctx.solde(ctx.ledger).await, dec("-500.00"));
     assert_eq!(ctx.solde(passif).await, dec("500.00"));
+}
+
+/// #1034 — un virement rapproché de ses deux côtés : une troisième transaction du
+/// même montant, à cinq jours au plus de l'écriture, porte `fullyMatchedCount = 1` ;
+/// à six jours, rien. L'écriture n'est pas candidate, et rien n'est refusé. L'écriture
+/// rapprochée d'un seul côté n'y compte pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s126_4_virement_rapproche_des_deux_cotes(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (banque, carte, passif, debit, credit) = prelevement(&ctx, "2026-05-31").await;
+    let e = ctx.ecriture_manuelle(banque, debit, passif).await;
+    let proche = ctx.transaction(carte, "500.00", "2026-06-05").await;
+    let loin = ctx.transaction(carte, "500.00", "2026-06-06").await;
+    let autre_sens = ctx.transaction(carte, "-500.00", "2026-06-01").await;
+    let debit_en_double = ctx.transaction(banque, "-500.00", "2026-05-26").await;
+
+    // Un seul côté : candidate, comptée comme avant.
+    let deja = ctx.deja_comptabilisee(carte, proche).await;
+    assert_eq!(deja["entryCount"], 1, "{deja}");
+    assert_eq!(deja["fullyMatchedCount"], 0, "{deja}");
+
+    let (s, b) = ctx.rattacher(credit, e).await;
+    assert_eq!(s, 200, "{b}");
+    for (banque, tx, attendu) in [
+        (carte, proche, 1),
+        (carte, loin, 0),
+        (carte, autre_sens, 0),
+        (banque, debit_en_double, 1),
+    ] {
+        assert_eq!(
+            ctx.deja_comptabilisee(banque, tx).await,
+            json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
+                    "providerPostedCount": 0, "fullyMatchedCount": attendu }),
+            "transaction {tx}"
+        );
+    }
+    // Une indication, sans refus : l'écriture manuelle passe encore.
+    let seconde = ctx.ecriture_manuelle(carte, proche, ctx.ledger).await;
+    assert_ne!(seconde, e);
 }
 
 /// AC-2 — carte d'abord : le crédit de la carte passé par « Écriture

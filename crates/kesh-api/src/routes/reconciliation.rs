@@ -166,6 +166,10 @@ pub struct AlreadyBooked {
     /// …/manual`, `…/split` et `…/accept` refusent la transaction
     /// (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). Champ additif.
     pub provider_posted_count: usize,
+    /// #1034 — **hors** des précédentes : les écritures de virement de même
+    /// montant déjà rapprochées de leurs deux côtés, à cinq jours au plus de la
+    /// transaction. Une indication, sans refus. Champ additif.
+    pub fully_matched_count: usize,
 }
 
 /// L'avis d'une ligne qui ne propose rien ; `code` dit lequel.
@@ -1569,6 +1573,7 @@ pub async fn get_proposals(
                         entry_count: c.entry_count,
                         matched_elsewhere_count: c.matched_elsewhere_count,
                         provider_posted_count: c.provider_posted_count,
+                        fully_matched_count: c.fully_matched_count,
                     },
                 )
             })
