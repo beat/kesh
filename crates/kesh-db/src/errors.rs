@@ -346,8 +346,9 @@ impl FxDesignation {
 /// Inventaire **clos** des sites de configuration : les quatorze rôles (dix
 /// avant la Story tva1-4a, douze avant la 81-1c), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
-/// bancaire, le compte de produit par défaut d'un article et la contrepartie
-/// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
+/// bancaire et le compte de produit par défaut d'un article. La contrepartie d'une
+/// règle d'affectation n'en est plus un (#1484) : la règle se rejuge à la revue et à
+/// l'acceptation, et l'écran avertit. Un lien compte **quel que soit l'état** de
 /// l'objet qui désigne (archivé, supprimé logiquement).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrencyUseSite {
@@ -360,8 +361,6 @@ pub enum CurrencyUseSite {
     BankAccount(i64),
     /// Compte de produit par défaut d'un article.
     Product(i64),
-    /// Contrepartie d'une règle de réconciliation.
-    ReconciliationRule(i64),
 }
 
 impl CurrencyUseSite {
@@ -376,9 +375,6 @@ impl CurrencyUseSite {
                 serde_json::json!({ "site": "bankAccount", "bankAccountId": id })
             }
             Self::Product(id) => serde_json::json!({ "site": "product", "productId": id }),
-            Self::ReconciliationRule(id) => {
-                serde_json::json!({ "site": "reconciliationRule", "ruleId": id })
-            }
         }
     }
 }

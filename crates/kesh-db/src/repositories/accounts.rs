@@ -3943,8 +3943,8 @@ async fn provider_bank_account_linked_in_tx(
 
 /// Le premier **site de configuration** (hors rôle, que l'appelant juge sur
 /// l'état résultant) qui débite le compte en CHF (Story 37-1, AC-4) : réglages
-/// de facturation, compte bancaire, article, règle de réconciliation — chacun
-/// compté **quel que soit l'état** de l'objet qui désigne. Lectures
+/// de facturation, compte bancaire, article (non la contrepartie d'une règle
+/// d'affectation, #1484) — chacun compté **quel que soit l'état** de l'objet qui désigne. Lectures
 /// verrouillantes, après le `FOR UPDATE` du compte (les réglages sont déjà
 /// tenus en partage par l'appelant).
 async fn currency_use_site_in_tx(
@@ -3973,21 +3973,8 @@ async fn currency_use_site_in_tx(
     if let Some(id) = bank {
         return Ok(Some(CurrencyUseSite::BankAccount(id)));
     }
-    if let Some((id, _)) =
-        first_product_designating_in_tx(&mut *conn, company_id, account_id).await?
-    {
-        return Ok(Some(CurrencyUseSite::Product(id)));
-    }
-    let rule: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM reconciliation_rules WHERE counterparty_account_id = ? AND company_id = ? \
-         ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
-    )
-    .bind(account_id)
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    Ok(rule.map(CurrencyUseSite::ReconciliationRule))
+    let product = first_product_designating_in_tx(&mut *conn, company_id, account_id).await?;
+    Ok(product.map(|(id, _)| CurrencyUseSite::Product(id)))
 }
 
 /// Les comptes de différence propres à contrôler pour un geste qui les pose

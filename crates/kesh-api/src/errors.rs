@@ -9808,7 +9808,7 @@ impl IntoResponse for AppError {
                     "ACCOUNT_CURRENCY_IN_USE",
                     t(
                         "error-account-currency-in-use",
-                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire, article ou règle de rapprochement) : il ne peut pas recevoir de devise.",
+                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire ou article) : il ne peut pas recevoir de devise.",
                     ),
                     site.details(),
                 ),
