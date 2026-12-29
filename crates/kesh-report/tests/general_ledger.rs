@@ -1494,3 +1494,42 @@ async fn cloture_d_un_compte_de_resultat_a_cheval_sur_deux_exercices(pool: MySql
     assert!(c.fiscal_year_breaks.is_empty());
     assert_eq!(c.closing, dec!(700.00));
 }
+
+/// #779 — bornes du décalage : au-delà de la dernière ligne, une page vide dont
+/// l'ouverture, les totaux et la clôture sont ceux de la lecture entière ; un
+/// décalage négatif vaut zéro.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decalage_au_dela_de_la_fin_ou_negatif(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    let caisse = seeded.accounts["1000"];
+    let ventes = seeded.accounts["3000"];
+    let (fy2025, fy2026) = deux_exercices(&pool, &seeded).await;
+    for (fy, date, montant) in [
+        (fy2025, ymd(2025, 2, 1), dec!(5.00)),
+        (fy2025, ymd(2025, 7, 1), dec!(11.00)),
+        (fy2026, ymd(2026, 3, 1), dec!(13.00)),
+    ] {
+        post_fy(&pool, &seeded, fy, date, caisse, ventes, montant, "mvt").await;
+    }
+    let period = LedgerPeriod::new(ymd(2025, 6, 1), ymd(2026, 12, 31)).expect("période");
+    let lire = |offset| section_paginee(&pool, seeded.company_id, &period, ventes, offset, Some(2));
+
+    let entiere = lire(0).await;
+    assert_eq!(soldes(&entiere), vec![dec!(16.00), dec!(13.00)]);
+    assert_eq!(ruptures(&entiere).len(), 1);
+
+    for offset in [2, 3, i64::MAX] {
+        let page = lire(offset).await;
+        assert!(page.lines.is_empty(), "décalage {offset}");
+        assert!(page.fiscal_year_breaks.is_empty(), "décalage {offset}");
+        assert_eq!(page.line_count, 2, "décalage {offset}");
+        assert_eq!(page.opening, entiere.opening, "décalage {offset}");
+        assert_eq!(page.total_credit, entiere.total_credit, "décalage {offset}");
+        assert_eq!(page.closing, entiere.closing, "décalage {offset}");
+    }
+
+    let negatif = lire(-3).await;
+    assert_eq!(negatif.offset, 0);
+    assert_eq!(soldes(&negatif), soldes(&entiere));
+    assert_eq!(ruptures(&negatif), ruptures(&entiere));
+}

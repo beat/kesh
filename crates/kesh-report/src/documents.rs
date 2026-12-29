@@ -416,7 +416,7 @@ fn lier<'q, O>(
 /// `general_ledger::generate`, hors de toute boucle et seulement si le rapport
 /// lit les justificatifs ; l'ensemble est lu ensuite (`contains`).
 pub async fn entries_with_documents(
-    pool: &MySqlPool,
+    executor: impl sqlx::MySqlExecutor<'_>,
     company_id: i64,
     from: NaiveDate,
     to: NaiveDate,
@@ -427,7 +427,7 @@ pub async fn entries_with_documents(
         union_des_rattachements(filtre)
     );
     let ids: Vec<(i64,)> = lier(sqlx::query_as(&sql), company_id, filtre)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(kesh_db::errors::map_db_error)?;
     Ok(ids.into_iter().map(|(id,)| id).collect())
