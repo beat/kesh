@@ -348,8 +348,16 @@ describe('BankAccountJournalLinkForm — avis au changement de compte (#827)', (
 		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
 	});
 
+	it('compte lié : ce que fait Délier se lit avant le geste', () => {
+		const r = monter(1);
+		const hint = r.getByTestId('unlink-hint');
+		expect(hint.textContent).toContain('ne seront plus proposés');
+		expect(r.getByTestId('unlink-button').getAttribute('aria-describedby')).toBe(hint.id);
+	});
+
 	it('premier lien : rien à dire', async () => {
 		const r = monter(null);
+		expect(r.queryByTestId('unlink-hint')).toBeNull();
 		await fireEvent.change(r.getByTestId('journal-account-select'), { target: { value: '2' } });
 		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
 	});

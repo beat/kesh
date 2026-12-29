@@ -78,11 +78,11 @@ describe('reconciliationCancelMessage', () => {
 			['LETTERING_ALL_LINES_IN_CLOSED_PERIODS', 'toutes les lignes de ce lettrage'],
 			['MATCHED_BANK_TRANSACTION', 'autre transaction bancaire'],
 			['ACCOUNT_ARCHIVED', 'réactivez-le'],
-			// Story 53-6a (#1674) — le neuvième motif.
+			// Story 53-6a (#1674) — le huitième motif.
 			['PERIOD_LOCKED', 'période verrouillée'],
-			// Story 85-5 (revue de code P3, M1) — le dixième motif.
+			// Story 85-5 (revue de code P3, M1) — le neuvième motif.
 			['VAT_PERIOD_FILED', 'période de TVA déposée'],
-			// #2016 — le onzième motif.
+			// #2016 — le dixième motif.
 			['ACCOUNT_FROZEN', 'est gelé à sa date'],
 		];
 		for (const [code, extrait] of cas) {

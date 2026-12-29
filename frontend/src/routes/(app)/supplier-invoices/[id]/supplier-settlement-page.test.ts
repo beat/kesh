@@ -541,7 +541,7 @@ describe("fiche facture fournisseur — la contrepartie n’est pas le compte cr
     };
   }
   const EMPTY =
-    "Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.";
+    "Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.";
   const options = (testId: string) =>
     Array.from(
       (document.querySelector(`[data-testid="${testId}"]`) as HTMLSelectElement)

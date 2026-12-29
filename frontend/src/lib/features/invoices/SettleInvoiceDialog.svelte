@@ -53,7 +53,7 @@
 	type Props = {
 		open: boolean;
 		onOpenChange: (v: boolean) => void;
-		/** Date facture (YYYY-MM-DD) — borne basse de `settledOn`. */
+		/** Date facture (YYYY-MM-DD) — `settledOn` peut être la veille au plus tôt (`earliestSettlementDate`). */
 		invoiceDate: string;
 		/** Résiduel, qui pré-remplit le montant. `null` = non calculé. */
 		amountDue: string | null;
@@ -440,7 +440,7 @@
 						<p class="text-xs text-error" data-testid="settle-no-eligible-bank">
 							{i18nMsg(
 								'invoices-settle-no-eligible-bank-account',
-								'Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
+								'Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
 							)}
 						</p>
 					{/if}

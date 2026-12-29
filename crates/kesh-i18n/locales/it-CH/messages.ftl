@@ -1093,7 +1093,7 @@ invoice-settle-type-label = Modalità di pagamento
 invoice-settle-type-bank = Bonifico bancario
 invoice-settle-type-internal = Contanti o altro conto
 invoice-settle-bank-label = Conto bancario
-invoices-settle-no-eligible-bank-account = Nessun conto bancario utilizzabile: ognuno di quelli collegati al piano dei conti lo è al conto debitori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
+invoices-settle-no-eligible-bank-account = Nessun conto bancario utilizzabile: quelli che potrebbero servire sono collegati al conto debitori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
 invoice-settle-account-label = Conto
 invoice-settle-account-placeholder = — Scegliere un conto
 invoice-settle-lists-load-error = Non è stato possibile leggere i conti: la scelta proposta è incompleta.
@@ -1933,6 +1933,9 @@ reconciliation-labels-already-booked-confirm-continue = Continua comunque
 # Story 35-4 (#1023, D2) — la stessa conferma prima di Rifiutare; -one / -other secondo il numero di righe selezionate.
 reconciliation-labels-already-booked-confirm-intro-reject-one = Ogni transazione qui sotto sembra già contabilizzata. Rifiutare toglie la transazione selezionata dall’elenco senza registrare una scrittura: se è un movimento reale non ancora nei libri, vi mancherà; se vi è già, la colleghi piuttosto («Collega a una scrittura esistente»). Un rifiuto si annulla dal dettaglio della sua importazione («Annulla il rifiuto»).
 reconciliation-labels-already-booked-confirm-intro-reject-other = Ogni transazione qui sotto sembra già contabilizzata. Rifiutare toglie le { $count } transazioni selezionate dall’elenco senza registrare una scrittura: se una di esse è un movimento reale non ancora nei libri, vi mancherà; se vi è già, la colleghi piuttosto («Collega a una scrittura esistente»). Un rifiuto si annulla dal dettaglio della sua importazione («Annulla il rifiuto»).
+reconciliation-labels-already-booked-confirm-intro-reject-double-one = Questa transazione è forse un doppione: un bonifico dello stesso importo è già riconciliato da entrambi i lati. Rifiutare la toglie dall’elenco senza registrare una scrittura: se è un movimento reale, registratela piuttosto. Un rifiuto si annulla dal dettaglio della sua importazione («Annulla il rifiuto»).
+reconciliation-labels-already-booked-confirm-intro-reject-double-other = Ogni transazione qui sotto è forse un doppione: un bonifico dello stesso importo è già riconciliato da entrambi i lati. Rifiutare toglie le { $count } transazioni selezionate dall’elenco senza registrare una scrittura: se una di esse è un movimento reale, registratela piuttosto. Un rifiuto si annulla dal dettaglio della sua importazione («Annulla il rifiuto»).
+reconciliation-labels-already-booked-confirm-reject-double-note = Alcune non hanno alcuna scrittura da collegare: il loro bonifico è già riconciliato da entrambi i lati. Rifiutatele se sono doppioni; altrimenti, registratele.
 reconciliation-labels-already-booked-confirm-reject = Rifiuta comunque
 # Story 29-6 (#665, AC10) — mostrato nella riga dei pulsanti quando è selezionata una riga senza proposta.
 reconciliation-labels-unmatched-not-acceptable-hint = Una transazione senza corrispondenza non può essere accettata: tolga la selezione per accettare le altre.
@@ -2195,6 +2198,7 @@ bank-accounts-conflict-reloaded = Conflitto di versione: il conto è stato rilet
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Conflitto di versione: il conto è stato riletto. L'elenco mostra il collegamento salvato; ripetete la scelta se necessario.
 bank-accounts-ledger-change-notice = I pagamenti già registrati sul vecchio conto non saranno più proposti nella riconciliazione. Riconciliate prima le transazioni in sospeso di questo conto bancario.
+bank-accounts-unlink-hint = Scollegare: i pagamenti già registrati su questo conto non saranno più proposti nella riconciliazione.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = La risposta del server non è arrivata: il conto è forse stato creato. Verificate l'elenco qui sotto prima di riprovare.
 bank-accounts-create-unknown-reread-failed = La risposta del server non è arrivata: il conto è forse stato creato. Ricaricate la pagina per verificare prima di riprovare.
@@ -3832,7 +3836,7 @@ supplier-invoices-reread-failed = La fattura non ha potuto essere riletta: ricar
 supplier-invoices-changed-meanwhile = La fattura è stata modificata nel frattempo: ecco il suo stato attuale.
 supplier-invoices-pay-account-ph = Conto di contropartita
 supplier-invoices-pay-bank-ph = Conto bancario di origine
-supplier-invoices-pay-no-eligible-bank-account = Nessun conto bancario utilizzabile: ognuno di quelli collegati al piano dei conti lo è al conto creditori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
+supplier-invoices-pay-no-eligible-bank-account = Nessun conto bancario utilizzabile: quelli che potrebbero servire sono collegati al conto creditori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
 supplier-invoices-pay-date = Data di pagamento
 supplier-invoices-pay-err-account = Seleziona un conto.
 supplier-invoices-pay-err-bank = Seleziona un conto bancario.

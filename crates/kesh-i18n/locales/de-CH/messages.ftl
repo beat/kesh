@@ -1093,7 +1093,7 @@ invoice-settle-type-label = Zahlungsart
 invoice-settle-type-bank = Banküberweisung
 invoice-settle-type-internal = Bar oder anderes Konto
 invoice-settle-bank-label = Bankkonto
-invoices-settle-no-eligible-bank-account = Kein verwendbares Bankkonto: Jedes mit dem Kontorahmen verknüpfte ist mit dem Debitorenkonto dieser Rechnung verknüpft. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
+invoices-settle-no-eligible-bank-account = Kein verwendbares Bankkonto: Die in Frage kommenden sind mit dem Debitorenkonto dieser Rechnung verknüpft. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
 invoice-settle-account-label = Konto
 invoice-settle-account-placeholder = — Konto wählen
 invoice-settle-lists-load-error = Die Konten konnten nicht gelesen werden: Die Auswahl ist unvollständig.
@@ -1933,6 +1933,9 @@ reconciliation-labels-already-booked-confirm-continue = Trotzdem fortfahren
 # Story 35-4 (#1023, D2) — dieselbe Bestätigung vor Ablehnen; -one / -other nach der Zahl der ausgewählten Zeilen.
 reconciliation-labels-already-booked-confirm-intro-reject-one = Jede der folgenden Transaktionen scheint bereits verbucht. Ablehnen entfernt die ausgewählte Transaktion aus der Liste, ohne eine Buchung zu erfassen: Ist sie eine reale Bewegung, die noch nicht in den Büchern steht, fehlt sie dort; steht sie bereits darin, ordnen Sie sie besser zu („Einer bestehenden Buchung zuordnen“). Eine Ablehnung lässt sich im Detail ihres Imports aufheben („Ablehnung aufheben“).
 reconciliation-labels-already-booked-confirm-intro-reject-other = Jede der folgenden Transaktionen scheint bereits verbucht. Ablehnen entfernt die { $count } ausgewählten Transaktionen aus der Liste, ohne eine Buchung zu erfassen: Ist eine davon eine reale Bewegung, die noch nicht in den Büchern steht, fehlt sie dort; steht sie bereits darin, ordnen Sie sie besser zu („Einer bestehenden Buchung zuordnen“). Eine Ablehnung lässt sich im Detail ihres Imports aufheben („Ablehnung aufheben“).
+reconciliation-labels-already-booked-confirm-intro-reject-double-one = Diese Transaktion ist vielleicht doppelt: Eine Überweisung über denselben Betrag ist bereits auf beiden Seiten abgestimmt. Ablehnen entfernt sie aus der Liste, ohne eine Buchung zu erfassen: Ist sie eine reale Bewegung, verbuchen Sie sie stattdessen. Eine Ablehnung lässt sich im Detail ihres Imports aufheben („Ablehnung aufheben“).
+reconciliation-labels-already-booked-confirm-intro-reject-double-other = Jede der folgenden Transaktionen ist vielleicht doppelt: Eine Überweisung über denselben Betrag ist bereits auf beiden Seiten abgestimmt. Ablehnen entfernt die { $count } ausgewählten Transaktionen aus der Liste, ohne eine Buchung zu erfassen: Ist eine davon eine reale Bewegung, verbuchen Sie sie stattdessen. Eine Ablehnung lässt sich im Detail ihres Imports aufheben („Ablehnung aufheben“).
+reconciliation-labels-already-booked-confirm-reject-double-note = Für einige gibt es keine Buchung zum Zuordnen: Ihre Überweisung ist bereits auf beiden Seiten abgestimmt. Lehnen Sie sie ab, wenn sie doppelt sind; andernfalls verbuchen Sie sie.
 reconciliation-labels-already-booked-confirm-reject = Trotzdem ablehnen
 # Story 29-6 (#665, AC10) — in der Schaltflächenzeile angezeigt, wenn eine Zeile ohne Vorschlag markiert ist.
 reconciliation-labels-unmatched-not-acceptable-hint = Eine Transaktion ohne Übereinstimmung kann nicht akzeptiert werden: Entfernen Sie die Markierung, um die übrigen zu akzeptieren.
@@ -2195,6 +2198,7 @@ bank-accounts-conflict-reloaded = Versionskonflikt: Das Konto wurde neu geladen,
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Versionskonflikt: Das Konto wurde neu gelesen. Die Liste zeigt die gespeicherte Verknüpfung; treffen Sie Ihre Auswahl bei Bedarf erneut.
 bank-accounts-ledger-change-notice = Bereits auf dem alten Konto verbuchte Zahlungen werden bei der Abstimmung nicht mehr vorgeschlagen. Stimmen Sie zuerst die offenen Transaktionen dieses Bankkontos ab.
+bank-accounts-unlink-hint = Trennen: Bereits auf diesem Konto verbuchte Zahlungen werden bei der Abstimmung nicht mehr vorgeschlagen.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Prüfen Sie die Liste unten, bevor Sie es erneut versuchen.
 bank-accounts-create-unknown-reread-failed = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Laden Sie die Seite neu, um dies zu prüfen, bevor Sie es erneut versuchen.
@@ -3831,7 +3835,7 @@ supplier-invoices-reread-failed = Die Rechnung konnte nicht neu gelesen werden: 
 supplier-invoices-changed-meanwhile = Die Rechnung wurde inzwischen geändert: Hier ist ihr aktueller Stand.
 supplier-invoices-pay-account-ph = Gegenkonto
 supplier-invoices-pay-bank-ph = Belastungskonto
-supplier-invoices-pay-no-eligible-bank-account = Kein verwendbares Bankkonto: Jedes mit dem Kontorahmen verknüpfte ist mit dem Kreditorenkonto dieser Rechnung verknüpft. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
+supplier-invoices-pay-no-eligible-bank-account = Kein verwendbares Bankkonto: Die in Frage kommenden sind mit dem Kreditorenkonto dieser Rechnung verknüpft. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
 supplier-invoices-pay-date = Zahlungsdatum
 supplier-invoices-pay-err-account = Wählen Sie ein Konto.
 supplier-invoices-pay-err-bank = Wählen Sie ein Bankkonto.
@@ -4804,8 +4808,8 @@ settings-currency-confirm-activate = Aktivieren
 accounts-currency-label = Währung
 accounts-currency-base = CHF (Hauptwährung)
 accounts-currency-locked = Die Währung kann nicht mehr geändert werden: Auf diesem Konto bestehen bereits Buchungen.
-accounts-currency-rules-notice = Zuweisungsregeln mit diesem Konto: { $names }. Sie gelten nur noch für Transaktionen in { $currency }.
-accounts-currency-rules-unread = Kesh konnte die Zuweisungsregeln nicht lesen. Regeln mit diesem Konto gelten nur noch für Transaktionen in { $currency }.
+accounts-currency-rules-notice = Zuordnungsregeln mit diesem Konto: { $names }. Sie gelten nur noch für Transaktionen in { $currency }.
+accounts-currency-rules-unread = Kesh konnte die Zuordnungsregeln nicht lesen. Regeln mit diesem Konto gelten nur noch für Transaktionen in { $currency }.
 accounts-fx-legend = Kursdifferenzkonten
 accounts-fx-default = Standard (die der Firma)
 accounts-fx-company-none = Die Firma hat keine Kursdifferenzkonten bestimmt.

@@ -1093,7 +1093,7 @@ invoice-settle-type-label = Settlement method
 invoice-settle-type-bank = Bank transfer
 invoice-settle-type-internal = Cash or other account
 invoice-settle-bank-label = Bank account
-invoices-settle-no-eligible-bank-account = No usable bank account: every one linked to the chart of accounts is linked to this invoice's receivables account. Link a bank account to its own bank ledger account, or settle through an internal account.
+invoices-settle-no-eligible-bank-account = No usable bank account: those that could be used are linked to this invoice's receivables account. Link a bank account to its own bank ledger account, or settle through an internal account.
 invoice-settle-account-label = Account
 invoice-settle-account-placeholder = — Choose an account
 invoice-settle-lists-load-error = The accounts could not be read: the choice offered is incomplete.
@@ -1933,6 +1933,9 @@ reconciliation-labels-already-booked-confirm-continue = Continue anyway
 # Story 35-4 (#1023, D2) — the same confirmation before Reject; -one / -other by the number of selected lines.
 reconciliation-labels-already-booked-confirm-intro-reject-one = Each transaction below seems already booked. Rejecting removes the selected transaction from the list without posting an entry: if it is a real movement not yet in the books, it will be missing from them; if it is already there, link it instead ("Link to an existing entry"). A rejection can be undone from the detail of its import ("Undo rejection").
 reconciliation-labels-already-booked-confirm-intro-reject-other = Each transaction below seems already booked. Rejecting removes the { $count } selected transactions from the list without posting an entry: if one of them is a real movement not yet in the books, it will be missing from them; if it is already there, link it instead ("Link to an existing entry"). A rejection can be undone from the detail of its import ("Undo rejection").
+reconciliation-labels-already-booked-confirm-intro-reject-double-one = This transaction may be a duplicate: a transfer of the same amount is already matched on both sides. Rejecting removes it from the list without posting an entry: if it is a real movement, post its entry instead. A rejection can be undone from the detail of its import ("Undo rejection").
+reconciliation-labels-already-booked-confirm-intro-reject-double-other = Each transaction below may be a duplicate: a transfer of the same amount is already matched on both sides. Rejecting removes the { $count } selected transactions from the list without posting an entry: if one of them is a real movement, post its entry instead. A rejection can be undone from the detail of its import ("Undo rejection").
+reconciliation-labels-already-booked-confirm-reject-double-note = Some have no entry to link to: their transfer is already matched on both sides. Reject them if they are duplicates; otherwise, post their entry.
 reconciliation-labels-already-booked-confirm-reject = Reject anyway
 # Story 29-6 (#665, AC10) — shown in the button row when a line without a proposal is ticked.
 reconciliation-labels-unmatched-not-acceptable-hint = A transaction with no match cannot be accepted: untick it to accept the others.
@@ -2195,6 +2198,7 @@ bank-accounts-conflict-reloaded = Version conflict: the account was read again, 
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Version conflict: the account has been read again. The list shows the saved link; make your choice again if necessary.
 bank-accounts-ledger-change-notice = Payments already posted to the old account will no longer be suggested in reconciliation. First reconcile the pending transactions of this bank account.
+bank-accounts-unlink-hint = Unlink: payments already posted to this account will no longer be suggested in reconciliation.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = The server's response did not arrive: the account may have been created. Check the list below before trying again.
 bank-accounts-create-unknown-reread-failed = The server's response did not arrive: the account may have been created. Reload the page to check before trying again.
@@ -3837,7 +3841,7 @@ supplier-invoices-reread-failed = The invoice could not be read again: reload th
 supplier-invoices-changed-meanwhile = The invoice has been changed in the meantime: this is its current state.
 supplier-invoices-pay-account-ph = Counterparty account
 supplier-invoices-pay-bank-ph = Source bank account
-supplier-invoices-pay-no-eligible-bank-account = No usable bank account: every one linked to the chart of accounts is linked to this invoice's payables account. Link a bank account to its own bank ledger account, or pay through an internal account.
+supplier-invoices-pay-no-eligible-bank-account = No usable bank account: those that could be used are linked to this invoice's payables account. Link a bank account to its own bank ledger account, or pay through an internal account.
 supplier-invoices-pay-date = Payment date
 supplier-invoices-pay-err-account = Select an account.
 supplier-invoices-pay-err-bank = Select a bank account.

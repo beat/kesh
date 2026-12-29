@@ -278,7 +278,7 @@ describe('SettleInvoiceDialog — la contrepartie n’est pas le compte débiteu
 		} as BankAccountSummary;
 	}
 	const EMPTY =
-		'Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.';
+		'Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.';
 
 	function monter(accounts: AccountResponse[], bankAccounts: BankAccountSummary[], errorMsg = '') {
 		return render(SettleInvoiceDialog, {

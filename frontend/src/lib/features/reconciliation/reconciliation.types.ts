@@ -184,7 +184,7 @@ export type ProposalNotice =
  *   prestataire. `> 0` si et seulement si le serveur **refuse** les gestes qui passeraient une
  *   écriture sur la transaction (écriture manuelle, éclatement, acceptation de tout genre,
  *   règlement groupé : `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) ; le rattachement reste ouvert.
- *   Les trois autres nombres ne font demander qu'une confirmation : rien n'y est refusé ;
+ *   Les autres nombres, `fullyMatchedCount` compris, ne font demander qu'une confirmation ;
  * - `fullyMatchedCount` (#1034), **hors** des précédents : les écritures de virement de même
  *   montant déjà rapprochées de leurs deux côtés, à cinq jours au plus de la transaction ;
  *   absent vaut zéro.

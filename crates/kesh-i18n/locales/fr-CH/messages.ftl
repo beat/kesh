@@ -1169,7 +1169,7 @@ invoice-settle-type-label = Mode de règlement
 invoice-settle-type-bank = Virement bancaire
 invoice-settle-type-internal = Espèces ou autre compte
 invoice-settle-bank-label = Compte bancaire
-invoices-settle-no-eligible-bank-account = Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
+invoices-settle-no-eligible-bank-account = Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
 invoice-settle-account-label = Compte
 invoice-settle-account-placeholder = — Choisir un compte
 invoice-settle-lists-load-error = Les comptes n’ont pas pu être lus : le choix proposé est incomplet.
@@ -2029,6 +2029,9 @@ reconciliation-labels-already-booked-confirm-continue = Continuer quand même
 # Story 35-4 (#1023, D2) — la même confirmation avant Rejeter ; -one / -other selon le nombre de lignes cochées (sans sélecteur Fluent, C-e342-21).
 reconciliation-labels-already-booked-confirm-intro-reject-one = Chaque transaction ci-dessous semble déjà comptabilisée. Rejeter retire la transaction cochée de la liste sans passer d’écriture : si elle est un mouvement réel qui n’est pas encore aux livres, il y manquera ; si elle y est déjà, rattachez-la plutôt (« Rattacher à une écriture existante »). Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).
 reconciliation-labels-already-booked-confirm-intro-reject-other = Chaque transaction ci-dessous semble déjà comptabilisée. Rejeter retire les { $count } transactions cochées de la liste sans passer d’écriture : si l’une est un mouvement réel qui n’est pas encore aux livres, il y manquera ; si elle y est déjà, rattachez-la plutôt (« Rattacher à une écriture existante »). Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).
+reconciliation-labels-already-booked-confirm-intro-reject-double-one = Cette transaction est peut-être en double : un virement du même montant est déjà rapproché de ses deux côtés. Rejeter la retire de la liste sans passer d’écriture : si elle est un mouvement réel, passez plutôt son écriture. Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).
+reconciliation-labels-already-booked-confirm-intro-reject-double-other = Chaque transaction ci-dessous est peut-être en double : un virement du même montant est déjà rapproché de ses deux côtés. Rejeter retire les { $count } transactions cochées de la liste sans passer d’écriture : si l’une est un mouvement réel, passez plutôt son écriture. Un rejet s’annule depuis le détail de son import (« Annuler le rejet »).
+reconciliation-labels-already-booked-confirm-reject-double-note = Certaines n’ont aucune écriture à rattacher : leur virement est déjà rapproché de ses deux côtés. Rejetez-les si elles sont en double ; sinon, passez leur écriture.
 reconciliation-labels-already-booked-confirm-reject = Rejeter quand même
 # Story 29-6 (#665, AC10) — rendue dans la rangée des boutons quand une ligne sans proposition est cochée.
 reconciliation-labels-unmatched-not-acceptable-hint = Une transaction sans correspondance ne peut pas être acceptée : décochez-la pour accepter les autres.
@@ -2292,6 +2295,7 @@ bank-accounts-conflict-reloaded = Conflit de version : le compte a été relu, e
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.
 bank-accounts-ledger-change-notice = Les paiements déjà passés sur l’ancien compte ne seront plus proposés à la réconciliation. Rapprochez d’abord les transactions en attente de ce compte bancaire.
+bank-accounts-unlink-hint = Délier : les paiements déjà passés sur ce compte ne seront plus proposés à la réconciliation.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.
 bank-accounts-create-unknown-reread-failed = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.
@@ -3876,7 +3880,7 @@ supplier-invoices-reread-failed = La facture n’a pas pu être relue : recharge
 supplier-invoices-changed-meanwhile = La facture a été modifiée entre-temps : voici son état actuel.
 supplier-invoices-pay-account-ph = Compte de contrepartie
 supplier-invoices-pay-bank-ph = Compte bancaire source
-supplier-invoices-pay-no-eligible-bank-account = Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
+supplier-invoices-pay-no-eligible-bank-account = Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
 supplier-invoices-pay-date = Date de règlement
 supplier-invoices-pay-err-account = Sélectionnez un compte.
 supplier-invoices-pay-err-bank = Sélectionnez un compte bancaire.

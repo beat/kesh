@@ -109,7 +109,7 @@ function unmatchedSentence(n: number): string | null {
  * - (d) `k = 0`, `m = 0`, `fullyMatchedCount > 0` (#1034) : un virement déjà rapproché de ses
  *   deux côtés ; rien à rattacher, la transaction est peut-être en double. Une autre forme passe
  *   avant : elle offre déjà une écriture à rattacher ;
- * - rien si les trois sont nuls, ni pour `alreadyBooked: null`. Jamais « 0 écriture ».
+ * - rien si tous sont nuls, ni pour `alreadyBooked: null`. Jamais « 0 écriture ».
  *
  * Les clés sont littérales, une par appel : une clé calculée échapperait aux gardes i18n.
  */
@@ -189,6 +189,22 @@ export function sharedLedgerNotice(p: ReconciliationProposal, ledgerShared: bool
 	return i18nMsg(
 		'reconciliation-labels-already-booked-shared-ledger',
 		'Un autre de vos comptes bancaires est relié au même compte du grand livre : cette transaction peut être sans rapport avec le virement. Vérifiez la date et le libellé avant de la rattacher.',
+	);
+}
+
+/**
+ * #1034 — la ligne n'est signalée que par la forme (d) : rien ne s'y rattache, la transaction est
+ * peut-être en double. La confirmation de *Rejeter* le dit alors, au lieu de conseiller le
+ * rattachement.
+ */
+export function isOnlyFullyMatched(p: ReconciliationProposal): boolean {
+	const c = p.alreadyBooked;
+	return (
+		!!c &&
+		c.settlementCount + c.entryCount <= 0 &&
+		c.matchedElsewhereCount <= 0 &&
+		c.providerPostedCount <= 0 &&
+		(c.fullyMatchedCount ?? 0) > 0
 	);
 }
 

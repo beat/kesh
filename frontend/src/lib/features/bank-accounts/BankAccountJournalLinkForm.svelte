@@ -91,6 +91,10 @@
 	// quitter la page ; remis au compte lié, plus rien n'est gardé ; le formulaire démonté, la garde tombe.
 	guardUnsavedChanges({ isDirty: () => !isNoOp });
 
+	const canUnlink = $derived(
+		bankAccount.journalAccountId !== null && bankAccount.accountKind !== 'credit_card',
+	);
+
 	/**
 	 * Story 119-2 (#1361) — le refus de *Lier* et de *Délier*. Sans relecture, chaque clic
 	 * rejouait la version lue à l'ouverture, donc le même 409. « Relu » ne se dit que si la page
@@ -202,6 +206,17 @@
 		</p>
 	{/if}
 
+	<!-- #827 — *Délier* agit aussitôt, et le compte relié ensuite ne connaît plus l'ancien :
+	     la conséquence se lit avant le geste. -->
+	{#if canUnlink}
+		<p id="unlink-hint" class="mb-3 text-xs text-text-muted" data-testid="unlink-hint">
+			{i18nMsg(
+				'bank-accounts-unlink-hint',
+				'Délier : les paiements déjà passés sur ce compte ne seront plus proposés à la réconciliation.',
+			)}
+		</p>
+	{/if}
+
 	<div class="flex gap-2">
 		<button
 			type="submit"
@@ -212,11 +227,12 @@
 			{i18nMsg('bank-accounts-actions-submit', 'Lier')}
 		</button>
 		<!-- Story 34-11a2 (C-e341-16) — une carte ne se délie pas (refus serveur). -->
-		{#if bankAccount.journalAccountId !== null && bankAccount.accountKind !== 'credit_card'}
+		{#if canUnlink}
 			<button
 				type="button"
 				class="rounded border border-border px-4 py-2 text-sm font-medium text-text disabled:opacity-50"
 				onclick={handleUnlink}
+				aria-describedby="unlink-hint"
 				disabled={submitting}
 				data-testid="unlink-button"
 			>
