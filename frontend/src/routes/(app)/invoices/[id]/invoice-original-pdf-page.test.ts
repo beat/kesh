@@ -434,7 +434,8 @@ describe("retirer (#2316)", () => {
   });
 
   it.each([
-    [{}, "PDF d’origine retiré."],
+    [{}, "PDF d’origine retiré. Kesh n’a pas repris d’ancien PDF : il en produira un neuf au prochain téléchargement ou envoi."],
+    [{ keshPdfRestored: true }, "PDF d’origine retiré."],
     [
       { keshPdfRestored: true, keshPdfLost: true },
       "PDF d’origine retiré. Le fichier du PDF que Kesh avait produit manque ou est altéré : le téléchargement dira comment le réparer.",
@@ -446,6 +447,18 @@ describe("retirer (#2316)", () => {
     await ouvrir(r, "remove", null);
     await confirmer(r);
     await waitFor(() => expect(notifySuccessMock).toHaveBeenCalledWith(texte));
+  });
+
+  it("annulée, sans PDF repris : la facture reste sans PDF", async () => {
+    removeMock.mockResolvedValue(retire());
+    const r = await fiche({ ...joint, status: "cancelled" });
+    await ouvrir(r, "remove", null);
+    await confirmer(r);
+    await waitFor(() =>
+      expect(notifySuccessMock).toHaveBeenCalledWith(
+        "PDF d’origine retiré. Kesh n’a pas repris d’ancien PDF : la facture, annulée, reste sans PDF.",
+      ),
+    );
   });
 
   it("un refus reste dans le dialogue ; une réponse perdue se dit, et l'on peut recommencer", async () => {

@@ -120,6 +120,18 @@
 			r.removedDocumentId !== null
 				? i18nMsg('invoices-original-pdf-removed-kept', 'PDF d’origine retiré. Il est parmi les pièces de l’écriture.')
 				: i18nMsg('invoices-original-pdf-removed', 'PDF d’origine retiré.');
+		if (!r.keshPdfRestored) {
+			const none = target.cancelled
+				? i18nMsg(
+						'invoices-original-pdf-removed-none-cancelled',
+						'Kesh n’a pas repris d’ancien PDF : la facture, annulée, reste sans PDF.',
+					)
+				: i18nMsg(
+						'invoices-original-pdf-removed-none',
+						'Kesh n’a pas repris d’ancien PDF : il en produira un neuf au prochain téléchargement ou envoi.',
+					);
+			return `${done} ${none}`;
+		}
 		if (!r.keshPdfLost) return done;
 		return `${done} ${i18nMsg(
 			'invoices-original-pdf-removed-kesh-lost',

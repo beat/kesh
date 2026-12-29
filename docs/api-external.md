@@ -1554,7 +1554,7 @@ curl -X PUT "$KESH_URL/api/v1/invoices/42/original-pdf" \
 ```
 
 - **La facture redevient une facture de Kesh** (`pdfOrigin: kesh`). Elle reprend le PDF que Kesh avait figé, avec sa date : `keshPdfRestored: true`. S'il n'y en avait pas, ou si la facture a été dévalidée depuis, elle n'a plus de PDF ; validée, le prochain téléchargement ou envoi le fige. De même quand le journal d'audit ne permet pas de dire avec certitude quel PDF reprendre.
-- **`keshPdfLost: true`** : le fichier du PDF repris manque ou est altéré. Le retrait passe ; le téléchargement et l'envoi rendent `410 INVOICE_PDF_GONE` ou `409 INVOICE_PDF_INTEGRITY` jusqu'à ce qu'un administrateur restaure le fichier ou, sur une facture validée, la refige.
+- **`keshPdfLost: true`** : le fichier du PDF repris manque ou est altéré. Le retrait passe ; le téléchargement et l'envoi rendent `410 INVOICE_PDF_GONE` ou `409 INVOICE_PDF_INTEGRITY` jusqu'à ce qu'un administrateur restaure le fichier ou, sur une facture validée, la refige (`POST /invoices/{id}/pdf/refreeze`), après avoir écarté du dossier des documents un fichier altéré.
 - **Un règlement ou un rappel**, même envoyé par e-mail, n'empêche pas le retrait : seul l'envoi de la facture elle-même le fait.
 - **Le PDF retiré est gardé** comme un PDF remplacé : `removedDocumentId` désigne la pièce de l'écriture de vente. `null` : la facture n'avait pas de PDF, ou son fichier manquait ou était altéré. Aucun fichier n'est effacé du dossier des documents, et une pièce déjà jointe à l'écriture y reste.
 - **Répéter l'appel** ne change rien : `200`, `removed: false`, comme pour une facture qui n'a jamais eu d'original.

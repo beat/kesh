@@ -23,7 +23,7 @@ Status: review
 - **Gels** : ceux du remplacement (exercice clos ou postérieur clos, période verrouillée, compte gelé).
 - **Le PDF retiré** devient une pièce de l'écriture. Aucun fichier n'est effacé, aucune pièce déjà jointe n'est touchée.
 - **Le PDF de Kesh revient**, avec sa date, s'il en avait figé un. La ligne de la facture ne le garde pas : il se lit dans la trace d'audit de ce dépôt (`oldPdfSha256`, `oldPdfOrigin`), reconnue à la date du dépôt. Si l'original en a remplacé un autre, on remonte à ses dépôts. Une dévalidation l'oublie. Dans le doute, rien n'est repris et Kesh en produit un.
-- **PDF de Kesh perdu ou altéré** : le retrait passe et le dit (`keshPdfLost`). Le téléchargement refuse et *Refiger* répare (facture validée) ; Kesh n'en refait pas un en silence.
+- **PDF de Kesh perdu ou altéré** : le retrait passe et le dit (`keshPdfLost`). Le téléchargement refuse et *Refiger* répare (facture validée), après avoir écarté un fichier altéré ; Kesh n'en refait pas un en silence.
 - **Réglée ou rappelée** : le retrait est permis. Un rappel envoyé par e-mail n'est pas un envoi de la facture : il ne l'empêche pas (écrit au manuel et au guide API).
 - **Original détaché par une correction** : le retrait rend la facture à Kesh, qui produit son PDF.
 - **Trace** : `invoice.original_pdf_removed`, dans la même transaction.
@@ -31,6 +31,8 @@ Status: review
 
 - **Limite, envoi en cours (L1)** : `emailed_at` se pose après l'envoi. Un retrait entre les deux passe : l'original est parti chez le client, et la fiche montre le PDF de Kesh. L'original reste parmi les pièces. Le remplacement a la même limite.
 - **Limite, original non nommé (L2)** : ni le retrait ni le remplacement ne nomment l'original visé. Une page ouverte sur un original peut retirer celui qu'un collègue vient de joindre ; il reste parmi les pièces.
+
+- **Limite, horloge** : la piste d'audit se lit dans l'ordre des dates. Si l'horloge du serveur recule entre un dépôt et la dévalidation qui le suit, le retrait peut rendre le PDF d'avant la correction.
 
 ## Relecture P1
 
@@ -43,6 +45,10 @@ Status: review
 - **L5** : les quatre messages de gel disent aussi « ni ne se retire », dans les quatre langues.
 - **L6**, corrigé : l'envoi attend tant que des lectures de codes ou de propositions partent. La liste des taux n'est pas attendue : l'écran ne juge pas un taux pendant son chargement, décision antérieure tenue par un test ; le serveur juge.
 - **L7** : essais ajoutés — piste restaurée, doute, PDF de Kesh perdu et altéré, facture réglée, rappelée, redépôts successifs, 50 pièces, deux retraits simultanés.
+
+## Passe ciblée P2
+
+3 LOW, corrigés : l'écran dit quand Kesh n'a pas repris d'ancien PDF (deux phrases, facture annulée comprise) ; le guide dit d'écarter un fichier altéré avant de refiger ; la limite de l'horloge est écrite ci-dessus.
 
 ## Essais joués
 

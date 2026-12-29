@@ -2134,9 +2134,9 @@ const ATTENDU = {
 	// Réunion du lot 4I dans l'Epic 125 : les deux côtés gardés ; 6832 − 8 = **6824**.
 	// Story 125-13 : + 2 (aide de la date du déverrouillage, part du solde d'une sous-ligne Wise) = **6826**, relevé par la garde.
 	// Captures de l’Epic 125 : + 2 (« archivé » au bilan, facture déjà payée) = **6828**, relevé par la garde.
-	// Story 127-1 : + 15 (#2315 : marque et filtre de la liste, quatre ; #2316 : retirer un PDF d'origine, onze)
-	// = **6843**, relevé par la garde.
-	sitesTotal: 6843,
+	// Story 127-1 : + 17 (#2315 : marque et filtre de la liste, quatre ; #2316 : retirer un PDF d'origine, treize)
+	// = **6845**, relevé par la garde.
+	sitesTotal: 6845,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
