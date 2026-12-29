@@ -38,6 +38,7 @@ Sur une installation ordinaire, `KESH_PRODUCTION_RESET` n'est pas posé : la ban
 ## Essais
 
 - E2E, `mode-expert`, `onboarding*` (sept specs) et `user-menu-mode`, chaque test joué deux fois, sans `KESH_PRODUCTION_RESET` : 50 verts, 2 ignorés (le même test de la KF-032, deux fois), aucun rouge. Les sept tests en font partie.
+- E2E, `onboarding.spec.ts` seule, avec `KESH_PRODUCTION_RESET=true` au serveur et au runner : 6 verts, 1 ignoré (le test du refus). Le journal du serveur porte la vraie remise à zéro.
 - Vitest, `e2e-selecteurs-traduits`, `DemoBanner`, `i18n-keys` : 18 verts sur 3 fichiers.
 - `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
 - Non joués : la suite Playwright complète, les langues autres que le français.
