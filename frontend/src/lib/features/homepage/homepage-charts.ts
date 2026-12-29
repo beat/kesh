@@ -5,7 +5,7 @@
 // géométrique, une fois le montant devenu une proportion.
 
 import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatExact, formatSwissAmount } from '$lib/shared/utils/amount-format';
 import type { ExpensePost, MonthSummary, OtherExpenses } from './homepage-summary.api';
 
 // --- Palette (Story 34-10, #970, C-e342-15) -----------------------------------
@@ -360,7 +360,7 @@ export function followMark(event: Event, navigate: (href: string) => unknown): v
  */
 export function chartAmount(raw: string): string {
 	const value = new Big(raw);
-	return formatSwissAmount(value, value.eq(value.round(2)) ? 2 : 4);
+	return formatExact(value);
 }
 
 // --- Anneau des postes (Story 34-10, AC-3) -------------------------------------

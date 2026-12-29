@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // zone d'un contributeur) est un angle mort assumé de la fiche.
 const FICHIERS = [
 	'BalanceSheetView',
-	'IncomeStatementView',
+	'AccountBalancesSection',
 	'TrialBalanceView',
 	'AgedReceivablesView',
 	'GeneralLedgerView'

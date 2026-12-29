@@ -418,7 +418,7 @@ test('règlement : « 1.250 » refusé comme ambigu, rien n’est écrit ; « 1�
 		await page.getByTestId('settle-account').selectOption({ index: 1 });
 
 		await page.locator('#settle-amount').fill('1.250');
-		await expect.soft(page.locator('#settle-client-error')).toContainText('Montant ambigu');
+		await expect.soft(page.locator('#settle-amount-error')).toContainText('Montant ambigu');
 		await expect.soft(page.locator('#settle-amount')).toHaveAttribute('aria-invalid', 'true');
 		await expect.soft(page.getByTestId('settle-confirm')).toBeDisabled();
 		await capture(page, testInfo, 'reglement-ambigu');
@@ -429,15 +429,15 @@ test('règlement : « 1.250 » refusé comme ambigu, rien n’est écrit ; « 1�
 		expect(await invoiceVersionViaApi(ctx, id)).toBe(versionBefore);
 
 		await page.locator('#settle-amount').fill("12'34");
-		await expect(page.locator('#settle-client-error')).toContainText('2 décimales au plus');
+		await expect(page.locator('#settle-amount-error')).toContainText('2 décimales au plus');
 		await capture(page, testInfo, 'reglement-illisible');
 
 		await page.locator('#settle-amount').fill("1'250");
-		await expect(page.locator('#settle-client-error')).toHaveCount(0);
+		await expect(page.locator('#settle-amount-error')).toHaveCount(0);
 		const sent = waitForWrite(page, SETTLE_WRITES);
 		await page.getByTestId('settle-confirm').click();
 		const req = await sent;
-		expect((req.postDataJSON() as { amount: string }).amount).toBe('1250');
+		expect((req.postDataJSON() as { amount: string }).amount).toBe('1250.00');
 		const res = await req.response();
 		expect(res?.ok(), `règlement : ${res?.status()}`).toBeTruthy();
 		await expect(page.getByTestId('settle-confirm')).toHaveCount(0);

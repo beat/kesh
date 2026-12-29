@@ -2129,7 +2129,10 @@ const ATTENDU = {
 	// Reprise de la tête de l'Epic 124 (Epic 123 compris) dans l'Epic 125 : les deux côtés gardés ; 6812 + 18 = **6830**.
 	// Dernier correctif de l'Epic 124 : + 1 = **6831**.
 	// Relecture finale de l'Epic 125 (F1) : + 1 = **6832** — envoi du rapprochement à l'issue inconnue (`unconfirmedNotice`).
-	sitesTotal: 6832,
+	// Story 125-12 : − 9 (#1527, en-têtes des sections du bilan et du résultat écrits une fois), + 1 (#2277,
+	// « Enregistrement… ») = **6804**, relevé par la garde (« expected 6804 to be 6812 »).
+	// Réunion du lot 4I dans l'Epic 125 : les deux côtés gardés ; 6832 − 8 = **6824**.
+	sitesTotal: 6824,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

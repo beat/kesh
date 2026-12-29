@@ -4,8 +4,9 @@
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import { requestPasswordReset } from './auth-recovery.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import AuthErrorZone from '$lib/shared/components/AuthErrorZone.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { Clock, MailCheck, WifiOff, XCircle } from '@lucide/svelte';
+	import { MailCheck } from '@lucide/svelte';
 
 	// Story 17-4d (T-D2 / AC17) — formulaire « mot de passe oublié ».
 	// Composant isolé dans `src/lib/features/auth-recovery/` pour que
@@ -107,25 +108,7 @@
 		</p>
 
 		<!-- Zone d'erreur — toujours dans le DOM pour que aria-live fonctionne. -->
-		<div
-			id={errorZoneId}
-			class="rounded-md text-sm {errorMessage
-				? 'mb-4 flex items-center gap-2 border border-error/30 bg-error/5 p-3 text-error'
-				: ''}"
-			role="alert"
-			aria-live="polite"
-		>
-			{#if errorMessage}
-				{#if errorIcon === 'rate'}
-					<Clock class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else if errorIcon === 'network'}
-					<WifiOff class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else}
-					<XCircle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{/if}
-				<span data-testid="forgot-error">{errorMessage}</span>
-			{/if}
-		</div>
+		<AuthErrorZone id={errorZoneId} message={errorMessage} icon={errorIcon} testId="forgot-error" />
 
 		<form onsubmit={handleSubmit} class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1.5">

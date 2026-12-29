@@ -16,7 +16,9 @@
 	import { untrack } from 'svelte';
 	import Big from 'big.js';
 	import { Button } from '$lib/components/ui/button';
+	import { FormField } from '$lib/components/ui/form-field';
 	import { Input } from '$lib/components/ui/input';
+	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { Notice } from '$lib/components/ui/notice';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -231,44 +233,59 @@
 	/** Story 36-18a (#1174, D8) — la lecture du montant saisi, rogné. */
 	let reading = $derived(readJournalAmount(amount.trim()));
 	/**
-	 * Story 36-18a (D8, V1-6) — le montant est-il ambigu ou illisible ? Le champ reçoit
-	 * alors la bordure et `aria-invalid`, et `aria-describedby` vers le bandeau quand
-	 * celui-ci dit ce refus (une date fautive passe avant). Un montant vide n'en est pas :
-	 * il garde son seul message « supérieur à zéro ».
+	 * Story 36-18a (D8, V1-6) — le montant est-il ambigu ou illisible ? Le champ garde alors
+	 * `aria-invalid` même quand le message affiché est celui d'une date fautive, qui passe avant.
 	 */
 	let amountInvalid = $derived(reading.kind === 'ambiguous' || reading.kind === 'unreadable');
 
-	let clientError = $derived.by(() => {
+	type Champ = 'date' | 'amount' | 'bank' | 'account';
+	/** Le premier refus de la saisie, et le champ sous lequel il s'affiche (#2277, charte FO4). */
+	let clientError = $derived.by((): { field: Champ; text: string } | null => {
 		if (!settledOn) {
-			return i18nMsg('invoice-error-settled-on-required', 'Date de règlement obligatoire');
+			return {
+				field: 'date',
+				text: i18nMsg('invoice-error-settled-on-required', 'Date de règlement obligatoire'),
+			};
 		}
 		// Pas de borne haute : `settledOn` est une date de valeur, qui peut être
 		// future (ordre programmé, décalage week-end ou jour férié).
 		if (invoiceDate && settledOn < invoiceDate.slice(0, 10)) {
-			return i18nMsg(
-				'invoice-error-settled-on-before-invoice-date',
-				'La date de règlement ne peut être antérieure à la date de facture',
-			);
+			return {
+				field: 'date',
+				text: i18nMsg(
+					'invoice-error-settled-on-before-invoice-date',
+					'La date de règlement ne peut être antérieure à la date de facture',
+				),
+			};
 		}
 		// Story 36-18a (#1174, D8) — le montant se lit comme celui d'une écriture, sur la
 		// saisie rognée (C-36-18-4) : « 1.250 » est ambigu (dix francs, ou dix mille ?),
 		// « 1'250 » et « 1,25 » sont lus ; « 1e-3 » et cinq décimales sont illisibles.
 		const r = reading;
 		if (r.kind === 'ambiguous' || r.kind === 'unreadable') {
-			return amountEntryMessage(r.kind, 2);
+			return {
+				field: 'amount',
+				text: amountEntryMessage(r.kind, 2),
+			};
 		}
 		if (r.kind !== 'clear' || r.value.lte(0)) {
-			return i18nMsg('invoice-error-amount-positive', 'Le montant doit être supérieur à zéro');
+			return {
+				field: 'amount',
+				text: i18nMsg('invoice-error-amount-positive', 'Le montant doit être supérieur à zéro'),
+			};
 		}
 		// Story 25-4-c3-b (#476) : un règlement se fait au centime. Les décimales
 		// se comptent sur la forme CANONIQUE de big.js — jamais sur la saisie :
 		// « 10.0100 » en a quatre écrites pour une valeur au centime (Story 36-18a,
 		// V1-1 : appliqué à la charge de la lecture).
 		if (centimesDigits(r.payload) > 2) {
-			return i18nMsg(
-				'invoice-error-amount-scale',
-				'Le montant ne peut avoir plus de deux décimales',
-			);
+			return {
+				field: 'amount',
+				text: i18nMsg(
+					'invoice-error-amount-scale',
+					'Le montant ne peut avoir plus de deux décimales',
+				),
+			};
 		}
 		// Comparé au reste dû AU CENTIME, celui que le champ pré-remplit : le
 		// comparer au brut (10.0050) refusait le 10.01 proposé. Avec deux
@@ -278,19 +295,38 @@
 		// gagne les frais de rappel non encaissés ; l'excédent au-delà du reste dû va
 		// au produit des frais.
 		if (amountDue !== null && r.value.gt(dueToCentime(amountDue).plus(unpaidFees))) {
-			return i18nMsg(
-				'invoice-error-amount-over-due',
-				'Le montant dépasse ce qui reste dû sur cette facture',
-			);
+			return {
+				field: 'amount',
+				text: i18nMsg(
+					'invoice-error-amount-over-due',
+					'Le montant dépasse ce qui reste dû sur cette facture',
+				),
+			};
 		}
 		if (settlementType === 'bank_transfer' && bankAccountId === null) {
-			return i18nMsg('invoice-error-bank-account-required', 'Choisissez un compte bancaire');
+			return {
+				field: 'bank',
+				text: i18nMsg('invoice-error-bank-account-required', 'Choisissez un compte bancaire'),
+			};
 		}
 		if (settlementType === 'internal_account' && accountId === null) {
-			return i18nMsg('invoice-error-account-required', 'Choisissez un compte');
+			return {
+				field: 'account',
+				text: i18nMsg('invoice-error-account-required', 'Choisissez un compte'),
+			};
 		}
-		return '';
+		return null;
 	});
+
+	/** Le refus à afficher sous ce champ ; un seul champ en porte un à la fois. */
+	function errorOf(field: Champ): string | undefined {
+		return clientError?.field === field ? clientError.text : undefined;
+	}
+
+	/** À la sortie du champ, un montant clair s'écrit à deux décimales (charte FO7) ; tout autre reste tel que saisi. */
+	function completeAmount() {
+		if (reading.kind === 'clear' && centimesDigits(reading.payload) <= 2) amount = reading.value.toFixed(2);
+	}
 
 	/**
 	 * Story 67-1b (AC 1) — la part du montant saisi portée au produit des frais de
@@ -306,12 +342,6 @@
 
 	/** Story 67-1b (D32) — l'avis du compte non désigné, avant le clic. */
 	let showFeeAccountWarning = $derived(feePart !== null && feeIncomeAccountId === null);
-
-	/** Story 36-18a (V1-6) — le bandeau dit-il le refus du montant ? */
-	let amountErrorShown = $derived(
-		(reading.kind === 'ambiguous' || reading.kind === 'unreadable') &&
-			clientError === amountEntryMessage(reading.kind, 2),
-	);
 
 	function handleConfirm() {
 		if (clientError) return;
@@ -352,6 +382,9 @@
 				{/snippet}
 			</Notice>
 		{/if}
+		{#if errorMsg && !clientError}
+			<Notice tone="erreur" data-testid="settle-error">{errorMsg}</Notice>
+		{/if}
 		<p class="text-sm">
 			{i18nMsg(
 				'invoice-settle-dialog-body',
@@ -373,93 +406,92 @@
 			</p>
 		{/if}
 
-		<div class="mt-2">
-			<label class="mb-1 block text-xs text-text-muted" for="settle-type">
-				{i18nMsg('invoice-settle-type-label', 'Mode de règlement')}
-			</label>
-			<select
-				id="settle-type"
-				class="w-full rounded border border-border px-2 py-1 text-sm"
-				bind:value={settlementType}
-				data-testid="settle-type"
-			>
-				<option value="bank_transfer">
-					{i18nMsg('invoice-settle-type-bank', 'Virement bancaire')}
-				</option>
-				<option value="internal_account">
-					{i18nMsg('invoice-settle-type-internal', 'Espèces ou autre compte')}
-				</option>
-			</select>
-		</div>
+		<FormField id="settle-type" label={i18nMsg('invoice-settle-type-label', 'Mode de règlement')}>
+			{#snippet children(control)}
+				<NativeSelect bind:value={settlementType} {...control} data-testid="settle-type">
+					<option value="bank_transfer">
+						{i18nMsg('invoice-settle-type-bank', 'Virement bancaire')}
+					</option>
+					<option value="internal_account">
+						{i18nMsg('invoice-settle-type-internal', 'Espèces ou autre compte')}
+					</option>
+				</NativeSelect>
+			{/snippet}
+		</FormField>
 
 		{#if settlementType === 'bank_transfer'}
-			<div class="mt-2">
-				<label class="mb-1 block text-xs text-text-muted" for="settle-bank">
-					{i18nMsg('invoice-settle-bank-label', 'Compte bancaire')}
-				</label>
-				<select
-					id="settle-bank"
-					class="w-full rounded border border-border px-2 py-1 text-sm"
-					bind:value={bankAccountId}
-					onchange={() => (bankChosen = true)}
-					data-testid="settle-bank"
-				>
-					{#each eligibleBankAccounts as b (b.id)}
-						<option value={b.id}>{bankAccountOptionLabel(b)}</option>
-					{/each}
-				</select>
-				{#if noEligibleBankAccount}
-					<p class="mt-1 text-xs text-destructive" data-testid="settle-no-eligible-bank">
-						{i18nMsg(
-							'invoices-settle-no-eligible-bank-account',
-							'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
-						)}
-					</p>
-				{/if}
-			</div>
+			<FormField
+				id="settle-bank"
+				label={i18nMsg('invoice-settle-bank-label', 'Compte bancaire')}
+				error={errorOf('bank')}
+			>
+				{#snippet children(control)}
+					<NativeSelect
+						bind:value={bankAccountId}
+						onchange={() => (bankChosen = true)}
+						{...control}
+						data-testid="settle-bank"
+					>
+						{#each eligibleBankAccounts as b (b.id)}
+							<option value={b.id}>{bankAccountOptionLabel(b)}</option>
+						{/each}
+					</NativeSelect>
+					{#if noEligibleBankAccount}
+						<p class="text-xs text-error" data-testid="settle-no-eligible-bank">
+							{i18nMsg(
+								'invoices-settle-no-eligible-bank-account',
+								'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
+							)}
+						</p>
+					{/if}
+				{/snippet}
+			</FormField>
 		{:else}
-			<div class="mt-2">
-				<label class="mb-1 block text-xs text-text-muted" for="settle-account">
-					{i18nMsg('invoice-settle-account-label', 'Compte')}
-				</label>
-				<select
-					id="settle-account"
-					class="w-full rounded border border-border px-2 py-1 text-sm"
-					bind:value={accountId}
-					data-testid="settle-account"
-				>
-					<option value={null}>
-						{i18nMsg('invoice-settle-account-placeholder', '— Choisir un compte')}
-					</option>
-					{#each selectableAccounts as a (a.id)}
-						<option value={a.id}>{a.number} — {a.name}</option>
-					{/each}
-				</select>
-			</div>
+			<FormField
+				id="settle-account"
+				label={i18nMsg('invoice-settle-account-label', 'Compte')}
+				error={errorOf('account')}
+			>
+				{#snippet children(control)}
+					<NativeSelect bind:value={accountId} {...control} data-testid="settle-account">
+						<option value={null}>
+							{i18nMsg('invoice-settle-account-placeholder', '— Choisir un compte')}
+						</option>
+						{#each selectableAccounts as a (a.id)}
+							<option value={a.id}>{a.number} — {a.name}</option>
+						{/each}
+					</NativeSelect>
+				{/snippet}
+			</FormField>
 		{/if}
 
-		<div class="mt-2 grid grid-cols-2 gap-2">
-			<div>
-				<label class="mb-1 block text-xs text-text-muted" for="settle-amount">
-					{i18nMsg('invoice-settle-amount-label', 'Montant')}
-				</label>
-				<!-- Story 36-18a (D8, V1-6) : un montant ambigu ou illisible marque le champ,
-				     décrit par le bandeau. -->
-				<Input
-					id="settle-amount"
-					type="text"
-					inputmode="decimal"
-					bind:value={amount}
-					aria-invalid={amountInvalid}
-					aria-describedby={amountErrorShown ? 'settle-client-error' : undefined}
-				/>
-			</div>
-			<div>
-				<label class="mb-1 block text-xs text-text-muted" for="settle-date">
-					{i18nMsg('invoice-settle-date-label', 'Date de règlement')}
-				</label>
-				<Input id="settle-date" type="date" bind:value={settledOn} min={invoiceDate} />
-			</div>
+		<div class="grid grid-cols-2 gap-2">
+			<FormField
+				id="settle-amount"
+				label={i18nMsg('invoice-settle-amount-label', 'Montant')}
+				error={errorOf('amount')}
+			>
+				{#snippet children(control)}
+					<Input
+						type="text"
+						inputmode="decimal"
+						class="text-right"
+						bind:value={amount}
+						onblur={completeAmount}
+						{...control}
+						aria-invalid={amountInvalid ? 'true' : control['aria-invalid']}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField
+				id="settle-date"
+				label={i18nMsg('invoice-settle-date-label', 'Date de règlement')}
+				error={errorOf('date')}
+			>
+				{#snippet children(control)}
+					<Input type="date" bind:value={settledOn} min={invoiceDate} {...control} />
+				{/snippet}
+			</FormField>
 		</div>
 
 		{#if feePart !== null}
@@ -490,28 +522,14 @@
 			{/if}
 		{/if}
 
-		{#if clientError}
-			<div
-				id="settle-client-error"
-				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
-			>
-				{clientError}
-			</div>
-		{:else if errorMsg}
-			<div
-				data-testid="settle-error"
-				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
-			>
-				{errorMsg}
-			</div>
-		{/if}
-
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => onOpenChange(false)} disabled={submitting}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
 			<Button onclick={handleConfirm} disabled={submitting || !!clientError} data-testid="settle-confirm">
-				{i18nMsg('invoice-settle-confirm', 'Enregistrer le règlement')}
+				{submitting
+					? i18nMsg('common-saving', 'Enregistrement…')
+					: i18nMsg('invoice-settle-confirm', 'Enregistrer le règlement')}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

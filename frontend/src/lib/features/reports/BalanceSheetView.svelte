@@ -7,11 +7,11 @@
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { accountRoleKey, type AccountRole } from '$lib/features/accounts/accounts.types';
+	import AccountBalancesSection from './AccountBalancesSection.svelte';
 	import AccountCurrencyBalance from './AccountCurrencyBalance.svelte';
 	import AccountLink from './AccountLink.svelte';
 	import AccountInfo from './AccountInfo.svelte';
 	import GroupedReportRows, { BALANCE_COLUMNS } from './GroupedReportRows.svelte';
-	import MirrorOfNote from './MirrorOfNote.svelte';
 	import {
 		formatCurrencyFigure,
 		formatReportAmount,
@@ -152,93 +152,29 @@
 		</p>
 	{:else}
 		<div class="grid gap-6 lg:grid-cols-2">
-			<div>
-				<h3 class="text-lg font-semibold">
-					{i18nMsg('reports-section-assets', 'Actifs')}
-				</h3>
-				<table class="mt-2 w-full border-collapse">
-					<thead>
-						<tr class="border-b bg-gray-50 text-left text-sm">
-							<th class="px-2 py-1">{i18nMsg('reports-column-account-number', 'N° de compte')}</th>
-							<th class="px-2 py-1">{i18nMsg('reports-column-account-name', 'Intitulé')}</th>
-							<th class="px-2 py-1 text-right">{i18nMsg('reports-column-balance', 'Solde')}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#if grouped}
-							<GroupedReportRows
-								rows={grouped.assets}
-								{subtotalPosition}
-								columns={BALANCE_COLUMNS}
-								period={dto.period}
-								onToggle={onToggleGroup}
-							/>
-						{:else}
-						{#each dto.assets as a (a.accountId)}
-							<tr class:opacity-60={!a.active} data-testid="report-row-{a.accountNumber}">
-								<td class="px-2 py-1 font-mono">
-									<AccountLink accountId={a.accountId} number={a.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={a.accountId} number={a.accountNumber} name={a.accountName} date={dto.period.endDate} testId="account-info-{a.accountNumber}" />
-								</td>
-								<td class="px-2 py-1">{a.accountName}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={dto.period.startDate} to={dto.period.endDate} /></td>
-								<td class="px-2 py-1 text-right font-mono">{fmt(a.balance)}</td>
-							</tr>
-						{/each}
-						{/if}
-					</tbody>
-					<tfoot>
-						<tr class="border-t border-text-muted font-semibold">
-							<td colspan="2" class="px-2 py-1"
-								>{i18nMsg('reports-total-assets', 'Total actifs')}</td
-							>
-							<td class="px-2 py-1 text-right font-mono">{fmt(dto.totalAssets)}</td>
-						</tr>
-					</tfoot>
-				</table>
-			</div>
+			<AccountBalancesSection
+				title={i18nMsg('reports-section-assets', 'Actifs')}
+				rows={dto.assets}
+				groupedRows={grouped?.assets ?? null}
+				{subtotalPosition}
+				period={dto.period}
+				totalLabel={i18nMsg('reports-total-assets', 'Total actifs')}
+				total={dto.totalAssets}
+				{onToggleGroup}
+				dimArchived
+			/>
 
-			<div>
-				<h3 class="text-lg font-semibold">
-					{i18nMsg('reports-section-liabilities', 'Passifs')}
-				</h3>
-				<table class="mt-2 w-full border-collapse">
-					<thead>
-						<tr class="border-b bg-gray-50 text-left text-sm">
-							<th class="px-2 py-1">{i18nMsg('reports-column-account-number', 'N° de compte')}</th>
-							<th class="px-2 py-1">{i18nMsg('reports-column-account-name', 'Intitulé')}</th>
-							<th class="px-2 py-1 text-right">{i18nMsg('reports-column-balance', 'Solde')}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#if grouped}
-							<GroupedReportRows
-								rows={grouped.liabilities}
-								{subtotalPosition}
-								columns={BALANCE_COLUMNS}
-								period={dto.period}
-								onToggle={onToggleGroup}
-							/>
-						{:else}
-						{#each dto.liabilities as l (l.accountId)}
-							<tr class:opacity-60={!l.active} data-testid="report-row-{l.accountNumber}">
-								<td class="px-2 py-1 font-mono">
-									<AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={l.accountId} number={l.accountNumber} name={l.accountName} date={dto.period.endDate} testId="account-info-{l.accountNumber}" />
-								</td>
-								<td class="px-2 py-1">{l.accountName}<AccountCurrencyBalance account={l} /><MirrorOfNote account={l} from={dto.period.startDate} to={dto.period.endDate} /></td>
-								<td class="px-2 py-1 text-right font-mono">{fmt(l.balance)}</td>
-							</tr>
-						{/each}
-						{/if}
-					</tbody>
-					<tfoot>
-						<tr class="border-t border-text-muted font-semibold">
-							<td colspan="2" class="px-2 py-1"
-								>{i18nMsg('reports-total-liabilities', 'Total passifs')}</td
-							>
-							<td class="px-2 py-1 text-right font-mono">{fmt(dto.totalLiabilities)}</td>
-						</tr>
-					</tfoot>
-				</table>
-			</div>
+			<AccountBalancesSection
+				title={i18nMsg('reports-section-liabilities', 'Passifs')}
+				rows={dto.liabilities}
+				groupedRows={grouped?.liabilities ?? null}
+				{subtotalPosition}
+				period={dto.period}
+				totalLabel={i18nMsg('reports-total-liabilities', 'Total passifs')}
+				total={dto.totalLiabilities}
+				{onToggleGroup}
+				dimArchived
+			/>
 
 			<!-- Story 14-3c : section Capitaux propres dédiée, groupée par rôle. Les comptes
 			     physiques de fonds propres (ex-noyés dans les Passifs) apparaissent ici sous

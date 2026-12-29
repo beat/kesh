@@ -136,13 +136,13 @@ describe('SettleInvoiceDialog — le reste dû au centime', () => {
 // Story 36-18a (#1174 ; D3, D8 ; AC5, AC6) — le montant d'un règlement se lit comme celui
 // d'une écriture : « 1.250 » refusé comme ambigu, « 1'250 » et « 1,25 » acceptés.
 describe('SettleInvoiceDialog — le montant « 1.250 » (Story 36-18a, #1174)', () => {
-	it('« 1.250 » : message ambigu, champ marqué et décrit par le bandeau, Confirmer sans effet (M13)', async () => {
+	it('« 1.250 » : message ambigu, champ marqué et décrit par le message placé dessous, Confirmer sans effet (M13)', async () => {
 		const { input, getByTestId, findByText, onConfirm } = ouvrir('2000');
 		await saisir(input(), '1.250');
-		const bandeau = await findByText(AMBIGU);
+		const message = await findByText(AMBIGU);
 		expect(input().getAttribute('aria-invalid')).toBe('true');
-		expect(input().getAttribute('aria-describedby')).toBe(bandeau.id);
-		expect(bandeau.id).not.toBe('');
+		expect(message.closest('p')?.id).toBe('settle-amount-error');
+		expect(input().getAttribute('aria-describedby')?.split(' ')).toContain('settle-amount-error');
 		await fireEvent.click(getByTestId('settle-confirm'));
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
@@ -156,19 +156,34 @@ describe('SettleInvoiceDialog — le montant « 1.250 » (Story 36-18a, #1174)',
 		expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ amount: '1250' }));
 	});
 
-	// Revue P1 (E4 = B2) : une date antérieure à la facture passe avant le montant ; le bandeau
-	// dit la date, et le champ du montant, marqué, ne le nomme pas pour description.
-	it('date antérieure + « 1.250 » : bandeau de date, montant marqué sans aria-describedby ; date corrigée, il le nomme (M23)', async () => {
+	// Revue P1 (E4 = B2) : une date antérieure à la facture passe avant le montant ; le message
+	// se lit sous la date, et le champ du montant, marqué, ne le nomme pas pour description.
+	it('date antérieure + « 1.250 » : message sous la date, montant marqué sans aria-describedby ; date corrigée, il le nomme (M23)', async () => {
 		const { input, findByText } = ouvrir('2000');
 		await saisir(input(), '1.250');
 		const date = document.getElementById('settle-date') as HTMLInputElement;
 		await fireEvent.input(date, { target: { value: '2025-12-31' } });
-		await findByText('La date de règlement ne peut être antérieure à la date de facture');
+		const refus = await findByText('La date de règlement ne peut être antérieure à la date de facture');
+		expect(refus.closest('p')?.id).toBe('settle-date-error');
 		expect(input().getAttribute('aria-invalid')).toBe('true');
 		expect(input().getAttribute('aria-describedby')).toBeNull();
 		await fireEvent.input(date, { target: { value: '2026-01-02' } });
-		const bandeau = await findByText(AMBIGU);
-		expect(input().getAttribute('aria-describedby')).toBe(bandeau.id);
+		await findByText(AMBIGU);
+		expect(input().getAttribute('aria-describedby')?.split(' ')).toContain('settle-amount-error');
+	});
+
+	// #2277 (charte FO7) — à la sortie du champ, un montant clair s'écrit à deux décimales.
+	it.each([
+		['12,5', '12.50'],
+		["1'250", '1250.00'],
+		['1.250', '1.250'],
+		['10.0081', '10.0081'],
+		['', ''],
+	])('sortie du champ : « %s » devient « %s » (mutation : compléter un montant ambigu ou trop précis)', async (saisie, attendu) => {
+		const { input } = ouvrir('2000');
+		await saisir(input(), saisie);
+		await fireEvent.blur(input());
+		await waitFor(() => expect(input().value).toBe(attendu));
 	});
 
 	it('« 1,25 » → amount 1.25', async () => {
@@ -486,6 +501,19 @@ describe('SettleInvoiceDialog — la contrepartie n’est pas le compte débiteu
 			expect((getByTestId('settle-bank') as HTMLSelectElement).value).toBe('2'),
 		);
 		expect(await findByText(refus)).toBeTruthy();
+		// #2277 — un avis d'erreur, annoncé (mutation : le texte dans un simple bloc).
+		expect(getByTestId('settle-error').getAttribute('role')).toBe('alert');
+	});
+
+	// MUTATION : garder « Enregistrer le règlement » pendant l'envoi.
+	it('pendant l’envoi, le bouton dit « Enregistrement… » et reste inactif (#2277)', async () => {
+		const r = monter([CAISSE], [compte(2, 1020, true)]);
+		const bouton = () => r.getByTestId('settle-confirm') as HTMLButtonElement;
+		await waitFor(() => expect(bouton().disabled).toBe(false));
+		expect(bouton().textContent?.trim()).toBe('Enregistrer le règlement');
+		await r.rerender({ submitting: true });
+		expect(bouton().textContent?.trim()).toBe('Enregistrement…');
+		expect(bouton().disabled).toBe(true);
 	});
 });
 

@@ -59,7 +59,6 @@ const SELECTS_BRUTS: Record<string, string> = {
 	'lib/features/bank-import/ManualStatementForm.svelte': DEPLOIEMENT,
 	'lib/features/exchange-rates/ExchangeRatesScreen.svelte': DEPLOIEMENT,
 	'lib/features/homepage/FiscalYearPicker.svelte': DEPLOIEMENT,
-	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,
 	'lib/features/journal-entries/LineAttributesDialog.svelte': TVA,
 	'lib/features/open-items/OpenItemsScreen.svelte': DEPLOIEMENT,
@@ -252,9 +251,9 @@ describe('formulaires — (a) les <select> bruts sont un ensemble clos', () => {
 		for (const [r, motif] of Object.entries(SELECTS_BRUTS)) expect(motif.length, r).toBeGreaterThan(5);
 	});
 
-	it('le total : 47 lignes (48 fichiers à <select> brut au relevé, moins l’exempté)', () => {
-		expect(Object.keys(SELECTS_BRUTS).length).toBe(47);
-		expect(relevé.length).toBe(47);
+	it('le total : 46 lignes (47 fichiers à <select> brut au relevé, moins l’exempté)', () => {
+		expect(Object.keys(SELECTS_BRUTS).length).toBe(46);
+		expect(relevé.length).toBe(46);
 	});
 
 	it('la page des Comptes analytiques et /design-system ne sont plus à la table', () => {

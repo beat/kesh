@@ -6,11 +6,16 @@
 		ref = $bindable(null),
 		class: className,
 		children,
+		/**
+		 * `false` : pas de cadre défilant, la page défile de côté. À poser quand une cellule ouvre
+		 * une liste : un cadre qui défile en largeur coupe aussi en hauteur, et la cacherait.
+		 */
+		scroll = true,
 		...restProps
-	}: WithElementRef<HTMLTableAttributes> = $props();
+	}: WithElementRef<HTMLTableAttributes> & { scroll?: boolean } = $props();
 </script>
 
-<div data-slot="table-container" class="relative w-full overflow-x-auto">
+<div data-slot="table-container" class={cn("relative w-full", scroll && "overflow-x-auto")}>
 	<table bind:this={ref} data-slot="table" class={cn("w-full caption-bottom text-sm", className)} {...restProps}>
 		{@render children?.()}
 	</table>

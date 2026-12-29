@@ -137,9 +137,9 @@ Avant le détail : ce qui revient sur presque chaque écran, et qu'un composant 
 | `/bank-import/profiles/new` | `F/bank-import/BankProfileForm.svelte:283-307` | VO1 | noms de colonnes en minuscules, non traduits | P3 | #1776 |
 | `/bank-import/profiles/[id]` | `R/bank-import/profiles/[id]/+page.svelte:27,92` | VO1 | « Chargement… », « ID invalide » en dur | P4 | — |
 | `/reconciliation` | `F/reconciliation/ReconciliationProposals.svelte:693-710` | NA4, BO7 | « Accepter », « Rejeter » montrés à la Consultation | P2 | — |
-| `/reconciliation` | `F/reconciliation/ScoreBadge.svelte:17-24` ; `ReconciliationProposals.svelte:673,683,830-860,961,1090` | CO1, CO3 | pastille de score et badges faits main, couleurs brutes | P3 | — |
+| `/reconciliation` | `F/reconciliation/ScoreBadge.svelte:17-24` ; `ReconciliationProposals.svelte:673,683,830-860,961,1090` | CO1, CO3 | pastille de score et badges faits main, couleurs brutes (corrigé, Story 125-12) | P3 | — |
 | `/reconciliation` | `F/reconciliation/ReconciliationProposals.svelte:894-950` | BO5, TA9 | quatre boutons texte soulignés par ligne, colonne très large | P3 | — |
-| `/reconciliation` | `F/reconciliation/ReconciliationProposals.svelte:675-691,745-760` | TA4, TA5 | bouton « jusqu'à 500 » au lieu de la pagination ; vide en `<p>` | P3 | — |
+| `/reconciliation` | `F/reconciliation/ReconciliationProposals.svelte:675-691,745-760` | TA4, TA5 | bouton « jusqu'à 500 » au lieu de la pagination ; vide en `<p>` (vide corrigé, Story 125-12) | P3 | — |
 | `/reconciliation` | `F/reconciliation/TransactionSplitModal.svelte:357-575`, `GroupSettlementModal.svelte:747-1139` | TE5 | éclatement et règlement groupé : fenêtres à lignes multiples | P3 | — |
 | `/reconciliation` | `R/reconciliation/+page.svelte:48-50` | VO3 | « Propositions automatiques de matching transaction ↔ facture » | P3 | #1915 |
 | `/reconciliation` | `F/reconciliation/GroupSettlementModal.svelte:408-411` | ME2 | refus par `toast.error` qui ferme la fenêtre | P3 | #1893 |

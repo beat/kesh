@@ -867,7 +867,7 @@ describe("échéancier — la fin d'un règlement et le dialogue d'une autre fac
     await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith("Trop-perçu."));
     await souffler();
     // Sans erreur de saisie chez B : elle masquerait celle de A, et le test passerait à vide.
-    expect(document.getElementById("settle-client-error")).toBeNull();
+    expect(document.querySelector('[id^="settle-"][id$="-error"]')).toBeNull();
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
     expect(montant()?.value).toBe("12.35");
   });

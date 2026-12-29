@@ -20,7 +20,7 @@
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import Big from 'big.js';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
-	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+	import { formatExact } from '$lib/shared/utils/amount-format';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import type { VatFormLine } from './vat-form.types';
@@ -50,8 +50,7 @@
 		if (v === undefined) return '';
 		if (v === null) return '—';
 		try {
-			const big = new Big(v);
-			return big.eq(big.round(2)) ? formatReportAmount(v) : formatSwissAmount(big, 4);
+			return formatExact(new Big(v));
 		} catch {
 			return formatReportAmount(v);
 		}

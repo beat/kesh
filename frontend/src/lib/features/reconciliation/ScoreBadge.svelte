@@ -6,6 +6,8 @@
   produit 0.90 exactement en f64 pour le cas nominal QR-Bill).
 -->
 <script lang="ts">
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+
 	type Props = {
 		score: number;
 	};
@@ -14,20 +16,8 @@
 	const tier = $derived(
 		score >= 0.9 ? 'high' : score >= 0.7 ? 'medium' : 'low',
 	);
-	const colorClass = $derived(
-		tier === 'high'
-			? 'bg-green-100 text-green-800'
-			: tier === 'medium'
-				? 'bg-yellow-100 text-yellow-800'
-				: 'bg-red-100 text-red-800',
-	);
+	const tone = $derived(tier === 'high' ? 'success' : tier === 'medium' ? 'warning' : 'danger');
 	const percent = $derived(Math.round(score * 100));
 </script>
 
-<span
-	class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {colorClass}"
-	data-testid="score-badge"
-	data-score-tier={tier}
->
-	{percent}%
-</span>
+<StatusBadge {tone} label="{percent}%" data-testid="score-badge" data-score-tier={tier} />
