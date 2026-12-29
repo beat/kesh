@@ -5,7 +5,6 @@
 //! sur le sous-routeur `/users/*` dans `build_router()`.
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::NaiveDateTime;
@@ -18,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::auth::password;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 // === DTOs ===

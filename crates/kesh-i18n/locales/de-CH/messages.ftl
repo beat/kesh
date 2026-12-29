@@ -23,6 +23,16 @@ error-account-has-entries = Dieses Konto weist { $count } Buchung(en) auf: Eine 
 error-foreign-key = Ungültige Referenz
 error-journal-entry-linked-to-invoice = Diese Buchung stammt aus einer freigegebenen Rechnung und kann nicht direkt gelöscht werden. Heben Sie zuerst die Freigabe der Rechnung auf oder korrigieren Sie sie mit einer Gutschrift.
 error-check-constraint = Ungültiger Wert
+# Story 126-1 (#2156) — ein abgelehnter JSON-Inhalt.
+error-json-content-type = Erwarteter Content-Type: application/json
+error-json-too-large = Der Inhalt der Anfrage ist zu gross.
+error-json-unreadable = Der Inhalt der Anfrage ist nicht lesbar: Es ist kein gültiges JSON.
+error-json-invalid = Ein Wert im Inhalt der Anfrage wird abgelehnt.
+error-json-field-missing = Feld «{ $field }» fehlt.
+error-json-field-unknown = Feld «{ $field }» ist unbekannt.
+error-json-field-invalid = Wert im Feld «{ $field }» abgelehnt.
+error-json-field-year = Feld «{ $field }»: Jahr ausserhalb von 1000 bis 9999.
+error-json-field-choices = Wert im Feld «{ $field }» abgelehnt. Zulässige Werte: { $values }.
 # Story 30-2b (#685) — Zahlungsangaben einer Lieferantenrechnung (AC11, AC12-bis).
 error-invalid-payment-details = Ungültige Zahlungsangaben.
 error-qr-fields-from-document = Die Zahlungsangaben stammen aus dem QR-Code des Dokuments: Sie werden nicht erfasst.

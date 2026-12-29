@@ -23,6 +23,16 @@ error-account-has-entries = Ce compte porte { $count } écriture(s) : changer so
 error-foreign-key = Référence invalide
 error-journal-entry-linked-to-invoice = Cette écriture comptable a été générée par une facture validée et ne peut pas être supprimée directement. Dévalidez d'abord la facture concernée, ou corrigez-la par un avoir.
 error-check-constraint = Valeur invalide
+# Story 126-1 (#2156) — un corps JSON refusé.
+error-json-content-type = Content-Type attendu : application/json
+error-json-too-large = Corps de la requête trop volumineux.
+error-json-unreadable = Corps de la requête illisible : ce n'est pas un JSON valide.
+error-json-invalid = Une valeur du corps de la requête est refusée.
+error-json-field-missing = Champ « { $field } » manquant.
+error-json-field-unknown = Champ « { $field } » inconnu.
+error-json-field-invalid = Valeur refusée au champ « { $field } ».
+error-json-field-year = Champ « { $field } » : année hors de 1000 à 9999.
+error-json-field-choices = Valeur refusée au champ « { $field } ». Valeurs admises : { $values }.
 # Story 30-2b (#685) — coordonnées de paiement d'une facture fournisseur (AC11, AC12-bis).
 error-invalid-payment-details = Coordonnées de paiement invalides.
 error-qr-fields-from-document = Les coordonnées de paiement viennent du QR-code du document : elles ne se saisissent pas.

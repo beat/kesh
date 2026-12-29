@@ -49,9 +49,9 @@
 //! version approuvée (un nom choisi par un agent et refusé n'entre pas au
 //! journal exporté, F8). Aucun évènement `tracing` ne nomme un texte (P15).
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +67,7 @@ use kesh_db::repositories::{audit_log, mcp_prompts};
 
 use crate::AppState;
 use crate::errors::{AppError, t};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::services::envois_mcp::rendre_visible;
 use crate::services::prompts_mcp::{

@@ -3638,7 +3638,7 @@ async fn get_proposals_puts_the_due_invoice_first_at_equal_score(pool: MySqlPool
 // ============================================================
 
 /// AC #100 part 1 — body proposal sans champ `type` → 400 Validation
-/// (custom extractor `AcceptBodyExtractor`, F9 Pass 1).
+/// (F9 Pass 1 ; extracteur commun, #2156).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn accept_rejects_proposal_missing_type_discriminator(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;

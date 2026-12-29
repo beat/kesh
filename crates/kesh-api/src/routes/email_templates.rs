@@ -11,9 +11,9 @@
 //! (`company_invoice_settings.rs`) — pas d'extraction `Path<(Enum, Enum)>`
 //! (chemin non éprouvé dans ce codebase).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::{EffectiveEmailTemplate, EmailTemplate, EmailTemplateType, Language};
@@ -21,6 +21,7 @@ use kesh_db::repositories::{dunning_levels, email_templates};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 

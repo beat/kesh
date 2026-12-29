@@ -28,9 +28,7 @@
 //! **Sub-router** : monté sous `comptable_routes` (lib.rs:90 pattern
 //! 8-1b — RBAC `Comptable` requis).
 
-use axum::Json;
-use axum::extract::{Extension, FromRequest, Query, Request, State};
-use axum::response::{IntoResponse, Response};
+use axum::extract::{Extension, Query, State};
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
@@ -75,6 +73,7 @@ type CompteInfo = (i64, String, String, bool, Option<String>, Option<i64>);
 /// La contrepartie d'une règle lue à l'acceptation : active, imputable, nom,
 /// numéro, devise, code TVA par défaut (Story 82-5a).
 type CompteContrepartieLu = (bool, bool, String, String, Option<String>, Option<i64>);
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 /// Limite de résultats par défaut pour `GET /proposals`. Reflet frontend :
@@ -1374,11 +1373,6 @@ impl AcceptProposalInput {
     }
 }
 
-/// Les valeurs admises pour `type` dans `POST /reconciliation/accept`, telles
-/// que le message de l'extracteur les nomme (Story 43-2 : six avec le type
-/// fournisseur groupé, D4 ; Story tva4b-4 : sept avec `vat_liability`).
-pub(crate) const ACCEPT_PROPOSAL_TYPES: &str = "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\", \"vat_liability\"]";
-
 /// Story 8-5a-bis — ligne de split dans le body `/accept type='split'`
 /// (équivalent du `SplitLineInput` côté `/split` standalone).
 #[derive(Debug, Deserialize, Clone)]
@@ -1391,35 +1385,6 @@ pub struct SplitProposalLine {
     /// optionnel. Validé per-ligne par `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
-}
-
-/// Extracteur custom pour `AcceptBody` — convertit les rejets serde en
-/// `AppError::Validation` (400 `VALIDATION_ERROR`) au lieu du 422 Axum
-/// natif.
-///
-/// **F9 Pass 1** : sans cet extracteur, un body absent du champ `type`
-/// retourne 422 (Axum default sur `serde(tag)` désérialisation échouée).
-/// AC #100 exige 400 explicite. Pattern repris de
-/// `routes::bank_accounts::PatchJournalLinkBodyExtractor`.
-pub struct AcceptBodyExtractor(pub AcceptBody);
-
-impl<S> FromRequest<S> for AcceptBodyExtractor
-where
-    S: Send + Sync,
-{
-    type Rejection = Response;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        match Json::<AcceptBody>::from_request(req, state).await {
-            Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => Err(crate::extractors::rejet_json(&rej, "reconciliation::AcceptBodyExtractor", || {
-                format!(
-                    "corps JSON invalide : champ mal formé, ou champ `type` manquant — valeurs acceptées pour `type` : {ACCEPT_PROPOSAL_TYPES}"
-                )
-            })
-            .into_response()),
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -2254,7 +2219,7 @@ fn merge_failed_in_order(
 pub async fn post_accept(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    AcceptBodyExtractor(body): AcceptBodyExtractor,
+    Json(body): Json<AcceptBody>,
 ) -> Result<Json<AcceptResponse>, AppError> {
     // Step 0 — validation body (Q2 breaking : enum tagged, dispatch sur variant).
     if body.proposals.is_empty() {

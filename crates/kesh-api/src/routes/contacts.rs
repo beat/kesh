@@ -8,9 +8,9 @@
 //! Les deux lectures (liste et fiche) passent par `services::carnet`
 //! (Story 32-4a) ; les mutations restent ici (C-32-0-4).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +25,7 @@ use kesh_db::repositories::invoices;
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::{
     PERSON_NAME_PART_MAX, get_company_for, optional_visible, rogner_et_composer, validate_text_len,
 };

@@ -10,9 +10,9 @@
 //! Scoping company systématique (anti-IDOR : cross-tenant → 404, jamais 403). L'envoi
 //! e-mail (unitaire/lot) est **21-5b** ; le frontend **21-6**.
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDateTime;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ use crate::AppState;
 use crate::audit::AuditActor;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 use super::tx::{begin, commit};

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use axum::Extension;
 use axum::extract::{Path, State};
-use axum::{Json, http::StatusCode};
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::contact::{Contact, ContactType, Salutation};
@@ -33,6 +33,7 @@ use kesh_i18n::{format_date, format_money};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::{exceeds_len, get_company_for, validate_text_len};
 use crate::mail::{EmailAttachment, OutgoingEmail};
 use crate::middleware::auth::CurrentUser;

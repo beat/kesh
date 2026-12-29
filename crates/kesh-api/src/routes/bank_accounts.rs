@@ -324,7 +324,7 @@ pub struct BankAccountWithBalance {
 
 // La macro vit dans `crate::extractors` depuis la Story v016-2a (C-v016-2-19) :
 // elle convertit tout rejet du corps en `AppError::Validation` (400 standard
-// Kesh) au lieu du 422 Axum natif.
+// Kesh), comme `crate::extractors::Json`.
 use crate::extractors::impl_validation_extractor;
 
 impl_validation_extractor!(

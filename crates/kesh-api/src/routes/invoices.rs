@@ -16,9 +16,9 @@
 //! during an active session. See `middleware/auth.rs` for staleness window (proportional to
 //! `KESH_JWT_EXPIRY_MINUTES`, default 15 min).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,7 @@ use kesh_i18n::{FluentArgs, Locale};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -831,7 +832,7 @@ fn validate_line_shape(
 
     // Story 49-1a (D8) : les trois montants, optionnels à la désérialisation,
     // sont exigés d'une ligne chiffrée — un champ manquant rend `400` nommant la
-    // ligne et le champ, et non plus le `422` de l'extracteur.
+    // ligne et le champ, plus précis que le refus de l'extracteur.
     let required = |v: Option<Decimal>, champ: &str| {
         v.ok_or_else(|| {
             AppError::Validation(format!("Ligne {} : {champ} est obligatoire", index + 1))

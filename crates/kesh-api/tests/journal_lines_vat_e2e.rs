@@ -3,7 +3,7 @@
 //!
 //! - `POST` / `PUT /journal-entries` : l'objet `vat` d'une ligne, rendu en
 //!   réponse (omis sans TVA) ; refus de forme `400 VALIDATION_ERROR`
-//!   (`details.line`), `422` d'axum pour un `codeId` ou un `group` non entier,
+//!   (`details.line`), `400` de l'extracteur pour un `codeId` ou un `group` non entier,
 //!   `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED` ; doublons qui ignorent la TVA ;
 //! - `POST /journal-entries/conversions` : `vat` refusé avant toute analyse,
 //!   `400` de l'extracteur pour un `vat` de mauvaise forme ;
@@ -309,7 +309,8 @@ async fn les_refus_de_forme_de_vat(pool: MySqlPool) {
 
     // Un `codeId` ou un `group` qui n'est pas un entier JSON, un `role` ou un
     // `baseAmount` qui est un nombre et non une chaîne, un `vat` qui n'est pas
-    // un objet : 422 d'axum, au POST comme au PUT (revue de code P1, L1).
+    // un objet : le refus de l'extracteur, au POST comme au PUT (revue de code P1,
+    // L1 ; `400` depuis #2156).
     for vat in [
         json!({ "codeId": x, "role": "tax", "group": "1" }),
         json!({ "codeId": "x", "role": "tax", "group": 1 }),
@@ -323,11 +324,11 @@ async fn les_refus_de_forme_de_vat(pool: MySqlPool) {
             ecriture(&c, "t", Value::Null, vat.clone()),
         )
         .await;
-        assert_eq!(s, 422, "{b}");
+        assert_eq!((s, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");
         let mut corps = ecriture(&c, "base", Value::Null, vat);
         corps["version"] = e["version"].clone();
         let (s, b) = put(&c, &format!("/api/v1/journal-entries/{id}"), corps).await;
-        assert_eq!(s, 422, "{b}");
+        assert_eq!((s, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");
     }
 }
 

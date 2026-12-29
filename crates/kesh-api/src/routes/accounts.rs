@@ -4,9 +4,9 @@
 //! (`crate::services::plan_comptable`, Story 32-3), qui porte son contrôle
 //! d'accès ; les mutations restent ici.
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json};
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +26,7 @@ use kesh_db::repositories::{accounts, letterings};
 use crate::AppState;
 use crate::dates_recues::borner_opt;
 use crate::errors::AppError;
-use crate::extractors::{SansRequete, impl_validation_extractor};
+use crate::extractors::{Json, SansRequete, impl_validation_extractor};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::services::acces::ContexteAcces;
@@ -251,8 +251,7 @@ pub struct UpdateAccountRequest {
     #[serde(default, deserialize_with = "present_or_null")]
     pub role: Option<Option<AccountRole>>,
     /// `None` = champ absent → 400. Optionnel côté serde uniquement pour que
-    /// l'absence produise la **même** erreur explicite que `role` (un `bool` nu
-    /// serait rejeté par serde en 422, incohérent pour le client).
+    /// l'absence produise la **même** erreur explicite que `role`.
     #[serde(default)]
     pub postable: Option<bool>,
     /// Story 25-2-a ([#382], [#274]) — autorise le changement d'`account_type`
@@ -383,8 +382,8 @@ pub struct UnfreezeAccountRequest {
     #[serde(default, deserialize_with = "present_or_null")]
     pub amounts_through: Option<Option<NaiveDate>>,
     /// ⛔ Obligatoire et non blanc. `#[serde(default)]` : absent, il vaut la
-    /// chaîne vide et rend le même `400` que le motif blanc (non le `422` en
-    /// texte d'un champ requis manquant).
+    /// chaîne vide et rend le même `400` que le motif blanc (non le refus
+    /// d'un champ requis manquant).
     #[serde(default)]
     pub motif: String,
 }
@@ -1516,7 +1515,7 @@ async fn apply_vat_defaults_once(
 /// et Comptable ; **fermée à toute clé d'API** (`update_in_tx` trace au nom de
 /// l'utilisateur seul : une clé poserait jusqu'à 500 défauts tracés au nom de
 /// son créateur, C-82-3a-10). Ordre : authentification (clé `read` → `403`),
-/// extraction du corps (`400 VALIDATION_ERROR`, jamais le `422` d'Axum), refus
+/// extraction du corps (`400 VALIDATION_ERROR`), refus
 /// de la clé `read-write` (`403`), refus de forme (`400`), puis le lot, rejoué
 /// tout entier sur interblocage.
 pub async fn apply_vat_defaults(

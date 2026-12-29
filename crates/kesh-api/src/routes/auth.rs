@@ -2,7 +2,6 @@
 
 use std::net::SocketAddr;
 
-use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -18,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::auth::{jwt, password};
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{Json, impl_validation_extractor};
 use crate::mail;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::api_keys::ensure_not_pat;
@@ -1116,7 +1115,7 @@ pub async fn change_password(
     State(state): State<AppState>,
     axum::Extension(current_user): axum::Extension<CurrentUser>,
     jar: CookieJar,
-    body: Result<Json<ChangePasswordRequest>, axum::extract::rejection::JsonRejection>,
+    body: Result<Json<ChangePasswordRequest>, AppError>,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     if current_user.api_key_id.is_some() {

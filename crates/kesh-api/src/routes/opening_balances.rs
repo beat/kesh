@@ -30,9 +30,9 @@
 
 use std::str::FromStr;
 
+use axum::Extension;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,7 @@ use kesh_i18n::Locale;
 
 use crate::AppState;
 use crate::errors::{AppError, t};
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::journal_entries::{
@@ -75,8 +76,7 @@ use crate::routes::journal_entries::{
 /// `create_in_tx` ne verrouille QUE `fiscal_years`, cf. note atomicité D5).
 ///
 /// Story 37-3b (AC-1, V2) : `debit`/`credit` facultatifs. Une ligne CHF exige
-/// les deux (400 `Validation` sinon — non plus le 422 d'axum d'un champ
-/// manquant) ; une ligne en devise porte `foreign` (forme de
+/// les deux (400 `Validation` sinon) ; une ligne en devise porte `foreign` (forme de
 /// `POST /journal-entries`, analysée par la même fonction
 /// [`parse_line_amounts`]) et peut omettre `debit`/`credit` (CHF posé du côté
 /// `foreign.side`).

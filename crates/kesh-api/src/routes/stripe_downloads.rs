@@ -103,9 +103,7 @@ pub async fn create(
     if current_user.api_key_id.is_some() {
         return Err(AppError::ApiKeyOperationForbidden);
     }
-    let request: DownloadRequest = serde_json::from_slice(&body).map_err(|_| {
-        AppError::Validation("corps attendu : { account, from, to } (dates AAAA-MM-JJ)".into())
-    })?;
+    let request: DownloadRequest = crate::extractors::lire_corps(&body)?;
     let account = request.account.trim().to_string();
     if account.is_empty() {
         return Err(AppError::Validation("champ `account` manquant".into()));

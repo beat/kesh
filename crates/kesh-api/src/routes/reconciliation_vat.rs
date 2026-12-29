@@ -53,7 +53,7 @@ use super::reconciliation::{
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// La sorte de cible reçue (`target.kind`) ; une valeur inconnue est un corps
-/// invalide (`400`, message de l'extracteur `AcceptBodyExtractor`).
+/// invalide (`400`, message de l'extracteur [`crate::extractors::Json`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum VatLiabilityKindInput {
     /// Un décompte de TVA.

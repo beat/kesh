@@ -1527,7 +1527,7 @@ async fn accept_with_rule_emits_triple_audit_log(pool: MySqlPool) {
 }
 
 // ============================================================
-// Test 25 — Pass 4 ECH4-3 : AcceptBodyExtractor message lists 'rule'
+// Test 25 — Pass 4 ECH4-3 : le message de l'extracteur nomme 'rule'
 // ============================================================
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

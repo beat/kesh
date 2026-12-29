@@ -304,7 +304,8 @@ async fn le_champ_mal_type_est_refuse_par_l_extracteur(pool: MySqlPool) {
         avec(corps(&c), "confirmNotDuplicate", json!("oui")),
     )
     .await;
-    assert_eq!(s, 422, "mal typé : {b}");
+    assert_eq!(s, 400, "mal typé : {b}");
+    assert_eq!(b["error"]["code"], "VALIDATION_ERROR", "{b}");
     assert_eq!(nombre(&pool, "journal_entries").await, 0);
 
     let (s_null, b_null) = post(
@@ -313,7 +314,7 @@ async fn le_champ_mal_type_est_refuse_par_l_extracteur(pool: MySqlPool) {
         avec(corps(&c), "confirmNotDuplicate", Value::Null),
     )
     .await;
-    assert_eq!(s_null, 422, "null : {b_null} (un booléen n'est pas nul)");
+    assert_eq!(s_null, 400, "null : {b_null} (un booléen n'est pas nul)");
     assert_eq!(nombre(&pool, "journal_entries").await, 0);
 
     // Un champ inconnu est ignoré en silence, comme avant la story.
