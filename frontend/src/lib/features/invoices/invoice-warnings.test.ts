@@ -97,6 +97,8 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		expect(client).toContain('avant la transition vers les contre-prestations reçues de 2027, déjà confirmée : ses 81.00 de TVA');
 		expect(client).toContain('contre-passez toutes les écritures de la transition et confirmez-la de nouveau');
 		expect(client).not.toContain('annulée : elle');
+		// Revue P1 (M-1) : l'art. 106 ne vise que les postes ouverts au passage.
+		expect(client).toContain('Si elle a été payée avant le 1er janvier 2027, rien n’est à corriger : saisissez son paiement à sa date.');
 		const fournisseur = texteDAvertissement(w('purchase'), { ...CTX, piece: 'supplier-invoice' });
 		expect(fournisseur).toBe(`Impôt préalable — ${client}`);
 	});
@@ -282,6 +284,9 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(t).toContain('#99999');
 		expect(t).not.toContain(`#${exportation.id}`);
 		expect(t).toContain('Kesh ne devine pas');
+		// Revue P1 (M-2, L-2) : un code désactivé refuserait l'écriture conseillée.
+		expect(t).toContain('demandez d’abord à un administrateur de le réactiver');
+		expect(t).toContain('au plus de ce montant');
 		expect(t).toContain('écriture manuelle codée');
 	});
 

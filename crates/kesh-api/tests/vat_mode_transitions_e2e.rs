@@ -2836,8 +2836,18 @@ async fn convenu_vers_recu_piece_validee_apres_la_confirmation(pool: MySqlPool) 
             ((2027, 1), dec!(-162)),
         ])
     );
+    // L'échéancier de 2027 ne lit que sa vente de 1000 : ni la transition, ni sa
+    // contre-passation, ni la nouvelle confirmation n'y comptent (#2262).
+    let chiffre = || async {
+        let (s, b) = get(&m.c, "/api/v1/vat-calendar?year=2027").await;
+        assert_eq!(s, 200, "{b}");
+        b["turnover"]["amount"].clone()
+    };
+    assert_eq!(chiffre().await, "1000.00");
     contre_passer_la_transition(&m, &passee).await;
+    assert_eq!(chiffre().await, "1000.00", "transition contre-passée");
     transitionner(&m, 2027).await;
+    assert_eq!(chiffre().await, "1000.00", "confirmée de nouveau");
     assert_eq!(
         par_periode(&m).await,
         attendu(&[

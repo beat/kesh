@@ -1796,6 +1796,123 @@ async fn s2186_part_taxee_arrondie_a_zero_et_avoir_inchanges(pool: MySqlPool) {
     assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(-94));
 }
 
+/// Revue P1 (L-1, L-5) — la part à 0 % aux bords : lignes à 0 % toutes sans code
+/// (rien au chiffre 200, donc rien à diminuer : aucun avis) ; code à 0 % **par
+/// catégorie** de taux nul ; période déposée (repli entier sans code).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_lignes_a_zero_sans_code_par_categorie_et_periode_deposee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let diminution = designer_diminution(&m).await;
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from) \
+         VALUES (?, 'nul', 'Taux nul fictif', 0.00, '2018-01-02')",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let nul = code_propre(&m, "NUL", "nul").await;
+    for (cas, zero) in [("sans code", None), ("par catégorie", Some(nul))] {
+        let (id, vente) = facture(
+            &m,
+            "2025-02-10",
+            &[
+                ("1000.00", "8.10", m.compte("3000")),
+                ("500.00", "2.60", m.produit_reduit),
+                ("200.00", "0.00", m.produit_exonere),
+            ],
+        )
+        .await;
+        let mut lignes = vec![
+            (m.compte("3000"), "1000.00", vat(m.normal, "base", 1)),
+            (m.c.tva_due, "81.00", vat(m.normal, "tax", 1)),
+            (m.produit_reduit, "500.00", vat(m.reduit, "base", 2)),
+            (m.c.tva_due, "13.00", vat(m.reduit, "tax", 2)),
+        ];
+        if let Some(c) = zero {
+            lignes.push((m.produit_exonere, "200.00", vat(c, "base", 3)));
+        }
+        recoder(&m.c, vente, &lignes).await;
+        regler(&m, id, "1614.60", "2025-03-01").await;
+        let (w, e) = solder_lu(&m, id, "discount", "2025-05-12").await;
+        assert_eq!(w, json!([]), "{cas}");
+        let mut attendu = match zero {
+            Some(c) => vec![
+                base_codee(diminution, dec!(20.00), c, 3),
+                sans_code(diminution, dec!(150.00), dec!(0)),
+            ],
+            None => vec![sans_code(diminution, dec!(170.00), dec!(0))],
+        };
+        attendu.extend(tva_de_t1(&m));
+        attendu.push(sans_code(m.compte("1100"), dec!(0), dec!(179.40)));
+        assert_eq!(lignes_de(&e), attendu, "{cas}");
+    }
+
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    saisir(&m.c, vente(&m.c, "2025-08-20", m.normal, "400.00", "32.40")).await;
+    deposer_initial(&m.c, 3).await;
+    let (w, e) = solder_lu(&m, id, "discount", "2025-08-12").await;
+    assert_eq!(
+        w,
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "origin_not_coded" } }])
+    );
+    assert!(lignes_de(&e).iter().all(|l| l.3.is_none()), "{e}");
+}
+
+/// Revue P1 (L-5) — vente toute à 0 % : deux codes, l'avis « ne devine pas » ;
+/// compte de charge, `untaxed_part`. L'écriture reste sans code.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2186_toute_a_zero_indecise_ou_sur_une_charge(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let autre = nouveau_compte(&pool, cid, "3401").await;
+    let etranger = code(&pool, cid, ("ET", "CH"), "sale", Some(221), None).await;
+    let mut nature = m.compte("4000");
+    for (second, raison) in [
+        (m.exonere, "untaxed_part"),
+        (etranger, "untaxed_part_undecided"),
+    ] {
+        let (id, vente) = facture(
+            &m,
+            "2025-02-10",
+            &[
+                ("120.00", "0.00", m.produit_exonere),
+                ("80.00", "0.00", autre),
+            ],
+        )
+        .await;
+        recoder(
+            &m.c,
+            vente,
+            &[
+                (m.produit_exonere, "120.00", vat(m.exonere, "base", 1)),
+                (autre, "80.00", vat(second, "base", 2)),
+            ],
+        )
+        .await;
+        regler(&m, id, "150.00", "2025-03-01").await;
+        let (w, e) = solder_lu(&m, id, "bad_debt", "2025-05-12").await;
+        let codes = if second == m.exonere {
+            vec![m.exonere]
+        } else {
+            vec![m.exonere, etranger]
+        };
+        assert_eq!(w, part_non_reportee(raison, &codes));
+        assert_eq!(
+            lignes_de(&e),
+            vec![
+                sans_code(nature, dec!(50.00), dec!(0)),
+                sans_code(m.compte("1100"), dec!(0), dec!(50.00)),
+            ]
+        );
+        if second == m.exonere {
+            nature = designer_diminution(&m).await;
+        }
+    }
+}
+
 /// L'arrondi à 5 centimes de la société, actif (le réglage par défaut).
 async fn arrondir_a_5_centimes(m: &M) {
     sqlx::query(
