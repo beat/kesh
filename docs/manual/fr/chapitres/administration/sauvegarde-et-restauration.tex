@@ -802,7 +802,7 @@ Depuis la 0.16.0, le fichier porte aussi les \textbf{clés du serveur MCP} (leur
 
 \textbf{Ce qui reste hors du fichier} :
 \begin{itemize}
-    \item les fichiers du dossier des documents que \textbf{la base ne référence pas} (par exemple le PDF orphelin de deux rendus concurrents d'une même facture) ;
+    \item les fichiers du dossier des documents que \textbf{la base ne référence pas} (par exemple le PDF orphelin de deux rendus concurrents d'une même facture). Kesh les laisse dans le dossier. Ne les supprimez pas sans les avoir regardés : certains documents se gardent dix ans ;
     \item les documents \textbf{en attente} dans le dossier de dépôt (\keshcommand{KESH\_INBOX\_DIR}, \keshpath{./inbox}) --- pas encore importés, ou déplacés dans \keshpath{failed/} : aucune ligne ne les référence ;
     \item la configuration \keshpath{.env} (secrets, adresses, réglages d'environnement), qui se sauvegarde avec le répertoire du compose ;
     \item le \textbf{réglage et l'état de la sauvegarde automatique} (activation, intervalle, nombre de sauvegardes conservées, résultat de la dernière), propres à l'installation : une restauration garde ceux de l'installation qui la reçoit.
