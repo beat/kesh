@@ -92,3 +92,9 @@ S'y ajoute `--apres` avec le crochet de la release.
 ## Notes de version
 
 Aucune : outillage de développement et de release.
+
+## Recette de montée jouée le 2026-12-29
+
+- De l'image publiée 0.31.0 à l'ensemble des Epics 121 à 125 (code de `43a3d257a`), avec `--import` : code 0, six migrations. Montée, refus de l'image précédente, retour par le dump avec les mêmes écritures, import du `.keshbackup` : verts.
+- Un premier passage s'arrêtait en phase 6 : le dessin des PDF diffère, montants alignés à droite (120-6b, à dessein). Rejoué avec `--rendus-changes` : cinq paires, mêmes mots, même bulletin de versement. La commande ci-dessus demande donc cette option tant que l'on part d'une version sans la 120-6b.
+- Le crochet `--apres` n'a pas été joué.
