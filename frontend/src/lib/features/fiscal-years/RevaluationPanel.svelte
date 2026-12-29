@@ -236,6 +236,10 @@
 
 	onMount(() => {
 		void load();
+		// Panneau quitté : les lectures en attente ne partent plus.
+		return () => {
+			entryQueue.length = 0;
+		};
 	});
 
 	/**
@@ -257,19 +261,40 @@
 
 	/**
 	 * #2339 — le numéro au journal des écritures nommées : l'aperçu ne rend que leur identifiant, chacune se
-	 * lit une fois. Celle qui ne se lit pas garde son lien, sans numéro.
+	 * lit une fois, quatre au plus à la fois. Celle qui ne se lit pas garde son lien, sans numéro, et se
+	 * réessaie à la relecture suivante de l'aperçu.
 	 */
 	let entryNumbers = $state<Record<number, number>>({});
+	const MAX_ENTRY_READS = 4;
 	const entriesRead = new Set<number>();
+	const entryQueue: number[] = [];
+	let entryReads = 0;
+	function readNextEntries(): void {
+		while (entryReads < MAX_ENTRY_READS && entryQueue.length > 0) {
+			const id = entryQueue.shift()!;
+			entryReads++;
+			void getJournalEntry(id)
+				.then(
+					(e) => {
+						entryNumbers[id] = e.entryNumber;
+					},
+					() => {
+						entriesRead.delete(id);
+					}
+				)
+				.finally(() => {
+					entryReads--;
+					readNextEntries();
+				});
+		}
+	}
 	$effect(() => {
 		for (const id of [...(preview?.lines.flatMap((l) => l.previousEntryIds) ?? []), ...posted]) {
 			if (entriesRead.has(id)) continue;
 			entriesRead.add(id);
-			getJournalEntry(id).then(
-				(e) => (entryNumbers[id] = e.entryNumber),
-				() => {}
-			);
+			entryQueue.push(id);
 		}
+		readNextEntries();
 	});
 
 	function entryText(id: number): string {

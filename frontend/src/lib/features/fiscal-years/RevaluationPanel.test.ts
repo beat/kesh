@@ -119,7 +119,7 @@ describe('RevaluationPanel — écran complet', () => {
 		expect(previewMock).toHaveBeenCalledWith(1, {});
 	});
 
-	it('écritures déjà passées : leur numéro, lu une fois ; illisible, le lien sans numéro (#2339)', async () => {
+	it('écritures déjà passées : leur numéro, lu une fois ; illisible, le lien sans numéro, puis un nouvel essai (#2339)', async () => {
 		previewMock.mockResolvedValue(preview({ lines: [line({ previousEntryIds: [77, 78] })] }));
 		entryMock.mockImplementation((id: number) =>
 			id === 77 ? Promise.resolve({ id, entryNumber: 12 }) : Promise.reject(new Error('réseau'))
@@ -130,9 +130,31 @@ describe('RevaluationPanel — écran complet', () => {
 			expect(screen.getByTestId('revaluation-previous-entry-77').textContent).toBe('Écriture n° 12')
 		);
 		expect(screen.getByTestId('revaluation-previous-entry-78').textContent).toBe('Écriture');
+		entryMock.mockImplementation((id: number) => Promise.resolve({ id, entryNumber: id - 65 }));
 		await fireEvent.click(screen.getByTestId('revaluation-submit'));
-		await screen.findByTestId('revaluation-posted');
-		expect(entryMock.mock.calls).toEqual([[77], [78]]);
+		await waitFor(() =>
+			expect(screen.getByTestId('revaluation-previous-entry-78').textContent).toBe('Écriture n° 13')
+		);
+		expect(entryMock.mock.calls).toEqual([[77], [78], [78]]);
+	});
+
+	it('beaucoup d’écritures passées : quatre lectures au plus à la fois, toutes lues (#2339)', async () => {
+		const ids = Array.from({ length: 10 }, (_, i) => 80 + i);
+		previewMock.mockResolvedValue(preview({ lines: [line({ previousEntryIds: ids })] }));
+		let enCours = 0;
+		let maximum = 0;
+		entryMock.mockImplementation(async (id: number) => {
+			maximum = Math.max(maximum, ++enCours);
+			await new Promise((r) => setTimeout(r, 0));
+			enCours--;
+			return { id, entryNumber: id - 70 };
+		});
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		await waitFor(() =>
+			expect(screen.getByTestId('revaluation-previous-entry-89').textContent).toBe('Écriture n° 19')
+		);
+		expect(maximum).toBe(4);
+		expect(entryMock).toHaveBeenCalledTimes(10);
 	});
 
 	it('le solde en devise porte l’apostrophe des milliers', async () => {

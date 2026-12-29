@@ -2248,4 +2248,18 @@ describe('fiche d’écriture — transition TVA, sans « Modifier les attributs
 			cleanup();
 		}
 	});
+
+	it('contre-passation d’un exercice clos : l’avis des gels attend l’origine, il ne change pas de texte', async () => {
+		let repondre!: (e: JournalEntryDetailResponse) => void;
+		const origine = new Promise<JournalEntryDetailResponse>((r) => (repondre = r));
+		getJournalEntryMock.mockImplementation((id) =>
+			id === 5 ? origine : Promise.resolve(entry({ ...CONTRE, editPermission: sousExerciceClos() }))
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
+		repondre(entry({ id: 5, vatTransitionDate: null }));
+		expect(await screen.findByTestId('edit-permission-notice')).toBeTruthy();
+	});
 });

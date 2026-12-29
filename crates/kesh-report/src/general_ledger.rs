@@ -990,7 +990,8 @@ pub async fn generate(
     options: &LedgerOptions,
 ) -> Result<GeneralLedger, ReportError> {
     // #779 — comptes, exercices, totaux et lignes se lisent dans le même
-    // instantané, sans quoi une écriture passée entre deux requêtes ferait diverger une page et ses totaux.
+    // instantané, sans quoi une écriture passée entre deux requêtes ferait
+    // diverger une page et ses totaux.
     let mut snap = ReadSnapshot::begin(pool).await?;
 
     let explicit = options
@@ -1095,11 +1096,11 @@ pub async fn generate(
         // l'ouverture : c'est l'ouverture plus les lignes sautées par `offset`.
         // Elles sont lues par `fetch_skipped` — même `WHERE`, même `ORDER BY` que
         // `fetch_lines`, les seules colonnes du cumul — puis passées dans le même
-        // `Cumul` : les remises à zéro des exercices franchis s'y appliquent, et l'exercice courant s'initialise
-        // sur la dernière ligne sautée, si bien qu'une rupture qui tombe pile à
-        // la frontière de deux pages est posée sur la page suivante. Les
-        // ruptures franchies DANS les lignes sautées appartiennent aux pages
-        // précédentes : elles ne sont pas rendues ici.
+        // `Cumul` : les remises à zéro des exercices franchis s'y appliquent, et
+        // l'exercice courant s'initialise sur la dernière ligne sautée, si bien
+        // qu'une rupture qui tombe pile à la frontière de deux pages est posée
+        // sur la page suivante. Les ruptures franchies DANS les lignes sautées
+        // appartiennent aux pages précédentes : elles ne sont pas rendues ici.
         if offset > 0 {
             let sautees =
                 fetch_skipped(snap.conn(), company_id, acc.account_id, period, offset).await?;
