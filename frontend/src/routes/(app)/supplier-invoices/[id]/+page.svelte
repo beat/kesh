@@ -1854,7 +1854,7 @@
 			{#if invoice?.status === 'cancelled'}
 				{i18nMsg(
 					'supplier-invoices-unvalidate-confirm-body-cancelled',
-					'Son écriture d’achat et sa contre-passation seront supprimées du journal, et la numérotation des écritures gardera deux trous ; le journal d’audit garde les deux écritures. Les totaux de la période de l’achat et de celle de l’annulation changeront, TVA comprise : si l’une a déjà été déclarée, faites d’abord verrouiller la période. La facture redeviendra un brouillon modifiable — à valider de nouveau, ou à supprimer.',
+					'Son écriture d’achat et sa contre-passation seront supprimées du journal, et la numérotation des écritures gardera deux trous ; le journal d’audit garde les deux écritures. Les totaux de la période de l’achat changeront, TVA comprise, et ceux de la période de l’annulation si elle porte une autre date : si l’une a déjà été déclarée, faites d’abord verrouiller la période. La facture redeviendra un brouillon modifiable — à valider de nouveau, ou à supprimer.',
 				)}
 			{:else}
 				{i18nMsg(
