@@ -2007,6 +2007,10 @@ async fn detached_debt_lines(
 /// dans la même transaction que l'écriture) — un **recoupement**, jamais la
 /// source d'une valeur (revue P2, LOW-1) : le compte d'écart se relit toujours
 /// sur l'écriture. `None` si l'entrée manque ou n'est pas unique.
+///
+/// L'entrée se cherche par la transaction rapprochée de l'écriture (#1258) : la vue
+/// n'existe que rapprochée, et `idx_audit_log_entity` évite le parcours du journal de
+/// toute la société.
 async fn group_size_at_payment(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2015,11 +2019,13 @@ async fn group_size_at_payment(
     let sizes: Vec<Option<i64>> = sqlx::query_scalar(
         "SELECT JSON_LENGTH(details_json, '$.supplier_invoices') FROM audit_log \
          WHERE company_id = ? AND entity_type = 'bank_transaction' \
+           AND entity_id IN (SELECT id FROM bank_transactions WHERE matched_entry_id = ?) \
            AND action = 'reconciliation.accepted' \
            AND JSON_VALUE(details_json, '$.proposal_type') = 'supplier_invoice_group' \
            AND JSON_VALUE(details_json, '$.journal_entry_id') = ?",
     )
     .bind(company_id)
+    .bind(entry_id)
     .bind(entry_id.to_string())
     .fetch_all(&mut *conn)
     .await
