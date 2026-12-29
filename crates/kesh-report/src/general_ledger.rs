@@ -71,6 +71,7 @@
 use chrono::NaiveDate;
 use kesh_db::entities::AccountType;
 use kesh_db::repositories::account_balances::{Cote, somme_en_devise};
+use kesh_db::snapshot::ReadSnapshot;
 use rust_decimal::Decimal;
 use serde::Serialize;
 use sqlx::MySqlPool;
@@ -988,15 +989,15 @@ pub async fn generate(
     period: &LedgerPeriod,
     options: &LedgerOptions,
 ) -> Result<GeneralLedger, ReportError> {
-    // #779 — une transaction de lecture : comptes, exercices, totaux et lignes se lisent dans le même
+    // #779 — comptes, exercices, totaux et lignes se lisent dans le même
     // instantané, sans quoi une écriture passée entre deux requêtes ferait diverger une page et ses totaux.
-    let mut tx = pool.begin().await.map_err(kesh_db::errors::map_db_error)?;
+    let mut snap = ReadSnapshot::begin(pool).await?;
 
     let explicit = options
         .account_ids
         .as_ref()
         .is_some_and(|ids| !ids.is_empty());
-    let accounts = select_accounts(&mut *tx, company_id, options.account_ids.as_deref()).await?;
+    let accounts = select_accounts(snap.conn(), company_id, options.account_ids.as_deref()).await?;
 
     let limit = options.limit.map(|l| l.clamp(1, MAX_LEDGER_LIMIT));
     let offset_demande = options.offset.max(0);
@@ -1007,14 +1008,14 @@ pub async fn generate(
     };
 
     // Les deux exercices qui encadrent la période — communs à tous les comptes.
-    let exercice_initial = fiscal_year_containing(&mut *tx, company_id, period.from).await?;
-    let exercice_final = fiscal_year_current_at(&mut *tx, company_id, period.to).await?;
+    let exercice_initial = fiscal_year_containing(snap.conn(), company_id, period.from).await?;
+    let exercice_final = fiscal_year_current_at(snap.conn(), company_id, period.to).await?;
 
     // Story 55-3a — les écritures à justificatif de la PÉRIODE (C-55-3a-4 :
     // quelle que soit la page), lues UNE fois, avant la boucle des comptes
     // (AC-5). Non demandés (#1741) : ensemble vide, aucune requête.
     let avec_justificatifs = if options.with_documents {
-        crate::documents::entries_with_documents(&mut *tx, company_id, period.from, period.to)
+        crate::documents::entries_with_documents(snap.conn(), company_id, period.from, period.to)
             .await?
     } else {
         Default::default()
@@ -1028,7 +1029,7 @@ pub async fn generate(
         // apparaît pas.
         let en_devise = acc.currency.is_some();
         let (opening, opening_fx) = opening_balance(
-            &mut *tx,
+            snap.conn(),
             company_id,
             acc.account_id,
             acc.account_type,
@@ -1037,7 +1038,7 @@ pub async fn generate(
         )
         .await?;
         let totaux = fetch_totals(
-            &mut *tx,
+            snap.conn(),
             company_id,
             acc.account_id,
             period,
@@ -1060,15 +1061,23 @@ pub async fn generate(
         // ou le décalage demandé (AC-S2). Les chiffres qui suivent ne dépendent
         // que de lui (AC-S4).
         let offset = match focus {
-            Some(e) => focus_rank(&mut *tx, company_id, acc.account_id, period, e)
+            Some(e) => focus_rank(snap.conn(), company_id, acc.account_id, period, e)
                 .await?
                 .map_or(offset_demande, |p| (p - FOCUS_LINES_BEFORE).max(0)),
             None => offset_demande,
         };
-        let raw = fetch_lines(&mut *tx, company_id, acc.account_id, period, offset, limit).await?;
+        let raw = fetch_lines(
+            snap.conn(),
+            company_id,
+            acc.account_id,
+            period,
+            offset,
+            limit,
+        )
+        .await?;
         let entry_ids: Vec<i64> = raw.iter().map(|r| r.entry_id).collect();
         let counterparts =
-            fetch_counterparts(&mut *tx, company_id, acc.account_id, &entry_ids).await?;
+            fetch_counterparts(snap.conn(), company_id, acc.account_id, &entry_ids).await?;
 
         // Solde progressif + ruptures d'exercice.
         //
@@ -1093,7 +1102,7 @@ pub async fn generate(
         // précédentes : elles ne sont pas rendues ici.
         if offset > 0 {
             let sautees =
-                fetch_skipped(&mut *tx, company_id, acc.account_id, period, offset).await?;
+                fetch_skipped(snap.conn(), company_id, acc.account_id, period, offset).await?;
             for m in &sautees {
                 cumul.avance(m);
             }
@@ -1211,7 +1220,7 @@ pub async fn generate(
         });
     }
 
-    tx.rollback().await.map_err(kesh_db::errors::map_db_error)?;
+    snap.finish().await?;
 
     Ok(GeneralLedger {
         period: *period,
@@ -1257,10 +1266,10 @@ mod tests {
         );
     }
 
-    /// #779 — `generate` ouvre une transaction et y lit tout : une requête passée au pool sortirait de
-    /// l'instantané. Mutation : `&mut *tx` remplacé par `pool` à un appel → rouge.
+    /// #779 — `generate` ouvre un instantané et y lit tout : une requête passée au pool en sortirait.
+    /// Mutation : `snap.conn()` remplacé par `pool` à un appel → rouge.
     #[test]
-    fn generate_lit_dans_une_seule_transaction() {
+    fn generate_lit_dans_un_seul_instantane() {
         let source = include_str!("general_ledger.rs");
         let debut = source.find("pub async fn generate(").expect("generate");
         let fin = debut + source[debut..].find("\n}\n").expect("fin de generate");
@@ -1268,8 +1277,8 @@ mod tests {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .collect();
-        assert_eq!(corps.matches("pool.begin()").count(), 1);
-        assert_eq!(corps.matches("tx.rollback()").count(), 1);
+        assert_eq!(corps.matches("ReadSnapshot::begin(pool)").count(), 1);
+        assert_eq!(corps.matches("snap.finish()").count(), 1);
         // La signature et l'ouverture, rien d'autre.
         assert_eq!(corps.matches("pool").count(), 2, "{corps}");
     }
