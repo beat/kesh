@@ -22,7 +22,7 @@ Status: review
 
 **#794.** Point 1 : un `prompts/get` sans `name`, ou dont les `params` ne sont pas un objet, entre au journal des accès (`prompts_get_journalise`). Si le journal ne peut pas s'écrire, une telle demande rend l'erreur interne (`-32603`) au lieu de `-32602`, comme toute autre demande de prompt : c'est la règle voulue. Le manuel d'administration dit maintenant « chaque demande de prompt, servie ou refusée ». Point 5 : une version n'est « servable » que si le nom du prompt est conforme (`un_nom_non_conforme_n_est_pas_servable`). Points 3, 4 et 6 : commentaires ; un refus inatteignable dit maintenant « (arguments) ». Points 2 et 8 : trois tests neufs sur un comportement déjà juste (`detail_d_un_texte_a_retours_chariot`, `refus_d_etat_sans_proposition_ni_standard`, `prompt_d_une_autre_societe_indiscernable_d_un_absent`).
 
-**#2323.** L'écran ne nomme plus aucun programme tiers, sauf Docker, avec lequel Kesh s'installe. La garde G23 le vérifie sur toutes les clés de l'écran, par une liste des seuls noms admis : elle n'écrit le nom d'aucun programme. Elle ne lit pas l'allemand, où tout nom commun prend la majuscule. Les noms des clés ne changent pas (`mcp-server-guarantee-tailscale`). Le manuel d'administration nomme encore des programmes tiers dans `le-serveur-mcp.tex` : non touché.
+**#2323.** L'écran ne nomme plus aucun programme tiers, sauf Docker, avec lequel Kesh s'installe. La garde G23 le vérifie sur toutes les clés de l'écran, par une liste des seuls noms admis : elle n'écrit le nom d'aucun programme. Angles morts : elle ne lit pas l'allemand, où tout nom commun prend la majuscule ; dans les trois autres langues, elle laisse passer un nom écrit en minuscules, en début de phrase, après « : » ou juste après un guillemet. Le journal d'audit dit maintenant « Prompt du serveur MCP demandé », et non « servi », puisqu'une demande refusée y paraît aussi (#794, quatre langues, manuel). Les noms des clés ne changent pas (`mcp-server-guarantee-tailscale`). Le manuel d'administration nomme encore des programmes tiers dans `le-serveur-mcp.tex` : non touché.
 
 **#2222.** Une seconde liste d'empreintes, pour six noms de banques de trois lettres (non écrits ici), se cherche dans les quatre catalogues : `g26_aucun_nom_court_dans_les_catalogues`.
 
@@ -58,6 +58,6 @@ Specs E2E adaptées, à jouer à l'intégration : `project-reassignment.spec.ts`
 ## Notes de version
 
 - Compte analytique d'une facture : *Enregistrer* est toujours actif. Garder le compte actuel remet à ce compte les lignes d'écriture qui en portent un autre ; si aucune ne diffère, Kesh le dit et n'écrit rien.
-- Serveur MCP : une demande de prompt mal formée est maintenant inscrite au journal des accès. L'écran du serveur MCP ne nomme plus de programmes tiers.
+- Serveur MCP : une demande de prompt mal formée est maintenant inscrite au journal d'audit, où l'action s'appelle « Prompt du serveur MCP demandé ». L'écran du serveur MCP ne nomme plus de programmes tiers.
 - En français, un guillemet ne se retrouve plus seul en fin ou en début de ligne dans les textes de l'écran.
 - Manuel de l'utilisateur : les limites de l'avertissement avant la fermeture de la session, et le code TVA d'une ligne sans compte quand le compte de produit par défaut change.
