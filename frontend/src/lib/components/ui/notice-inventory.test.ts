@@ -35,7 +35,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/journal-entries/+page.svelte': 2,
 	'routes/(app)/journal-entries/[id]/+page.svelte': 1,
 	// #1774 : le compte nommé par l'adresse, introuvable dans le plan comptable.
-	'routes/(app)/accounts/+page.svelte': 3,
+	// Story 126-5 : le parent d'une autre classe, le rôle de fonds propres sur un actif.
+	'routes/(app)/accounts/+page.svelte': 5,
 	// Story 119-6 (#2135) : le plan, et les comptes bancaires non lus.
 	'routes/(app)/accounts/groups/+page.svelte': 2,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
@@ -47,7 +48,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/invoices/[id]/+page.svelte': 1,
 	'routes/(app)/credit-notes/+page.svelte': 1,
 	'routes/(app)/payment-batches/+page.svelte': 2,
-	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
+	// Story 126-3 (#1811) : un QR-IBAN sans référence QR, dans la liste.
+	'routes/(app)/supplier-invoices/import/+page.svelte': 2,
 	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	// Story 120-6a (#2279) : la lecture en échec, et le geste (*Accepter*, *Rejeter*) en échec.
