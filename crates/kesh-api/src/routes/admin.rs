@@ -11,6 +11,7 @@
 
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use axum::{
     Extension, Json,
@@ -43,6 +44,20 @@ const HEADER_FILES_NOT_INCLUDED: &str = "x-kesh-backup-files-not-included";
 /// Posé quand l'archive dépasse `KESH_ADMIN_IMPORT_MAX_MB` (valeur : ce
 /// plafond, en Mio) — AC12.
 const HEADER_EXCEEDS_IMPORT_LIMIT: &str = "x-kesh-backup-exceeds-import-limit";
+
+/// Durée pendant laquelle un export ou un import complet attend la fin d'une autre sauvegarde ou
+/// restauration avant de rendre 409 `BACKUP_IN_PROGRESS` (#725). Sous les 60 s d'attente
+/// habituelles d'un proxy inverse, pour que la réponse arrive.
+pub const DELAI_ATTENTE_DU_VERROU: Duration = Duration::from_secs(30);
+
+/// Attend `verrou` — la prise de `AppState::backup_lock` — pendant [`DELAI_ATTENTE_DU_VERROU`] au
+/// plus. Le délai ne borne que **l'attente** : l'opération qui tient le verrou n'est jamais
+/// interrompue, et celle qui l'obtient le garde aussi longtemps qu'il lui faut.
+async fn attendre_son_tour<G>(verrou: impl Future<Output = G>) -> Result<G, AppError> {
+    tokio::time::timeout(DELAI_ATTENTE_DU_VERROU, verrou)
+        .await
+        .map_err(|_| AppError::BackupInProgress)
+}
 
 /// GET /api/v1/admin/full-export — export complet d'installation.
 ///
@@ -78,8 +93,9 @@ pub async fn full_export(
     // avant la lecture de la base et DÉPLACÉ dans la fermeture : il vit dans
     // le `spawn_blocking` d'assemblage et n'est rendu qu'à la fin de
     // l'assemblage, quel que soit le sort du client (C-31-1-55) ; il est rendu
-    // avant la diffusion (un téléchargement lent ne bloque rien).
-    let garde = state.backup_lock.clone().lock_owned().await;
+    // avant la diffusion (un téléchargement lent ne bloque rien). Le verrou
+    // reste pris au-delà du délai → 409, rien n'est produit (#725).
+    let garde = attendre_son_tour(state.backup_lock.clone().lock_owned()).await?;
     // #1847 — le nom de la société se lit **sous le garde**, avant son déplacement :
     // aucune restauration ne peut alors tourner, et le nom est celui de l'archive
     // produite. Une société introuvable ou une lecture en erreur ne fait jamais
@@ -291,7 +307,8 @@ pub async fn full_import(
         // réception et la vérification (un envoi lent ne bloque pas les
         // sauvegardes), tenu jusqu'à la fin de la restauration, et toujours
         // AVANT le `FOR UPDATE` de `_kesh_version` (`run_backup_and_restore`).
-        let _garde = state.backup_lock.clone().lock_owned().await;
+        // Verrou encore pris au-delà du délai → 409, rien n'a été écrit (#725).
+        let _garde = attendre_son_tour(state.backup_lock.clone().lock_owned()).await?;
 
         // 3b. Compat version (DC4) : 409 si le backup exige plus récent que nous.
         match kesh_db::version::check_import_version_compat(

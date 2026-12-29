@@ -981,7 +981,8 @@ pub enum AppError {
 
     /// Story 31-1c (#503, AC27, AC32) — « Sauvegarder maintenant » alors
     /// qu'une autre sauvegarde (automatique, export manuel) ou un import tient
-    /// le verrou des sauvegardes (`AppState::backup_lock`) : rien n'a été
+    /// le verrou des sauvegardes (`AppState::backup_lock`), ou export et import
+    /// complets qui l'ont attendu trop longtemps (#725) : rien n'a été
     /// écrit. HTTP 409, code `BACKUP_IN_PROGRESS`, clé
     /// `error-backup-in-progress`.
     #[error("Une sauvegarde est déjà en cours")]
