@@ -1141,7 +1141,7 @@ async fn verrou_fige_export_et_import_rendent_409(pool: MySqlPool) {
         run_once(&i.state, TestEnv::large(), now, Trigger::Schedule)
             .await
             .unwrap(),
-        RunOutcome::Ran
+        OK
     );
     let octets = std::fs::read(i.auto().join(nom_de_sauvegarde(now))).unwrap();
     let exporter = || {
