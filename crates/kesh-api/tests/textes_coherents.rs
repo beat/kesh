@@ -3469,9 +3469,63 @@ fn g23_les_fonctions_pures() {
     );
 }
 
-/// Les programmes que l'écran du serveur MCP a nommés (#2323), en minuscules, et le
-/// fichier propre à l'un d'eux. Liste fermée : elle n'attrape que ces noms-là.
-const PROGRAMMES_MCP: [&str; 5] = ["claude", "traefik", "nginx", "tailscale", ".mcp.json"];
+/// Les mots à majuscule que l'écran du serveur MCP peut porter au milieu d'une phrase
+/// (#2323) : Kesh, Docker, des sigles, et les titres d'écran cités. Tout autre est lu
+/// comme le nom d'un programme.
+const NOMS_ADMIS_MCP: [&str; 22] = [
+    "Kesh",
+    "Docker",
+    "MCP",
+    "VPN",
+    "VPNs",
+    "NAS",
+    "Internet",
+    "IBAN",
+    "QR",
+    "QR-IBAN",
+    "QR-code",
+    "IPv4",
+    "IPv6",
+    "Origin",
+    "X-Forwarded-For",
+    "Envois",
+    "Configurer",
+    "Configurare",
+    "Configuring",
+    "Activer",
+    "Attivare",
+    "Enabling",
+];
+
+/// Les mots de `texte` qui ont l'air d'un nom propre hors de [`NOMS_ADMIS_MCP`] : une
+/// majuscule ailleurs qu'en début de phrase, ou un fichier au nom en `.xxx`.
+fn noms_non_admis(texte: &str) -> Vec<String> {
+    let mut hits = Vec::new();
+    let mut debut = true;
+    for brut in texte.split_whitespace() {
+        let mot = brut.trim_matches(|c: char| !c.is_alphanumeric());
+        let fichier = brut.trim_start_matches(['«', '(', '"']).starts_with('.');
+        let ouvrant = brut.starts_with(['«', '“', '"']);
+        if mot.chars().any(char::is_uppercase) && !debut && !ouvrant || fichier && !mot.is_empty() {
+            // `d’Internet`, `l'IBAN` : l'élision n'est pas dans le nom.
+            let nom = mot.rsplit(['’', '\'']).next().unwrap_or(mot);
+            if !NOMS_ADMIS_MCP.contains(&nom) {
+                hits.push(brut.to_string());
+            }
+        }
+        debut = brut.ends_with(['.', '!', '?', ':', '«', '“']);
+    }
+    hits
+}
+
+#[test]
+fn g23_la_sonde_voit_un_nom_de_programme() {
+    assert_eq!(
+        noms_non_admis("Un client comme Exemplia, ou exempliaBot. Dans un .exemple.json."),
+        ["Exemplia,", "exempliaBot.", ".exemple.json."]
+    );
+    assert!(noms_non_admis("Le NAS et l’IBAN. Kesh : Docker « Ouvrir » MCP.").is_empty());
+}
 
 /// **G23** (#723, Story 32-7) — le serveur MCP dit vrai :
 ///
@@ -3482,7 +3536,9 @@ const PROGRAMMES_MCP: [&str; 5] = ["claude", "traefik", "nginx", "tailscale", ".
 ///   ordre — le premier `\texttt` de chaque rangée ;
 /// - (c) dans les quatre catalogues, `mcp-server-guarantee-tailscale` contient
 ///   `100.64.0.0/10`, et `mcp-server-guarantee-proxy` contient `Docker` ;
-/// - (d) aucune clé `mcp-server-*` ne nomme un programme de [`PROGRAMMES_MCP`] (#2323).
+/// - (d) aucune clé `mcp-server-*` ne nomme un programme (#2323) : en français, italien
+///   et anglais, aucun nom propre hors de [`NOMS_ADMIS_MCP`]. **Angle mort écrit** :
+///   l'allemand, où tout nom commun prend la majuscule.
 ///
 /// Les blocs s'extraient du source **brut** (`lire`), jamais après `normaliser`.
 /// **Angle mort écrit** : les phrases de portée du manuel et de l'écran sont tenues vraies
@@ -3562,10 +3618,9 @@ fn le_serveur_mcp_dit_vrai() {
             .filter(|(cle, _)| cle.starts_with("mcp-server-"))
             .collect();
         assert!(ecran.len() > 40, "{locale} : écran MCP presque vide ?");
-        for (cle, v) in ecran {
-            let v = v.to_lowercase();
-            for nom in PROGRAMMES_MCP {
-                if v.contains(nom) {
+        if locale != "de-CH" {
+            for (cle, v) in ecran {
+                for nom in noms_non_admis(v) {
                     erreurs.push(format!("(d) {locale} : {cle} nomme « {nom} »"));
                 }
             }
