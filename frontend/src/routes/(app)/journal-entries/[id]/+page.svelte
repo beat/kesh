@@ -563,9 +563,11 @@
 	 * motif : la cause du gel le plus strict quand le motif en dit une autre, ce qui
 	 * reste permis, et les autres gels ; `null` s'il n'y a rien à ajouter. Le motif
 	 * garde la parole et son remède. Story 82-2b (C-82-2-31) : ce qui reste permis
-	 * lit le même prédicat que le bouton des attributs.
+	 * lit le même prédicat que le bouton des attributs, et attend comme lui l'origine d'une contre-passation.
 	 */
-	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
+	let freezeNotice = $derived(
+		entry && !originPending ? editPermissionNotice(entry, lineAttributesButtonOffered) : null
+	);
 	/** Story 84-4b (AC-15) — le décompte de TVA qui gèle l'écriture (cause principale ou « Aussi »). */
 	let vatFreeze = $derived(entry ? vatReturnFreezeOf(entry.editPermission) : null);
 	/**

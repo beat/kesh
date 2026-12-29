@@ -92,6 +92,8 @@ Sur un compte analytique sans date de début, le nom du fichier ne porte plus qu
 | E2E `fx-revaluation`, `mode-expert` | 4 verts |
 | `npm run check`, `lint-i18n-ownership` | 0 erreur ; vert |
 
+Passe ciblée sur ces corrections : 5 LOW, dont trois de ce lot, corrigés. Un numéro illisible se réessaie à la relecture de l'aperçu, quatre lectures au plus à la fois ; l'avis des gels attend l'origine d'une contre-passation ; deux commentaires recoupés. Essais : 3 rouges sans, 226 verts avec (5 fichiers).
+
 ## Captures à prendre
 
 - Écritures, Consultation : liste sans « Nouvelle écriture ».
