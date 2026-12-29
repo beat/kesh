@@ -2396,7 +2396,7 @@ bank-accounts-errors-closed = Ce compte bancaire est clos : il est en lecture se
 bank-accounts-errors-not-closed = Ce compte bancaire n'est pas clos.
 bank-accounts-errors-cannot-close-primary = Le compte principal ne peut pas être clos : désignez d'abord un autre compte comme principal (c'est lui que porte la QR-facture).
 bank-accounts-errors-has-pending-transactions = Ce compte porte des transactions de relevés, importés ou saisis, qui ne sont pas rapprochées. Rapprochez-les, ou supprimez le relevé s'il ne contient aucune transaction rapprochée, avant de clore le compte.
-bank-accounts-errors-has-open-payment-batches = Un lot de paiement généré sur ce compte n'est ni confirmé ni annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, un administrateur libère ses factures ou l'annule), avant de clore le compte.
+bank-accounts-errors-has-open-payment-batches = Un lot de paiement généré sur ce compte n'est ni confirmé ni annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, un administrateur libère ses factures ou l'annule), avant de clore ou d'archiver le compte.
 bank-accounts-errors-onboarding-not-complete = L'onboarding doit être terminé (étape 7 complétée) avant de pouvoir gérer les comptes bancaires.
 # Story v014-1 — CRUD UI labels & actions
 bank-accounts-actions-create = Nouveau compte bancaire

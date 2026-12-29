@@ -495,8 +495,8 @@ export async function updateBankAccount(
 
 /**
  * DELETE /api/v1/bank-accounts/{id} — soft-delete (archive) un compte bancaire
- * (Comptable+). Refus 412 si transactions existent OU si primary + autres
- * comptes ni archivés ni clos (Story 28-4a) ; refus 409 BANK_ACCOUNT_CLOSED
+ * (Comptable+). Refus 412 si transactions existent, si un lot de paiement est
+ * en cours (#2347) OU si primary + autres comptes ni archivés ni clos (Story 28-4a) ; refus 409 BANK_ACCOUNT_CLOSED
  * d'un compte clos.
  */
 export async function archiveBankAccount(

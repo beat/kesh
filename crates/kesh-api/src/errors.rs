@@ -2298,9 +2298,11 @@ pub enum AppError {
     )]
     BankAccountHasPendingTransactions { pending_count: i64 },
 
-    /// Clôture d'un compte qui porte un lot de paiement généré, ni confirmé ni
-    /// annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
-    #[error("Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture refusée")]
+    /// Clôture ou archivage (#2347) d'un compte qui porte un lot de paiement
+    /// généré, ni confirmé ni annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
+    #[error(
+        "Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture ou archivage refusé"
+    )]
     BankAccountHasOpenPaymentBatches { batch_count: i64 },
 
     /// Tentative d'utiliser le CRUD `/api/v1/bank-accounts` pendant
@@ -8265,7 +8267,7 @@ impl IntoResponse for AppError {
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
                      annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
-                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
+                     un administrateur libère ses factures ou l'annule), avant de clore ou d'archiver le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {

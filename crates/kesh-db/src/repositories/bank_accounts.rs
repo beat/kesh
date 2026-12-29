@@ -1537,15 +1537,7 @@ pub async fn close_in_tx(
         ));
     }
     // I2 — même vue.
-    let (batch_count,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM payment_batches \
-         WHERE company_id = ? AND bank_account_id = ? AND status = 'generated'",
-    )
-    .bind(company_id)
-    .bind(id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
+    let batch_count = count_open_payment_batches_in_tx(tx, company_id, id).await?;
     if batch_count > 0 {
         return Ok(ClosureOutcome::Refused(
             ClosureRefusal::OpenPaymentBatches { batch_count },
@@ -2092,8 +2084,10 @@ pub async fn payout_destination_locked(
 /// **avancé** devant la garde. L'appelant tient déjà la sentinelle `companies`
 /// en exclusif : l'ordre « `companies` X, puis compte X » de l'archivage est
 /// inchangé, et entre les deux positions l'archivage ne fait que des lectures
-/// non verrouillantes (le décompte des autres comptes actifs) — aucun verrou
-/// neuf, aucun cycle neuf (raisonné, au code ; non mesuré).
+/// non verrouillantes (les décomptes des transactions, des lots en cours et des
+/// autres comptes actifs) — aucun verrou neuf, aucun cycle neuf (raisonné, au
+/// code ; non mesuré). Depuis #2347, c'est la première lecture de l'archivage
+/// après la sentinelle : les décomptes voient ce que ce verrou a attendu.
 pub async fn primary_flag_locked_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -2106,6 +2100,29 @@ pub async fn primary_flag_locked_in_tx(
     .bind(company_id)
     .bind(id)
     .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Le nombre de lots de paiement **en cours** (`generated` : ni confirmés, ni
+/// annulés) d'un compte bancaire — la garde de la clôture ([`close_in_tx`]) et de
+/// l'archivage (#2347) : sans le compte, un tel lot ne se confirme plus.
+///
+/// Lecture non verrouillante : l'appelant tient déjà la ligne du compte en
+/// exclusif, et n'a rien lu avant ; la vue naît donc après le verrou et voit le
+/// lot d'un écrivain que ce verrou a attendu.
+pub async fn count_open_payment_batches_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<i64, DbError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM payment_batches \
+         WHERE company_id = ? AND bank_account_id = ? AND status = 'generated'",
+    )
+    .bind(company_id)
+    .bind(id)
+    .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)
 }

@@ -2172,6 +2172,7 @@ async fn update_once(
 /// (Comptable+).
 ///
 /// AC#8 : refus 412 BANK_ACCOUNT_HAS_TRANSACTIONS si transactions existent.
+/// #2347 : refus 412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES si un lot est en cours.
 /// AC#9 : refus 412 BANK_ACCOUNT_CANNOT_ARCHIVE_PRIMARY si primary + autres.
 /// AC#10 : autorisé pour primary unique (cas dégénéré).
 ///
@@ -2229,9 +2230,9 @@ pub async fn archive_bank_account(
     Ok(Json(updated))
 }
 
-/// Une tentative de l'archivage : sentinelle `companies`, gardes « fonds »
-/// (transactions ; principal, sous le `FOR UPDATE` de la ligne pris par
-/// `primary_flag_locked_in_tx` ; autres comptes actifs), puis `UPDATE` du
+/// Une tentative de l'archivage : sentinelle `companies`, `FOR UPDATE` de la
+/// ligne (`primary_flag_locked_in_tx`), gardes « fonds » (transactions ; lots de
+/// paiement en cours, #2347 ; principal et autres comptes actifs), puis `UPDATE` du
 /// compte (`archive_for_company`, qui redemande le verrou), trace — conclusion par
 /// [`conclure`] (`rollback` explicite sur refus).
 ///
@@ -2256,6 +2257,16 @@ async fn archive_once(
         // fermée par la revérification de l'import et du lot (Story 29-4).
         bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
+        // `is_primary` lu sous le `FOR UPDATE` de la ligne (Story 29-4b, R-2).
+        // Compte absent ou archivé entre-temps : 404, le refus même
+        // qu'`archive_for_company` aurait rendu sur la même ligne. AVANT les
+        // décomptes (#2347) : la vue de la transaction naît au premier d'entre
+        // eux, donc après avoir attendu l'import ou le lot en cours d'écriture.
+        let was_primary =
+            bank_accounts::primary_flag_locked_in_tx(&mut tx, current_user.company_id, id)
+                .await?
+                .ok_or(AppError::BankAccountNotFound)?;
+
         // Guard transactions (AC#8) — DANS la tx, après sentinel lock.
         let tx_count = bank_accounts::count_transactions_for_bank_account(
             &mut tx,
@@ -2269,14 +2280,16 @@ async fn archive_once(
             });
         }
 
-        // Guard primary + autres comptes actifs (AC#9 / AC#10) — DANS la tx, sur
-        // `is_primary` lu sous le `FOR UPDATE` de la ligne (Story 29-4b, R-2).
-        // Compte absent ou archivé entre-temps : 404, le refus même
-        // qu'`archive_for_company` aurait rendu sur la même ligne.
-        let was_primary =
-            bank_accounts::primary_flag_locked_in_tx(&mut tx, current_user.company_id, id)
-                .await?
-                .ok_or(AppError::BankAccountNotFound)?;
+        // #2347 — un lot en cours ne se confirme plus sans son compte : le même
+        // refus que la clôture.
+        let batch_count =
+            bank_accounts::count_open_payment_batches_in_tx(&mut tx, current_user.company_id, id)
+                .await?;
+        if batch_count > 0 {
+            return Err(AppError::BankAccountHasOpenPaymentBatches { batch_count });
+        }
+
+        // Guard primary + autres comptes actifs (AC#9 / AC#10) — DANS la tx.
         if was_primary {
             let others =
                 bank_accounts::count_other_active_for_company(&mut tx, current_user.company_id, id)

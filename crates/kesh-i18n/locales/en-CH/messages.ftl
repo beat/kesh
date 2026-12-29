@@ -2299,7 +2299,7 @@ bank-accounts-errors-closed = This bank account is closed: it is read-only. To r
 bank-accounts-errors-not-closed = This bank account is not closed.
 bank-accounts-errors-cannot-close-primary = The primary account cannot be closed: first designate another account as primary (it is the one shown on the QR-bill).
 bank-accounts-errors-has-pending-transactions = This account has transactions from imported or manually entered statements that are not reconciled. Reconcile them, or delete the statement if it contains no reconciled transaction, before closing the account.
-bank-accounts-errors-has-open-payment-batches = A payment batch generated on this account is neither confirmed nor cancelled. Confirm it, or cancel it if it was never downloaded (otherwise, an administrator releases its invoices or cancels it), before closing the account.
+bank-accounts-errors-has-open-payment-batches = A payment batch generated on this account is neither confirmed nor cancelled. Confirm it, or cancel it if it was never downloaded (otherwise, an administrator releases its invoices or cancels it), before closing or archiving the account.
 bank-accounts-errors-onboarding-not-complete = Onboarding must be completed (step 7) before bank accounts can be managed.
 # Story v014-1 — CRUD UI labels & actions (F3 Pass 1 code review parity DE/IT/EN)
 bank-accounts-actions-create = New bank account

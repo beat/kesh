@@ -2299,7 +2299,7 @@ bank-accounts-errors-closed = Dieses Bankkonto ist aufgelöst: Es ist schreibges
 bank-accounts-errors-not-closed = Dieses Bankkonto ist nicht aufgelöst.
 bank-accounts-errors-cannot-close-primary = Das Hauptkonto kann nicht aufgelöst werden: Bestimmen Sie zuerst ein anderes Konto als Hauptkonto (es ist dasjenige, das die QR-Rechnung trägt).
 bank-accounts-errors-has-pending-transactions = Dieses Konto enthält Transaktionen aus importierten oder erfassten Kontoauszügen, die nicht abgeglichen sind. Gleichen Sie sie ab oder löschen Sie den Kontoauszug, wenn er keine abgeglichene Transaktion enthält, bevor Sie das Konto auflösen.
-bank-accounts-errors-has-open-payment-batches = Ein auf diesem Konto erstellter Zahlungsstapel ist weder bestätigt noch storniert. Bestätigen Sie ihn, oder stornieren Sie ihn, wenn er nie heruntergeladen wurde (andernfalls gibt ein Administrator seine Rechnungen frei oder storniert ihn), bevor Sie das Konto auflösen.
+bank-accounts-errors-has-open-payment-batches = Ein auf diesem Konto erstellter Zahlungsstapel ist weder bestätigt noch storniert. Bestätigen Sie ihn, oder stornieren Sie ihn, wenn er nie heruntergeladen wurde (andernfalls gibt ein Administrator seine Rechnungen frei oder storniert ihn), bevor Sie das Konto auflösen oder archivieren.
 bank-accounts-errors-onboarding-not-complete = Das Onboarding muss abgeschlossen sein (Schritt 7), bevor Bankkonten verwaltet werden können.
 # Story v014-1 — CRUD UI labels & actions (F3 Pass 1 code review parity DE/IT/EN)
 bank-accounts-actions-create = Neues Bankkonto

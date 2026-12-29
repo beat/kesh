@@ -958,6 +958,54 @@ async fn delete_bank_account_with_transactions_returns_412(pool: MySqlPool) {
     assert_eq!(body["error"]["details"]["transactionCount"], 1);
 }
 
+/// #2347 — un compte qui porte un lot en cours ne s'archive pas : sans lui, le
+/// lot ne se confirmerait plus. Une fois le lot annulé, l'archivage passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn delete_bank_account_with_open_payment_batch_returns_412(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    sqlx::query(
+        "INSERT INTO payment_batches (company_id, bank_account_id, status, \
+         requested_execution_date, msg_id, payment_info_id) \
+         VALUES (?, ?, 'generated', '2026-02-01', 'M', 'P')",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let version = read_bank_account_version(&pool, ctx.bank_account_id).await;
+    let archiver = || async {
+        let resp = app
+            .client
+            .delete(app.url(&format!("/api/v1/bank-accounts/{}", ctx.bank_account_id)))
+            .bearer_auth(&ctx.jwt)
+            .json(&json!({ "version": version }))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        (status, resp.json::<Value>().await.unwrap())
+    };
+    let (status, body) = archiver().await;
+    assert_eq!(status, 412, "{body}");
+    assert_eq!(
+        body["error"]["code"],
+        "BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES"
+    );
+    assert_eq!(body["error"]["details"]["batchCount"], 1);
+
+    sqlx::query("UPDATE payment_batches SET status = 'cancelled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = archiver().await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["archived"], true);
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn delete_primary_with_other_active_returns_412(pool: MySqlPool) {
     complete_onboarding(&pool).await;

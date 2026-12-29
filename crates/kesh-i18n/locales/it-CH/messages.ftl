@@ -2299,7 +2299,7 @@ bank-accounts-errors-closed = Questo conto bancario è chiuso: è in sola lettur
 bank-accounts-errors-not-closed = Questo conto bancario non è chiuso.
 bank-accounts-errors-cannot-close-primary = Il conto principale non può essere chiuso: designare prima un altro conto come principale (è quello che figura sulla fattura QR).
 bank-accounts-errors-has-pending-transactions = Questo conto contiene transazioni di estratti, importati o inseriti a mano, non riconciliate. Riconciliarle, o eliminare l'estratto se non contiene alcuna transazione riconciliata, prima di chiudere il conto.
-bank-accounts-errors-has-open-payment-batches = Un lotto di pagamento generato su questo conto non è né confermato né annullato. Confermarlo, o annullarlo se non è mai stato scaricato (altrimenti, un amministratore ne libera le fatture o lo annulla), prima di chiudere il conto.
+bank-accounts-errors-has-open-payment-batches = Un lotto di pagamento generato su questo conto non è né confermato né annullato. Confermarlo, o annullarlo se non è mai stato scaricato (altrimenti, un amministratore ne libera le fatture o lo annulla), prima di chiudere o archiviare il conto.
 bank-accounts-errors-onboarding-not-complete = L'onboarding deve essere completato (passo 7) prima di poter gestire i conti bancari.
 # Story v014-1 — CRUD UI labels & actions (F3 Pass 1 code review parity DE/IT/EN)
 bank-accounts-actions-create = Nuovo conto bancario
