@@ -45,6 +45,9 @@ Solder des défauts anciens, de toute origine : tests manquants, outillage de re
 | 125-11 Duplications du serveur | #1513, #1515, #1516, #1517, #1522, #1523, #1529 | #1520 | — | — |
 | 125-12 Duplications et charte des écrans | #1519, #1527, #1528 | #1526, #1532, #2277, #2278, #2280 | — | — |
 | 125-13 Présentation vue aux captures | sans issue : six défauts d'affichage | — | — | — |
+| 125-14 Échecs connus de la suite Playwright | #97 | — | — | — |
+
+*La 125-14, ajoutée le 2026-12-29, n'est pas comptée dans les totaux ci-dessous.*
 
 Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sorties : 94 issues.
 

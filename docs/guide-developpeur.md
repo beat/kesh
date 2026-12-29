@@ -94,8 +94,8 @@ npm run check && npm run lint-i18n-ownership && npm run test:unit && npm run bui
 ```
 
 **E2E** (Playwright) : la recette exacte est dans `docs/testing.md` § *Prérequis Playwright local* — recopiez-la, ne la
-reconstituez pas (`KESH_COOKIE_SECURE=false` y est indispensable en HTTP local). **La suite ne passe pas au vert** : sept
-échecs connus (KF-029, #97) sont attendus. Un rouge se juge fichier par fichier contre la liste de `docs/testing.md`, jamais
+reconstituez pas (`KESH_COOKIE_SECURE=false` y est indispensable en HTTP local). Aucun échec nommé
+n'est attendu depuis le 2026-12-29 ; zéro à deux échecs de pollution entre specs restent possibles. Un rouge se juge fichier par fichier contre la liste de `docs/testing.md`, jamais
 au nombre.
 
 **Mémoire** : un gate complet est gourmand. `scripts/mem-guard.sh <commande>` l'exécute sous un plafond de mémoire (sans

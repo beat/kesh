@@ -18,8 +18,7 @@ import { todayInZurich } from './helpers/api-fixtures';
  * frontière HTTP**, ce qu'aucun test Vitest ni Rust ne voit à lui seul.
  *
  * L'état est amené à l'étape 6 **par l'API** (patron `onboarding-motif.spec.ts`) ; l'écran
- * se joue par sélecteurs d'`id` (aucun sélecteur de texte). `onboarding-path-b.spec.ts`,
- * rouge à l'étape bancaire depuis avril (KF-029, #97), n'est pas un appui.
+ * se joue par sélecteurs d'`id` (aucun sélecteur de texte).
  *
  * Données synthétiques : IBAN de démonstration de la suite, société fictive.
  */

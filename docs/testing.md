@@ -521,7 +521,13 @@ fois** lance le serveur (les deux specs ne tournent pas en parallèle sur le mê
 
 ## Les échecs attendus — la suite ne passe PAS au vert, et il faut le savoir
 
-⚠️ **`npm run test:e2e` ne passe PAS au vert : le compte attendu est de 7 à 9 échecs, quelle que
+⚠️ **2026-12-29, Story 125-14 : les sept échecs de la KF-029 (#97) sont corrigés. Aucun échec nommé
+n'est plus attendu** ; restent zéro à deux échecs de pollution, qui changent d'un run à l'autre (plus bas).
+Un rouge dans `mode-expert.spec.ts` ou `onboarding*.spec.ts` est donc une régression, jusqu'à preuve du
+contraire. *Ce compte de 0 à 2 se déduit de la correction : aucune suite complète ne l'a encore confirmé.*
+Les causes sont dans la note sous le tableau. Le reste de cette section est l'historique.
+
+*(Jusqu'au 2026-12-29 :)* ⚠️ **`npm run test:e2e` ne passe PAS au vert : le compte attendu est de 7 à 9 échecs, quelle que
 soit l'heure** (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
 Story 28-8 — cf. la note historique sous le tableau). Ces échecs sont ATTENDUS.
 Sans cette liste, la règle du `CLAUDE.md` — « la suite complète tourne en local avant tout
@@ -562,20 +568,33 @@ passent.
 
 | Test | Cause |
 |---|---|
-| `mode-expert.spec.ts:26` | KF-029 (#97) |
-| `mode-expert.spec.ts:41` | KF-029 (#97) |
-| `onboarding-path-b.spec.ts:65` | KF-029 (#97) |
-| `onboarding-path-b.spec.ts:92` | KF-029 (#97) |
-| `onboarding.spec.ts:57` | KF-029 (#97) |
-| `onboarding.spec.ts:77` | KF-029 (#97) |
-| `onboarding.spec.ts:150` | KF-029 (#97) |
+| ~~`mode-expert.spec.ts:26`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`mode-expert.spec.ts:41`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`onboarding-path-b.spec.ts:65`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`onboarding-path-b.spec.ts:92`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`onboarding.spec.ts:57`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`onboarding.spec.ts:77`~~ | KF-029 (#97), corrigée le 2026-12-29 |
+| ~~`onboarding.spec.ts:150`~~ | KF-029 (#97), corrigée le 2026-12-29 |
 | **un huitième, VARIABLE** | pollution d'état entre specs — voir ci-dessous |
 
 [#2225]: https://github.com/guycorbaz/kesh/issues/2225
 
 *2026-10-13, Story 28-8 : malgré son intitulé, ce tableau est la liste **vivante** des échecs
 attendus — il a reçu des lignes après le 2026-08-26 ; les deux lignes KF-051 (#421, ex-KF-045)
-en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent. 2026-12-28, Story 124-1 : elles en sortent, la cause étant corrigée.*
+en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent. 2026-12-28, Story 124-1 : elles en sortent, la cause étant corrigée. 2026-12-29, Story 125-14 : les sept lignes KF-029 sont barrées ; les numéros de ligne sont ceux d'avant la correction.*
+
+⏰ **Note historique — la KF-029 (#97), corrigée par la Story 125-14, le 2026-12-29.** Les sept tests étaient
+périmés ; aucun ne montrait un défaut de Kesh.
+
+- `mode-expert.spec.ts:26` cherchait un bouton « Mode », devenu une entrée du menu utilisateur. `:41` posait
+  l'attribut `data-mode` à la main, que le raccourci Ctrl+N ne lit pas : il lit le mode de l'application.
+- `onboarding-path-b.spec.ts:65`, `:92` et `onboarding.spec.ts:150` remplissaient un champ d'adresse unique,
+  découpé depuis en rue, NPA et localité, et ignoraient la page « Configuration terminée ».
+- `onboarding.spec.ts:77` ne remettait pas la base à zéro et se connectait avec un mot de passe faux.
+- `onboarding.spec.ts:57` réinitialisait une démonstration sur un serveur lancé sans `KESH_PRODUCTION_RESET` :
+  le serveur refuse (`403`), et l'écran le dit. La réponse acceptée y est désormais simulée, et un test neuf
+  vérifie le vrai refus. **Pour jouer la vraie réinitialisation**, poser `KESH_PRODUCTION_RESET=true` au serveur
+  **et** au runner ; le test du refus est alors ignoré.
 
 ⏰ **Note historique — la KF-077 ([#2225]) et la KF-069 (#2013), corrigées par la Story 124-1, le 2026-12-28.**
 Le `page.goto('/login')` d'une spec était par moments interrompu par une navigation vers
@@ -624,7 +643,7 @@ cause : sur ce test, elle donne deux réponses, et c'est le rejeu qui tranche.*
 
 ⏰ **Note historique — la KF-056 (#931), corrigée par la Story 36-5, le 2026-11-14.** `backup-restore-new-install.spec.ts:140` (l'assistant) et `:262` (*Administration → Restaurer / Importer*) rougissaient parfois sur le compte rendu de l'import : l'import invalide la session au serveur, un battement d'activité parti avant la réponse rendait 401, le renouvellement échouait, et le client effaçait la session et menait à `/login?reason=session_expired` — un défaut du produit, non de la spec. Elle ne figurait dans aucune liste d'échecs attendus ; qu'elle ait été comptée dans les « 0 à 2 de pollution » ci-dessous est une inférence, que rien au dépôt ne confirme. **La preuve** : un test déterministe à la fin du fichier (« KF-056 », `:381`) retient la réponse de l'import dans la page jusqu'à ce qu'un battement forcé ait reçu son 401 — rouge 3 sur 3 avant le correctif (page partie pour `/login?reason=session_expired`), vert 10 sur 10 après ; journaux `kesh-gate-logs/e36-5/repetition-avant-d5-r3.log` et `repetition-apres-d5-r2.log`. Ce test ne passe **pas** par `page.route` + `route.fetch()` : rejouée par Playwright, la requête multipart de l'import arrive au serveur illisible (400) — les deux premières versions du test rougissaient pour cette raison-là, et non pour la KF-056. ⚠️ **Ce qui n'est pas établi** : la répétition de `:140` et `:262`, 30 passages chacun, n'a donné **aucun** rouge **avant** le correctif (`repetition-avant.log`), ni après (`repetition-apres.log`) : elle ne prouve rien par elle-même, et zéro rouge en trente passages est compatible avec un défaut plus rare. Si l'un de ces tests rougit de nouveau sur le compte rendu, ce n'est donc pas forcément la KF-056.
 
-⇒ **Le compte attendu est `7 + 0 à 2 de pollution`**, soit **7 à 9** *(7 à 10 jusqu'au 2026-11-07, avec la KF-052 ; relevé daté : ce qui suit ne change pas)* — la borne basse est 7 parce qu'un run sans aucune pollution est observé (registre de
+⇒ **Le compte attendu est `0 à 2 de pollution`** depuis le 2026-12-29 (Story 125-14) ; il était de `7 + 0 à 2`, soit **7 à 9** *(7 à 10 jusqu'au 2026-11-07, avec la KF-052 ; relevé daté : ce qui suit ne change pas)* — la borne basse est 7 parce qu'un run sans aucune pollution est observé (registre de
 sprint, 28-4a : « E2E 273 + 7 KF-029 »). *(Du 2026-12-24 au 2026-12-28 s'y ajoutaient zéro à deux échecs de la KF-077, corrigée.)*
 
 **Relevé du 2026-10-13** (Story 28-8, 22:33 UTC, après 12:00 UTC ; base `kesh_e2e_288` reconstruite) :
@@ -708,14 +727,14 @@ décomptes de story.
 
 *(Consigné le 2026-08-26, au gate de la Story 24-1 : la liste existait dans la tête de qui
 lançait la suite, nulle part ailleurs. La KF-029 est ouverte depuis avril ; la traiter reste
-une décision distincte, à prendre en rétrospective.)*
+une décision distincte, à prendre en rétrospective. Corrigée le 2026-12-29, Story 125-14.)*
 
 
 ### Une cascade de « pool timed out » — la reconnaître, la relever, ne pas la classer sans rejeu (#1666)
 
 ⚠️ **Ce paragraphe décrit un symptôme et la veille qui le relève.** Un mécanisme qui produit ce symptôme est établi et corrigé (#1666) : une requête abandonnée pendant la préparation de son instruction (le navigateur coupe la requête en vol, Axum lâche la future) laissait la réponse du serveur dans le flux ; le crochet de restitution du pool la lisait comme la sienne et n'en finissait plus, et la connexion n'était ni rendue ni fermée. Le crochet est borné (`kesh_db::pool::DELAI_REMISE_A_ZERO`) : la connexion est fermée puis remplacée, et le journal du backend porte alors un avertissement dont le message est, mot pour mot (sqlx-core 0.8.6, `pool/connection.rs`), ``error from `after_release` `` — accents graves compris —, suivi du texte de Kesh « remise à zéro de la session non terminée dans le délai : connexion fermée ». Pour le trouver : ``grep -F 'error from `after_release`' backend-e2e.log``, ou `grep -F 'remise à zéro de la session' backend-e2e.log`. Test : `crates/kesh-db/tests/pool_requete_abandonnee.rs`. **Que ce mécanisme soit la cause des cascades relevées, et a fortiori la seule, n'est pas prouvé par rejeu** : une cascade qui reviendrait se relève comme ci-dessous.
 
-- **La reconnaître.** Une suite qui tombait presque entièrement au vert rougit d'un coup, par paquets, sur des specs sans rapport entre elles, et **rejouées seules elles passent**. Le **premier échec** est presque toujours un `page.click` ou une attente de formulaire au délai de 30 s, ou une remise à zéro d'état (`seedTestState`) en erreur 500 ; le premier rouge relevé tient dans le journal du backend **dix à onze secondes après la dernière ligne `login success`** (le délai d'acquisition du pool est de 10 s). Le journal du backend porte alors des `pool timed out while waiting for an open connection` **sous deux formes** : `sqlx: pool timed out…` (niveau ERROR, une route de production) et `db connection unavailable: pool timed out…` (niveau WARN, la même cause rendue en 503) ; une troisième forme, `test_fixtures truncate_all: … pool timed out`, dit que c'est la remise à zéro de l'état qui n'a pas trouvé de connexion. Comptage : `grep -c "pool timed out" backend-e2e.log`. Plusieurs specs de la KF-029 (`mode-expert`, `onboarding*`) ont été vues comme premiers échecs d'une telle cascade : **dans un run en cascade, même leur rouge ne se compte pas comme attendu** ; c'est le run entier qui se rejoue (dernier point ci-dessous). Hors cascade, la table des échecs attendus s'applique telle quelle.
+- **La reconnaître.** Une suite qui tombait presque entièrement au vert rougit d'un coup, par paquets, sur des specs sans rapport entre elles, et **rejouées seules elles passent**. Le **premier échec** est presque toujours un `page.click` ou une attente de formulaire au délai de 30 s, ou une remise à zéro d'état (`seedTestState`) en erreur 500 ; le premier rouge relevé tient dans le journal du backend **dix à onze secondes après la dernière ligne `login success`** (le délai d'acquisition du pool est de 10 s). Le journal du backend porte alors des `pool timed out while waiting for an open connection` **sous deux formes** : `sqlx: pool timed out…` (niveau ERROR, une route de production) et `db connection unavailable: pool timed out…` (niveau WARN, la même cause rendue en 503) ; une troisième forme, `test_fixtures truncate_all: … pool timed out`, dit que c'est la remise à zéro de l'état qui n'a pas trouvé de connexion. Comptage : `grep -c "pool timed out" backend-e2e.log`. Plusieurs specs de la KF-029 (`mode-expert`, `onboarding*`, corrigées le 2026-12-29) ont été vues comme premiers échecs d'une telle cascade : **dans un run en cascade, même leur rouge ne se compte pas comme attendu** ; c'est le run entier qui se rejoue (dernier point ci-dessous). Hors cascade, la table des échecs attendus s'applique telle quelle.
 - **Ce qu'il faut relever, pendant la suite et non après.** `scripts/e2e-veille-pool.sh` relève chaque seconde, dans un fichier au nom choisi par l'appelant (`--sortie`, jamais écrasé), `information_schema.processlist` (les sessions de l'utilisateur de la base de l'E2E ; colonnes : horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO), `information_schema.innodb_trx` et `Threads_connected`. Le mot de passe se pose dans `MYSQL_PWD` (jamais en argument). `innodb_trx` exige le privilège PROCESS, que `kesh` n'a pas : la veille se connecte en `root` de la base de dev (`--utilisateur root`, `--utilisateur-session kesh` pour les sessions à relever) ; ses requêtes sont des `SELECT`, mais le compte, lui, n'est pas en lecture seule. Lancement : en arrière-plan **avant** le runner Playwright (`MYSQL_PWD=… scripts/e2e-veille-pool.sh --sortie veille.tsv --conteneur kesh-mariadb-dev --utilisateur root --utilisateur-session kesh &`, avec le conteneur de la place de gate employée), puis arrêt par `kill -TERM` du PID de la veille une fois le runner fini ; ou, si l'on connaît le PID du runner, `--pid PID` : la veille s'arrête avec lui. Chaque appel du client SQL est borné à 10 s (`timeout`) : un client bloqué est consigné en `ERREUR` ; le tour en cours finit avant l'arrêt, qui peut donc attendre jusqu'à 30 s si le serveur ne répond plus. Seul `SIGTERM` est garanti (lancée par `&` depuis un shell non interactif, la veille hérite de `SIGINT` ignoré). Pour une enquête, lancer le backend de l'E2E avec `RUST_LOG=info,sqlx::pool=debug` (le harnais ne pose pas cette valeur de lui-même) : le niveau `info` garde les lignes `login success` et les avertissements de `kesh_api`, `sqlx::pool=debug` nomme les acquisitions lentes (une valeur sans niveau par défaut, comme `sqlx=debug,sqlx::pool=debug`, éteindrait le reste du journal). Au premier `pool timed out`, relever dans le fichier de veille, à la seconde du message : les cinq sessions du pool (`INFO`, `TIME`), une transaction ouverte, un `TRUNCATE` en attente de verrou de métadonnées (visible dans le `STATE` du `processlist` : `metadata lock`). Une session en `Sleep` ne suffit pas à elle seule : des `Sleep` de 30 à 50 minutes ont été relevés sans aucune cascade. Le `processlist` est filtré par utilisateur, non par base ; les colonnes `DB` et `HOST` servent à séparer les sessions de deux voies qui partagent le même compte sur un même serveur MariaDB.
 - **Mot de passe et contenu du relevé** : la veille prend le mot de passe dans `MYSQL_PWD`, jamais en argument, et ne l'écrit pas au relevé. Le relevé contient en revanche le texte des requêtes en cours de **tout le serveur** visé (`innodb_trx` n'est pas filtré, `processlist` l'est par utilisateur seulement) : ne le lancer que contre la base de dev, et ne pas le publier tel quel.
 - **La fusion attend un rejeu isolé.** Un run en cascade ne se compte ni comme « vert » ni comme « échecs attendus » : on le rejoue **au même commit, sur une base neuve, sur une place de gate sans autre exécution lourde**, et c'est ce rejeu qui fait foi. Les rouges de la cascade (`paypal-import.spec.ts:190`, `onboarding-fin.spec.ts:99` et les autres) **n'entrent pas** dans la liste des échecs attendus sans preuve par rejeu, et le relevé de la veille se joint au compte rendu du gate.

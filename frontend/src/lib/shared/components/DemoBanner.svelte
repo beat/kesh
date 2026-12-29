@@ -58,17 +58,18 @@
 <div
 	class="flex items-center justify-between bg-yellow-100 px-4 py-2 text-sm text-yellow-900"
 	role="status"
+	data-testid="demo-banner"
 >
 	<span>{msg('demo-banner-text', 'Instance de démonstration — données fictives')}</span>
 	{#if isAdmin}
-		<Button variant="outline" size="sm" onclick={() => (showConfirm = true)}>
+		<Button variant="outline" size="sm" onclick={() => (showConfirm = true)} data-testid="demo-banner-reset">
 			{msg('demo-banner-reset', 'Réinitialiser pour la production')}
 		</Button>
 	{/if}
 </div>
 
 <Dialog.Root bind:open={showConfirm}>
-	<Dialog.Content>
+	<Dialog.Content data-testid="demo-reset-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{msg('demo-reset-confirm-title', "Réinitialiser l'instance")}</Dialog.Title>
 			<Dialog.Description>
@@ -79,7 +80,7 @@
 			<Button variant="outline" onclick={() => (showConfirm = false)} disabled={resetting}>
 				{msg('demo-reset-confirm-cancel', 'Annuler')}
 			</Button>
-			<Button variant="destructive" onclick={handleReset} disabled={resetting}>
+			<Button variant="destructive" onclick={handleReset} disabled={resetting} data-testid="demo-reset-confirm">
 				{resetting ? '...' : msg('demo-reset-confirm-ok', 'Confirmer')}
 			</Button>
 		</Dialog.Footer>

@@ -1,193 +1,159 @@
-import { test, expect } from '@playwright/test';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { test, expect, type Page } from '@playwright/test';
+import {
+	seedTestState,
+	clearAuthStorage,
+	authedApiContext,
+	disposeContextSafe,
+} from './helpers/test-state';
+import {
+	choisirDemo,
+	commencer,
+	connexionBaseNeuve,
+	jouerJusquAuCompteBancaire,
+} from './helpers/onboarding';
 
 /**
  * Tests E2E — Flux d'onboarding Chemin A (Story 2.2)
  *
- * Prérequis backend (Story 6.4) : `KESH_TEST_MODE=true`. Le `beforeEach`
- * seed le preset `fresh` (uniquement user `changeme/changeme`, aucune
- * company, aucun onboarding_state) → chaque test démarre d'un onboarding
- * vierge, évitant la mutation irréversible du singleton `onboarding_state`.
+ * Prérequis backend (Story 6.4) : `KESH_TEST_MODE=true`. Chaque test repart du préréglage
+ * `fresh` (seul compte `changeme/changeme`, assistant à l'étape 0) : `onboarding_state` ne
+ * revient pas en arrière dans un run. Le dernier rend la base au préréglage de la suite.
  */
 
+test.beforeEach(async ({ page }) => {
+	await connexionBaseNeuve(page);
+});
+
+test.afterEach(async ({ page }) => {
+	await clearAuthStorage(page);
+});
+
+test.afterAll(async () => {
+	await seedTestState('with-company');
+});
+
+/**
+ * Le serveur n'accepte de réinitialiser une démonstration que lancé avec
+ * `KESH_PRODUCTION_RESET` ; la recette de `docs/testing.md` ne le pose pas. Qui le pose au
+ * serveur le pose aussi au runner : le test joue alors la vraie réinitialisation.
+ */
+const REINITIALISATION_ACTIVEE = ['1', 'true', 'yes', 'on'].includes(
+	(process.env.KESH_PRODUCTION_RESET ?? '').trim().toLowerCase(),
+);
+
+const REINITIALISATION = '**/api/v1/onboarding/reset';
+
+async function etatServeur(page: Page): Promise<{ stepCompleted: number; isDemo: boolean }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.get('/api/v1/onboarding/state');
+		expect(res.status()).toBe(200);
+		return await res.json();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/** Ouvre la confirmation de la bannière et la valide. */
+async function demanderReinitialisation(page: Page) {
+	await page.getByTestId('demo-banner-reset').click();
+	await expect(page.getByTestId('demo-reset-dialog')).toContainText(
+		'Toutes les données de démonstration',
+	);
+	await page.getByTestId('demo-reset-confirm').click();
+}
+
 test.describe('Onboarding Wizard', () => {
-	test.beforeEach(async ({ page }) => {
-		// Reset DB + user `changeme` seul (preset fresh, cf. AC #7).
-		await seedTestState('fresh');
-
-		// Login en tant que changeme/changeme (le seul user du preset fresh).
-		await page.goto('/login');
-		await page.fill('#username', 'changeme');
-		await page.fill('#password', 'changeme');
-		await page.click('button[type="submit"]');
-
-		// Le guard onboarding devrait rediriger vers /onboarding
-		await expect(page).toHaveURL(/\/onboarding/);
-	});
-
-	test.afterEach(async ({ page }) => {
-		// Clear localStorage after each test to prevent token bleed to next test
-		await clearAuthStorage(page);
-	});
-
 	test('étape 1 — choix de langue affiche 4 options', async ({ page }) => {
-		// 4 boutons de langue
-		const langButtons = page.locator('button:has-text("Français"), button:has-text("Deutsch"), button:has-text("Italiano"), button:has-text("English")');
-		await expect(langButtons).toHaveCount(4);
+		await expect(page.locator('[data-testid^="onboarding-language-"]')).toHaveText([
+			'Français',
+			'Deutsch',
+			'Italiano',
+			'English',
+		]);
 	});
 
 	test('flux complet : langue → mode → démo → bannière visible', async ({ page }) => {
-		// Étape 1 : Choisir français
-		await page.click('button:has-text("Français")');
+		await page.getByTestId('onboarding-language-FR').click();
+		await expect(page.getByTestId('onboarding-mode-guided')).toBeVisible();
+		await expect(page.getByTestId('onboarding-mode-expert')).toBeVisible();
+		await page.getByTestId('onboarding-mode-guided').click();
+		await page.getByTestId('onboarding-path-demo').click();
 
-		// Étape 2 : Choisir mode guidé
-		await expect(page.getByText('Guidé')).toBeVisible();
-		await expect(page.getByText('Expert')).toBeVisible();
-		await page.click('button:has-text("Guidé")');
-
-		// Étape 3 : Choisir démo
-		await expect(page.getByText('Explorer avec des données de démo')).toBeVisible();
-		await page.click('button:has-text("Explorer avec des données de démo")');
-
-		// Redirect vers / avec bannière démo
 		await expect(page).toHaveURL('/');
-		await expect(page.getByText('Instance de démonstration')).toBeVisible();
+		await expect(page.getByTestId('demo-banner')).toContainText('Instance de démonstration');
 	});
 
 	test('bannière démo — reset redirige vers onboarding', async ({ page }) => {
-		// Complete onboarding first
-		await page.click('button:has-text("Français")');
-		await page.click('button:has-text("Guidé")');
-		await page.click('button:has-text("Explorer avec des données de démo")');
+		await choisirDemo(page);
+		if (!REINITIALISATION_ACTIVEE) {
+			// Réponse du serveur simulée : `onboarding_e2e.rs` couvre la vraie.
+			await page.route(REINITIALISATION, (route) =>
+				route.fulfill({
+					json: { stepCompleted: 0, isDemo: false, uiMode: null, isStub: true },
+				}),
+			);
+		}
+
+		await demanderReinitialisation(page);
+
+		await expect(page).toHaveURL(/\/onboarding$/);
+		await expect(page.getByTestId('onboarding-screen-0')).toBeVisible();
+		if (REINITIALISATION_ACTIVEE) {
+			expect(await etatServeur(page)).toMatchObject({ stepCompleted: 0, isDemo: false });
+		}
+	});
+
+	test('bannière démo — réglage du serveur absent : le refus le nomme, rien ne change', async ({
+		page,
+	}) => {
+		test.skip(REINITIALISATION_ACTIVEE, 'KESH_PRODUCTION_RESET est posé : le serveur accepte');
+		await choisirDemo(page);
+
+		const [reponse] = await Promise.all([
+			page.waitForResponse(REINITIALISATION),
+			demanderReinitialisation(page),
+		]);
+
+		expect(reponse.status()).toBe(403);
+		expect((await reponse.json()).error.code).toBe('ONBOARDING_RESET_FORBIDDEN');
+		await expect(page.locator('[data-sonner-toast]')).toContainText('KESH_PRODUCTION_RESET');
 		await expect(page).toHaveURL('/');
-
-		// Click reset
-		await page.click('button:has-text("Réinitialiser pour la production")');
-
-		// Confirm dialog
-		await expect(page.getByText('Toutes les données de démonstration')).toBeVisible();
-		await page.click('button:has-text("Confirmer")');
-
-		// Should redirect to onboarding
-		await expect(page).toHaveURL(/\/onboarding/);
+		await expect(page.getByTestId('demo-banner')).toBeVisible();
+		expect(await etatServeur(page)).toMatchObject({ stepCompleted: 3, isDemo: true });
 	});
 });
 
 test.describe('Onboarding — Reprise après interruption', () => {
 	test('F5 à étape 2 reprend à étape 2', async ({ page }) => {
-		// Login
-		await page.goto('/login');
-		await page.fill('#username', 'admin');
-		await page.fill('#password', 'changeme');
-		await page.click('button[type="submit"]');
-		await expect(page).toHaveURL(/\/onboarding/);
+		await page.getByTestId('onboarding-language-FR').click();
+		await expect(page.getByTestId('onboarding-screen-1')).toBeVisible();
 
-		// Complete step 1
-		await page.click('button:has-text("Français")');
-
-		// Should be at step 2 now
-		await expect(page.getByText('Guidé')).toBeVisible();
-
-		// Simulate refresh (F5)
 		await page.reload();
 
-		// Should still be at step 2
-		await expect(page.getByText('Guidé')).toBeVisible();
+		await expect(page.getByTestId('onboarding-screen-1')).toBeVisible();
+		await expect(page.getByTestId('onboarding-mode-guided')).toBeVisible();
 	});
 });
 
 test.describe('Onboarding — Story 2.6: Invoice Settings Pre-fill (AC 5-6)', () => {
-	test.beforeEach(async ({ page }) => {
-		// Reset DB + user `changeme` seul (preset fresh)
-		await seedTestState('fresh');
-
-		// Login en tant que changeme/changeme
-		await page.goto('/login');
-		await page.fill('#username', 'changeme');
-		await page.fill('#password', 'changeme');
-		await page.click('button[type="submit"]');
-
-		// Le guard onboarding devrait rediriger vers /onboarding
-		await expect(page).toHaveURL(/\/onboarding/);
-	});
-
-	test.afterEach(async ({ page }) => {
-		// Clear localStorage after each test
-		await clearAuthStorage(page);
-	});
+	/** La facture neuve est prête : les comptes de facturation sont déjà désignés. */
+	async function factureNeuvePrete(page: Page) {
+		await page.goto('/invoices/new');
+		// Le bouton ne s'active qu'une fois les réglages lus : l'absence de l'avis se juge après.
+		await expect(page.getByTestId('create-invoice-button')).toBeEnabled();
+		await expect(page.getByTestId('invoice-config-warning')).toHaveCount(0);
+	}
 
 	test('AC 5: Path A (démo) — comptes de facturation pré-remplis automatiquement', async ({ page }) => {
-		// Step 1: Choisir français
-		await page.click('button:has-text("Français")');
-
-		// Step 2: Mode guidé
-		await page.click('button:has-text("Guidé")');
-
-		// Step 3: Chemin démo
-		await page.click('button:has-text("Explorer avec des données de démo")');
-
-		// Attendre la redirection vers /
-		await expect(page).toHaveURL('/');
-
-		// Vérifier que la bannière de démo est visible
-		await expect(page.getByText('Instance de démonstration')).toBeVisible();
-
-		// Naviger vers creation de facture
-		await page.goto('/invoices/new');
-
-		// Vérifier que le formulaire de création est accessible
-		await expect(page.locator('label:has-text("Contact")')).toBeVisible();
-
-		// Vérifier que la bannière d'avertissement n'est PAS visible
-		// (car les comptes sont pré-remplis en mode démo)
-		await expect(page.locator('[data-testid="invoice-config-warning"]')).not.toBeVisible();
-
-		// Vérifier que le bouton Créer la facture est activé
-		const createBtn = page.locator('[data-testid="create-invoice-button"]');
-		await expect(createBtn).toBeEnabled();
+		await choisirDemo(page);
+		await factureNeuvePrete(page);
 	});
 
 	test('AC 6: Path B (production) — comptes de facturation pré-remplis après onboarding', async ({ page }) => {
-		// Step 1: Language
-		await page.click('button:has-text("Français")');
-
-		// Step 2: Mode
-		await page.click('button:has-text("Guidé")');
-
-		// Step 3: Production path
-		await page.click('button:has-text("Configurer pour la production")');
-
-		// Step 4: Org type — Indépendant
-		await page.click('button:has-text("Indépendant")');
-
-		// Step 5: Accounting language
-		await page.click('button:has-text("Français")');
-
-		// Step 6: Coordinates
-		await page.fill('#coord-name', 'Mon Business Indépendant');
-		await page.fill('#coord-address', 'Rue des Alpes 1, 1200 Genève');
-		await page.click('button:has-text("Continuer")');
-
-		// Step 7: Bank account (skip for now)
-		await page.click('button:has-text("Configurer plus tard")');
-
-		// Attendre la redirection vers /
-		await expect(page).toHaveURL('/'); // 36-17 (#1187) : attente périmée — la fin passe par la page « Configuration terminée » et *Commencer* ; rouge avant d'ici (KF-029, #97, `#coord-address`).
-
-		// Naviguer vers creation de facture
-		// Per AC 6: comptes de facturation pré-remplis → pas besoin de config supplémentaire
-		await page.goto('/invoices/new');
-
-		// Vérifier que le formulaire de création est accessible
-		await expect(page.locator('label:has-text("Contact")')).toBeVisible();
-
-		// Vérifier que la bannière de configuration n'est PAS visible
-		// (car les comptes de facturation ont été pré-remplis)
-		await expect(page.locator('[data-testid="invoice-config-warning"]')).not.toBeVisible();
-
-		// Vérifier que le bouton Créer la facture est activé
-		// (car les comptes de facturation ont été pré-remplis)
-		const createBtn = page.locator('[data-testid="create-invoice-button"]');
-		await expect(createBtn).toBeEnabled();
+		await jouerJusquAuCompteBancaire(page, { orgType: 'independant' });
+		await page.getByTestId('onboarding-skip-bank').click();
+		await commencer(page);
+		await factureNeuvePrete(page);
 	});
 });

@@ -1,10 +1,10 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import {
-	seedTestState,
 	clearAuthStorage,
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { connexionBaseNeuve, jouerJusquAuCompteBancaire } from './helpers/onboarding';
 
 /**
  * Story 36-17 (#1187) — l'assistant de configuration ne laisse plus de page blanche à la fin.
@@ -29,33 +29,6 @@ import {
 
 const FINALIZE = '**/api/v1/onboarding/finalize';
 
-async function connexion(page: Page) {
-	await seedTestState('fresh');
-	await page.goto('/login');
-	await page.fill('#username', 'changeme');
-	await page.fill('#password', 'changeme');
-	await page.click('button[type="submit"]');
-	await expect(page).toHaveURL(/\/onboarding/);
-}
-
-/** L'assistant joué à l'interface, de la langue aux coordonnées (étape 6 atteinte). */
-async function jouerJusquAuCompteBancaire(page: Page) {
-	await page.getByTestId('onboarding-language-FR').click();
-	await page.getByTestId('onboarding-mode-guided').click();
-	await page.getByTestId('onboarding-path-production').click();
-	await page.getByTestId('onboarding-org-type-pme').click();
-	await page.getByTestId('onboarding-accounting-lang-FR').click();
-	await expect(page.getByTestId('onboarding-screen-5')).toBeVisible();
-	await page.fill('#coord-name', 'Exemple Conseil Sàrl');
-	await page.fill('#coord-street', 'Rue du Lac');
-	await page.fill('#coord-npa', '1003');
-	await page.fill('#coord-city', 'Lausanne');
-	await page.getByTestId('onboarding-coordinates-submit').click();
-	await expect(page.getByTestId('onboarding-screen-6')).toBeVisible();
-	// La liste des comptes liables chargée : l'envoi est permis (Story 34-1).
-	await expect(page.getByTestId('onboarding-bank-save')).toBeEnabled();
-}
-
 async function etapeServeur(page: Page): Promise<number> {
 	const ctx = await authedApiContext(page);
 	try {
@@ -73,7 +46,7 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 	});
 
 	test('E1 — compte saisi : page terminée sans rechargement, puis Commencer', async ({ page }) => {
-		await connexion(page);
+		await connexionBaseNeuve(page);
 		await jouerJusquAuCompteBancaire(page);
 		await page.fill('#bank-name', 'Exemple Banque SA');
 		await page.fill('#bank-iban', 'CH93 0076 2011 6238 5295 7');
@@ -97,7 +70,7 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 	});
 
 	test('E2 — compte passé : finalisation retenue, interrompue, puis Réessayer', async ({ page }) => {
-		await connexion(page);
+		await connexionBaseNeuve(page);
 		await jouerJusquAuCompteBancaire(page);
 
 		let liberer: () => void = () => {};
@@ -129,7 +102,7 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 	});
 
 	test('E3 — reprise : étape 7 au rechargement, Terminer la configuration', async ({ page }) => {
-		await connexion(page);
+		await connexionBaseNeuve(page);
 		const ctx = await authedApiContext(page);
 		try {
 			const etapes: [string, Record<string, unknown> | undefined][] = [
@@ -169,7 +142,7 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 	});
 
 	test('E4 — démo : indicateur pendant le chargement, puis Kesh', async ({ page }) => {
-		await connexion(page);
+		await connexionBaseNeuve(page);
 		await page.getByTestId('onboarding-language-FR').click();
 		await page.getByTestId('onboarding-mode-guided').click();
 
@@ -200,7 +173,7 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 	test('E5 — refus, lien de remède, retour : les dates choisies sont affichées et retenues', async ({
 		page,
 	}) => {
-		await connexion(page);
+		await connexionBaseNeuve(page);
 		await jouerJusquAuCompteBancaire(page);
 		await page.fill('#fy-start', '2026-04-01');
 		await expect(page.locator('#fy-end')).toHaveValue('2027-03-31');

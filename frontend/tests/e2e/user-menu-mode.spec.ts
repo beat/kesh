@@ -7,8 +7,8 @@ import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
  * l'installation, réservé à l'Administrateur. Le menu utilisateur ne propose la bascule
  * qu'à lui, et sa bascule change `html[data-mode]` ET s'enregistre côté serveur (`204`).
  *
- * `mode-expert.spec.ts` n'en tient pas lieu : ses tests sont des échecs attendus (KF-029) et
- * son assertion de bascule est vraie par construction.
+ * `mode-expert.spec.ts` couvre la suite : le mode enregistré survit au rechargement, et le
+ * raccourci Ctrl+N du mode expert.
  */
 
 test.beforeAll(async () => {
