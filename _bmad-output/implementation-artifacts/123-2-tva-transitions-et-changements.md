@@ -2,9 +2,9 @@
 
 Status: done
 
-*Fiche écrite le 2026-12-28, code lu à `fb5b2a22a`. Une issue corrigée (#1763) ; cinq décrites pour décision, parce que leur
-correction changerait ce que Kesh calcule, déclare ou écrit : elle attend la réponse du mainteneur et du décideur TVA.
-Aucune migration.*
+*Fiche écrite le 2026-12-28, code lu à `fb5b2a22a`. #1763 corrigée d'abord ; les cinq autres décrites en questions, puis
+traitées le 2026-12-29 sur l'accord du mainteneur : « T1 à T6 : oui. Pour T4 : la phrase "ce chiffre n'est pas fiable" ».
+Aucune migration, aucun refus neuf. Ce qui est fait : section « Points accordés ».*
 
 ## Story
 
@@ -17,11 +17,11 @@ afin qu'un refus ou une coupure ne laisse pas une période sans taux.
 | Issue | Verdict | Geste |
 |---|---|---|
 | #1763 | corrigée | route `POST /api/v1/vat-rates/{id}/change`, un seul appel depuis l'écran |
-| #2262 | vraie, en attente | questions Q1 et Q2 |
-| #2186 | vraie en partie, en attente | question Q3 ; déjà réglée pour une facture codée (C-5-21) |
-| #2254 | vraie, hors du lot | question Q4 ; epic dédié (C-0-19, fiche 86-8) |
-| #2256 | vraie, en attente | question Q5 |
-| #2257 | cas 1 et 3 déjà traités ; cas 2 en attente | question Q6 |
+| #2262 | corrigée | T3 (Q1) et T4 (Q2) ; un cas laissé, nommé ci-dessous |
+| #2186 | corrigée pour la part à 0 % | T5 (Q3), commit seul ; la part dont la TVA s'arrondit à zéro reste telle quelle |
+| #2254 | textes corrigés, reste ouverte | T1 (Q4) ; le changement de méthode lui-même va à un epic dédié (C-0-19, fiche 86-8) |
+| #2256 | textes corrigés, reste ouverte | T2 (Q5) ; l'écriture proposée par Kesh va au même epic |
+| #2257 | cas 2 corrigé ; cas 1 et 3 déjà traités | T6 (Q6) |
 
 ## #1763 — Changer un taux, tout ou rien
 
@@ -48,7 +48,32 @@ appel échouait, l'ancien taux restait clos et rien ne le remplaçait.
 (refus `VAT_RATE_FROZEN`) ; `dates_bornes_e2e` : `c_tva_changement`. Écran : `vat-rates-page.test.ts`. E2E ajouté à
 `vat-rates-form.spec.ts`, non joué. Inventaires des routes, des clés d'API, des dates et compte du manuel mis à jour.
 
+## Points accordés (2026-12-29)
+
+- **T1 (#2254), textes.** Le message de refus et les manuels distinguent, au passage à la TDFN, les contre-prestations
+  convenues des reçues.
+- **T2 (#2256), textes.** Les factures client ouvertes se déclarent au dernier décompte. Pour une facture fournisseur ouverte,
+  plus aucune consigne sur l'impôt préalable : le manuel et le guide de l'API renvoient à l'AFC.
+- **T3 (#2262).** Une vente dont seule la ligne de TVA porte un code compte par la base que cette ligne déclare. Kesh la
+  distingue du règlement d'une vente en contre-prestations reçues par l'écriture : celle du règlement porte aussi une ligne de TVA
+  différée. Le choix entre « ventes codées » et « comptes de produits », les escomptes et les pertes ne changent pas. En TDFN et
+  au forfait, l'écran dit que le chiffre est TVA comprise.
+- **T4 (#2262).** Dans une année **sans vente codée**, une écriture du dernier jour de l'exercice qui solde des comptes de
+  produits donne « ce chiffre n'est pas fiable » (`VAT_CALENDAR_TURNOVER_UNRELIABLE`), et l'avis « sous le seuil » ne paraît pas.
+  *Laissé, hors de l'accord* : l'exemple 2 de Q2 (ventes codées **et** ventes sans code) ; limite dite au manuel.
+- **T5 (#2186).** La part à 0 % d'un escompte ou d'une perte sur une facture codée après coup s'écrit en base, au débit du compte
+  du solde, sous le code de la vente, comme pour une facture codée dès le départ. Sur un compte de charge, avis `untaxed_part`,
+  comme elle. Si la vente porte deux codes à 0 %, une ligne à 0 % sans code, ou un code désactivé depuis, Kesh ne devine pas :
+  avis `untaxed_part_undecided` (raison neuve). La TVA due ne change pas. Commit seul, qui se retire seul.
+- **T6 (#2257).** Une pièce de l'ancienne année, client ou fournisseur, validée après la confirmation du passage aux
+  contre-prestations reçues, est signalée avec le remède du sens inverse. Aucun montant ne change.
+
+*Non ajouté*, parce que recommandé en Q1 mais absent de l'accord : la réserve sur le mode de calcul de l'AFC dans l'avis « sous le
+seuil ».
+
 ## Questions
+
+*Relevé du 2026-12-28, laissé tel quel ; la réponse est à la section précédente.*
 
 Montants inventés. Les textes de loi ont été relus en ligne le 2026-12-28 ; phrases et versions sont à la section
 « Textes consultés ». « Le décideur TVA » a déjà confirmé certaines règles ; chaque question dit lesquelles.
@@ -246,6 +271,14 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
   refusée en TDFN et contre-prestations reçues, annulation avec le motif du débit au relevé ; la libération et un autre lot sont
   refusés, l'écriture banque se rattache. Serveur : `textes_coherents` et les essais choisis des transitions et des lots, 108 sur 108.
   Écran : `src/lib/shared` et `reconciliation`, 2115 sur 2115.
+- **T3 à T6, rouge.** Le correctif de T5 absent, ceux de T3, T4 et T6 neutralisés : 9 échecs sur 44, tous attendus
+  (`t14c_vente_codee_par_sa_seule_ligne_de_tva`, `t23d_produits_soldes_en_fin_d_exercice`,
+  `l_echeancier_compte_la_base_une_seule_fois`, `convenu_vers_recu_piece_validee_apres_la_confirmation`, quatre `s2186_*` et
+  `t7_quater_annee_en_contre_prestations_recues_servie`). Le cinquième `s2186_*` (part taxée arrondie à zéro, avoir), témoin de
+  ce qui ne change pas, est vert avant comme après.
+- **T3 à T6, vert, serveur.** 300 essais sur 300 : `vat_write_off_e2e`, `diminutions_codees_e2e`, `vat_calendar_e2e`,
+  `textes_coherents` et `vat_rates_acces_garde` en entier, et les essais choisis des transitions, du solde et de l'échéancier.
+- **T1 à T6, vert, écran.** `vat-calendar`, `invoices` et `src/lib/shared` : 1762 essais sur 1762 ; `npm run check` : 0 erreur ; garde des textes réussie.
 - **Non joués** : la suite complète, `clippy`, les essais de bout en bout. Aucune capture prise.
 
 ## Notes de version
@@ -253,6 +286,16 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
 - *Paramètres → Taux de TVA* : *Changer le taux* se fait en entier ou pas du tout. Si le nouveau taux est refusé, l'ancien
   reste en vigueur. Si la réponse se perd, Kesh le dit, et recommencer ne crée pas de doublon.
 - API : `POST /api/v1/vat-rates/{id}/change`, réservée à l'Administrateur en session. Les routes existantes ne changent pas.
-- *Seulement si les textes de Q4 et Q5 sont gardés.* Passage à la TDFN ou au taux forfaitaire avec des factures ouvertes : le message de
+- Passage à la TDFN ou au taux forfaitaire avec des factures ouvertes : le message de
   refus et le manuel distinguent les contre-prestations convenues des reçues, et disent comment ne pas payer deux fois un fournisseur
-  dont la banque a déjà exécuté le lot. À la fin de l'assujettissement, le manuel dit quand régler par compte interne.
+  dont la banque a déjà exécuté le lot. À la fin de l'assujettissement, le manuel dit quand régler
+  par compte interne une facture client ; pour l'impôt préalable d'une facture fournisseur, il renvoie à l'AFC.
+- *Échéancier TVA* : une vente dont seule la ligne de TVA porte un code compte dans le chiffre d'affaires approché. Quand des
+  produits ont été soldés en fin d'exercice dans une année sans vente codée, Kesh dit que ce chiffre n'est pas fiable et ne donne
+  plus l'avis « sous le seuil ». En TDFN et au taux forfaitaire, l'écran dit que le chiffre est TVA comprise.
+- Escompte ou perte sur une facture dont l'écriture a été codée après coup : la part à 0 % diminue aussi le chiffre d'affaires
+  déclaré, sous le code de la vente. Quand Kesh ne peut pas la coder, il le dit. La TVA due ne change pas ; les écritures déjà
+  passées non plus.
+- Facture de l'ancienne année validée après le passage aux contre-prestations reçues : Kesh avertit, et dit comment la reprendre.
+- API : avis `VAT_CALENDAR_TURNOVER_UNRELIABLE` ; raison `untaxed_part_undecided` de `VAT_DOCUMENT_NOT_CODED` ; raison
+  `validated_after` de `VAT_TRANSITION_TO_RECONFIRM`.
