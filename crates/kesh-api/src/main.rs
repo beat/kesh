@@ -11,7 +11,8 @@
 //!    Downgrade protection (story 10-2) — `check_downgrade_protection`
 //!    lit `_kesh_version.kesh_version_min_required` et refuse le boot si
 //!    le binaire courant est plus ancien que ce min_required (évite une
-//!    corruption silencieuse sur downgrade par erreur).
+//!    corruption silencieuse sur downgrade par erreur), ou si la table
+//!    manque sur une base déjà migrée (#921). Une base neuve démarre.
 //!    3c. Sauvegarde avant mise à jour (story v0174-mise-a-jour, #847) —
 //!    `pre_upgrade_backup::sauvegarder_avant_migration` : s'il reste des
 //!    migrations à appliquer, une sauvegarde complète (base et pièces) dans
