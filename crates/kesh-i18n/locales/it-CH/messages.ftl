@@ -3254,6 +3254,7 @@ contact-salutation-madame = Signora
 contact-error-address-npa-city = NPA e località sono obbligatori se viene inserito un indirizzo
 contact-error-address-country-alone = Un paese da solo non fa un indirizzo: inserire NPA e località, oppure svuotare il paese.
 contacts-country-unknown = Il codice paese « { $code } » non è un codice ISO noto: la QR-fattura di questo contatto non potrà essere prodotta. Correggilo (CH, FR, DE…); gli altri campi si registrano senza modificarlo.
+contacts-qr-refused-chars = La QR-fattura non ammette: { $chars }. Una fattura a questo contatto non potrà essere prodotta in PDF. Potete comunque salvare.
 contact-error-person-name = Nome e cognome sono obbligatori per una persona
 contact-persons-add = Aggiungi
 contact-persons-add-error = Impossibile aggiungere la persona

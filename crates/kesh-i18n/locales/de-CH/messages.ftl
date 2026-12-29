@@ -3256,6 +3256,7 @@ contact-salutation-madame = Frau
 contact-error-address-npa-city = PLZ und Ort sind erforderlich, wenn eine Adresse erfasst wird
 contact-error-address-country-alone = Ein Land allein ist keine Adresse: Erfassen Sie PLZ und Ort, oder leeren Sie das Land.
 contacts-country-unknown = Der Ländercode « { $code } » ist kein bekannter ISO-Code: Die QR-Rechnung dieses Kontakts kann nicht erstellt werden. Korrigieren Sie ihn (CH, FR, DE…); die übrigen Felder werden gespeichert, ohne ihn zu ändern.
+contacts-qr-refused-chars = Die QR-Rechnung lässt nicht zu: { $chars }. Eine Rechnung an diesen Kontakt kann nicht als PDF erstellt werden. Sie können trotzdem speichern.
 contact-error-person-name = Vorname und Name sind für eine Person erforderlich
 contact-persons-add = Hinzufügen
 contact-persons-add-error = Die Person konnte nicht hinzugefügt werden

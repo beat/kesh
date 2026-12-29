@@ -3261,6 +3261,7 @@ contact-salutation-madame = Ms
 contact-error-address-npa-city = Postal code and city are required when an address is entered
 contact-error-address-country-alone = A country alone is not an address: enter the postal code and city, or clear the country.
 contacts-country-unknown = The country code "{ $code }" is not a known ISO code: the QR-bill of this contact cannot be produced. Correct it (CH, FR, DE…); the other fields are saved without changing it.
+contacts-qr-refused-chars = The QR-bill does not allow: { $chars }. An invoice to this contact cannot be produced as a PDF. You can still save.
 contact-error-person-name = First name and last name are required for a contact person
 contact-persons-add = Add
 contact-persons-add-error = Could not add the contact person
