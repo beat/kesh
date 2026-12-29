@@ -52,6 +52,9 @@ const RECEPTION_IBAN = 'CH5604835012345678009';
 const VERSEMENT_UNE =
 	'La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).';
 
+/** Les guillemets du catalogue portent des espaces insécables (#1086) ; un attribut se compare tel quel. */
+const insecables = (t: string) => t.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+
 test.beforeAll(async () => {
 	await seedTestState('with-company');
 });
@@ -256,7 +259,7 @@ test('la réception d’un retrait PayPal déjà comptabilisé : avertissement �
 	await expect(avertissement).toHaveText(VERSEMENT_UNE);
 	for (const bouton of ['manual-match-button', 'split-button', 'group-settlement-button']) {
 		await expect(ligne.getByTestId(bouton), bouton).toBeDisabled();
-		await expect(ligne.getByTestId(bouton), bouton).toHaveAttribute('title', VERSEMENT_UNE);
+		await expect(ligne.getByTestId(bouton), bouton).toHaveAttribute('title', insecables(VERSEMENT_UNE));
 	}
 	await expect(ligne.getByTestId('link-settlement-button')).toBeEnabled();
 

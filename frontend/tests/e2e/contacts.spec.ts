@@ -583,7 +583,7 @@ test.describe('Page contacts — réactiver un archivé (#2304)', () => {
 			const ligne = page.getByRole('row').filter({ hasText: ancien });
 			await ligne.getByTestId('contact-reactivate').click();
 			await expect(
-				page.getByText(new RegExp(`ne peut pas être réactivé.*« ${porteur} »`))
+				page.getByText(new RegExp(`ne peut pas être réactivé.*«\\s${porteur}\\s»`))
 			).toBeVisible();
 			await expect(ligne.getByTestId('contact-reactivate')).toBeFocused();
 			await expect(ligne.getByTestId('contact-reactivate')).toBeEnabled();
