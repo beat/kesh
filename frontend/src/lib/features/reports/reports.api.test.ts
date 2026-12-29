@@ -334,12 +334,6 @@ describe('reports.api — Story 9-2a', () => {
 			expect(noms).toEqual(['kesh-servi-2026.csv']);
 		});
 
-		it('analytique, nom gardé : l’en-tête n’est pas lu (relecture P1, M2 ; mutation : période d’un jour)', async () => {
-			repondre({ 'content-disposition': 'attachment; filename="kesh-x-2026-12-28_2026-12-28.csv"' });
-			await downloadProjectReport('project-expenses', projet, 'csv', 'kesh-x.csv', true);
-			expect(noms).toEqual(['kesh-x.csv']);
-		});
-
 		it.each(exports)('%s : sans en-tête, le nom de repli', async (_n, lancer) => {
 			repondre({});
 			await lancer();

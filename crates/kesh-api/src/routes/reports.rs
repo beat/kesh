@@ -481,7 +481,7 @@ pub async fn export_general_ledger(
         body,
         &type_slug,
         &company_name,
-        period.from,
+        Some(period.from),
         period.to,
         &ctx.locale,
     )
@@ -825,26 +825,24 @@ pub async fn export_project_expenses(
     )
 }
 
-/// Bornes de date effectives d'un mode (pour le filename).
-fn project_mode_dates(mode: &ProjectPeriodMode) -> (NaiveDate, NaiveDate) {
+/// Bornes de date d'un mode, pour le nom du fichier : pas de début en cumulé sur un compte
+/// analytique sans date de début (#1211).
+fn project_mode_dates(mode: &ProjectPeriodMode) -> (Option<NaiveDate>, NaiveDate) {
     match mode {
-        ProjectPeriodMode::FiscalYear { period } => (period.start_date, period.end_date),
-        ProjectPeriodMode::Cumulative { start, end } => {
-            // start None → borne basse = epoch projet inconnue ; on met la date de fin
-            // en début aussi n'a pas de sens ; utilise une date minimale lisible.
-            (start.unwrap_or(*end), *end)
-        }
+        ProjectPeriodMode::FiscalYear { period } => (Some(period.start_date), period.end_date),
+        ProjectPeriodMode::Cumulative { start, end } => (*start, *end),
     }
 }
 
 /// Variante de [`build_export_response_with_locale`] avec dates explicites (les
-/// rapports projet n'ont pas de `ReportPeriod` en mode cumulé).
+/// rapports projet n'ont pas de `ReportPeriod` en mode cumulé). Sans début, le nom ne porte que
+/// la date de fin.
 fn build_project_export_response(
     format: ExportFormat,
     body: Vec<u8>,
     type_slug: &str,
     company_name: &str,
-    start: NaiveDate,
+    start: Option<NaiveDate>,
     end: NaiveDate,
     locale_bcp47: &str,
 ) -> Result<Response, AppError> {
@@ -852,9 +850,9 @@ fn build_project_export_response(
     let slug_type =
         crate::util::slugify_max(type_slug, "report", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE);
     let slug_company = crate::util::slugify(company_name, "company");
+    let debut = start.map_or_else(String::new, |d| d.format("%Y-%m-%d_").to_string());
     let filename = format!(
-        "kesh-{slug_type}-{slug_company}-{}_{}.{}",
-        start.format("%Y-%m-%d"),
+        "kesh-{slug_type}-{slug_company}-{debut}{}.{}",
         end.format("%Y-%m-%d"),
         format.extension()
     );

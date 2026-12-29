@@ -488,6 +488,45 @@ async fn export_filenames_say_compte_analytique(pool: MySqlPool) {
     }
 }
 
+/// #1211 — un rapport cumulé sur un compte analytique sans date de début ne porte qu'une fois la
+/// date de fin ; avec une date de début, le nom porte la période.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn nom_d_un_export_cumule_sans_date_de_debut(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let project = mk_project(&pool, seeded.company_id, "IMMEUBLE").await;
+    post_expense(&pool, &seeded, project).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(seeded.admin_user_id, seeded.company_id);
+
+    for (debut, attendu) in [
+        (None, "-2026-06-30.csv"),
+        (Some("2026-02-01"), "-2026-02-01_2026-06-30.csv"),
+    ] {
+        sqlx::query("UPDATE projects SET start_date = ?, end_date = '2026-06-30' WHERE id = ?")
+            .bind(debut)
+            .bind(project)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for rapport in ["project-expenses", "project-return"] {
+            let resp = app
+                .client
+                .get(app.url(&format!(
+                    "/api/v1/reports/{rapport}/export?projectId={project}&mode=cumulative&format=csv"
+                )))
+                .bearer_auth(&jwt)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), 200, "{rapport}");
+            let disposition = resp.headers()["content-disposition"].to_str().unwrap();
+            let nom = disposition.split('"').nth(1).unwrap();
+            assert!(nom.ends_with(attendu), "{rapport} : `{nom}`");
+            assert_eq!(nom.matches("2026-06-30").count(), 1, "{rapport} : `{nom}`");
+        }
+    }
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn project_return_unknown_project_404(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
