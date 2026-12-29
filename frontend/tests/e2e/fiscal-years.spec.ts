@@ -91,10 +91,10 @@ test.describe('Page exercices — création + clôture', () => {
 		const rowFy = page.locator('tr', { hasText: 'FY 2031' }).first();
 		const closeFy = rowFy.locator('[data-testid^="fiscal-year-close-"]');
 		await expect(closeFy).toBeDisabled();
-		await expect(closeFy).toHaveAttribute('title', /« Exercice CI 2020-2030 »/);
+		await expect(closeFy).toHaveAttribute('title', /«\s*Exercice CI 2020-2030\s*»/);
 		// Un bouton désactivé ne reçoit pas le survol (`pointer-events: none`) :
 		// c'est son enveloppe qui affiche l'infobulle (revue P1, B-3).
-		await expect(closeFy.locator('..')).toHaveAttribute('title', /« Exercice CI 2020-2030 »/);
+		await expect(closeFy.locator('..')).toHaveAttribute('title', /«\s*Exercice CI 2020-2030\s*»/);
 
 		// Clôturer d'abord l'exercice seedé.
 		const rowSeed = page.locator('tr', { hasText: 'Exercice CI 2020-2030' }).first();
