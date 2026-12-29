@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : onze stories sont réunies, la 125-12 (duplications des écrans) reste à venir. La tête de l'Epic 124 est reprise à `d92c4f150`, Epic 123 compris. Gate et E2E complets restent à jouer.
+**État de la réunion** : les douze stories sont réunies. La tête figée de l'Epic 124 est reprise à `7a4faa3d8`, Epic 123 compris. Gate et E2E complets restent à jouer.
 
 ## ⚠️ Changement de l'API
 
@@ -43,8 +43,9 @@ Solder des défauts anciens, de toute origine : tests manquants, outillage de re
 | 125-9 Revues de la 0.17, second groupe | #740, #799, #801, #914 | #919, #921, #923 | — | #788 |
 | 125-10 Messages et petits composants | #1202, #1704, #1707, #1768, #1774, #1790, #1829 | — | #1871 | — |
 | 125-11 Duplications du serveur | #1513, #1515, #1516, #1517, #1522, #1523, #1529 | #1520 | — | — |
+| 125-12 Duplications et charte des écrans | #1519, #1527, #1528 | #1526, #1532, #2277, #2278, #2280 | — | — |
 
-Soit **59 issues corrigées**, 8 en partie, 11 à fermer sans correction, 8 sorties : 86 issues.
+Soit **62 issues corrigées**, 13 en partie, 11 à fermer sans correction, 8 sorties : 94 issues.
 
 **125-11** : aucun comportement, texte ni contrat d'API ne change, et rien n'entre dans les notes de version. Les copies laissées, et pourquoi, sont dans sa fiche.
 
@@ -58,6 +59,10 @@ Soit **59 issues corrigées**, 8 en partie, 11 à fermer sans correction, 8 sort
 - #919 : la partie navigateur, et l'essai d'un effacement en échec au démarrage ;
 - #921 : une base sans sa table de version (question) ;
 - #1520 : des règles de pagination différentes d'une liste à l'autre (question) ;
+- #1526 : rien n'a changé ; elle dépend d'une question ;
+- #1532 : un composant d'onglets commun ;
+- #2277 : l'erreur se calcule encore à la frappe (FO3), et une question ;
+- #2278, #2280 : la mise en forme est faite, reste une question ;
 - #923 : `role="status"` et contraste de l'avis du pays, nom et coût du crochet du pool.
 
 **Sorties, la raison** : #1446 (demande des conteneurs), #858 et #2316 (route neuve), #2315 (champ et paramètre d'API), #1292 (code d'erreur rendu), #1379 (refus neuf), #2286 (effacement de fichiers), #788 (point 3, sans lot).
@@ -79,6 +84,11 @@ Soit **59 issues corrigées**, 8 en partie, 11 à fermer sans correction, 8 sort
 
 - **125-11, trouvé en route** : une transaction dont le rapprochement avait été rejeté garde la date du rejet quand une facture client, une facture fournisseur ou un versement groupé la rapproche ; les autres gestes l'effacent. L'effacer partout est recommandé.
 - **#1520** : articles et factures refusent une page trop grande (`400`), les autres listes la ramènent au plafond. Ne rien changer et l'écrire au guide de l'API est recommandé.
+- **#1519** : le règlement groupé écrit `1234.50`, le reste de Kesh `1’234.50`. L'aligner est recommandé ; #1519 se ferme dans les deux cas.
+- **#1526** : donner aux fenêtres de contacts et de produits le pied gris des autres. Recommandé ; sinon, fermer l'issue.
+- **#1527** : un compte archivé est atténué au bilan, pas au compte de résultat. L'atténuer aussi au résultat est recommandé ; #1527 se ferme dans les deux cas.
+- **#2277, #2280** : la charte veut une page pour une saisie à plusieurs lignes. Garder les fenêtres jusqu'au chantier de la charte est recommandé.
+- **#2278** : chaque ligne a jusqu'à quatre boutons en texte. Les garder visibles est recommandé.
 
 ## À relire en premier
 
@@ -88,11 +98,14 @@ Soit **59 issues corrigées**, 8 en partie, 11 à fermer sans correction, 8 sort
 - **Rapports par compte analytique dans l'adresse** (`reports/+page.svelte`, 125-7).
 - **Contrôles d'une proposition et écriture du lien** (`routes/reconciliation.rs`, `reconciliation_link.rs`, 125-11) : mêmes refus, dans le même ordre, sous les mêmes verrous.
 - **Justificatifs d'une transition de TVA après une restauration** (`kesh-report/src/documents.rs`, 125-6) : un document n'est écarté que sur deux signes ensemble.
+- **Issue inconnue d'un envoi au rapprochement** (`modal-guards.ts` et trois fenêtres) : après une coupure, la fenêtre le dit et la liste se relit à la fermeture.
+- **Tableau des propositions sans cadre défilant** (`Table.Root scroll={false}`, 125-12) : avec le cadre, la liste ouverte sur la dernière ligne était coupée.
 
 ## Avant la release
 
 - Jouer la recette de montée depuis une image publiée : son script a changé (125-2) et n'a pas encore tourné en vrai.
 - Vérifier l'étape neuve de la CI, `scripts/tests-pdfium.sh`, au premier passage (125-1).
+- Prendre les captures de la 125-12, listées dans sa fiche.
 
 ## Dépendances
 
