@@ -24,11 +24,13 @@ Onze issues P2 à P4, code lu à `fc7cfeab2`. Ni migration, ni route neuve. Deux
 
 L'archivage refuse, comme la clôture, un compte qui porte un lot ni confirmé ni annulé : `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, le code de la clôture. Le compte bancaire se verrouille avant que ses lots soient comptés. Un compte archivé avant cette version, avec un lot en cours, n'est pas réparé.
 
-**Test.** `delete_bank_account_with_open_payment_batch_returns_412`.
+**Tests.** `delete_bank_account_with_open_payment_batch_returns_412` ; `archiving_waits_for_a_batch_being_written_then_sees_it`, la course avec un lot en cours d'écriture.
 
 ## #2342 : une facture retenue par un lot annulé
 
 Un lot annulé après le téléchargement de son fichier retient encore ses factures : la banque a pu les payer. La fiche d'une facture validée ou en brouillon le dit, avec un lien vers le lot. Le texte dépend du lot : téléchargé, état inconnu, ou débit déclaré au relevé (la fiche renvoie alors à la réconciliation). *Payer* reste offert.
+
+L'avis se lit en haut de la fiche et au-dessus de *Payer*. Pendant la lecture des lots, la fiche dit au même endroit que le contrôle est en cours ; un échec s'y dit aussi. Si la ligne se libère, l'avis dit qu'un administrateur peut le faire sur la fiche du lot.
 
 La fiche lit la liste des lots, puis chaque lot annulé qui a pu partir.
 
@@ -39,11 +41,18 @@ La fiche lit la liste des lots, puis chaque lot annulé qui a pu partir.
 
 Recommandation : (b), sans urgence.
 
-**Tests.** Cinq cas de `supplier-open-batch-page.test.ts`.
+**Tests.** Sept cas de `supplier-open-batch-page.test.ts`.
 
 ## #2319 : des signes que la banque n'admet pas
 
 La création d'un lot rend `warnings[]` : le nom d'un fournisseur (une fois), la référence d'un virement ou le nom de la société, avec les signes en cause. Le lot est créé. L'écran les montre sous « Lot créé », et dit d'annuler le lot sans télécharger son fichier avant de corriger. Un lot déjà créé n'est pas jugé.
+
+**Question ouverte.** L'avis disparaît quand on quitte la page de création, et la fiche du lot, d'où l'on télécharge le fichier, n'a pas ces données. Deux choix :
+
+- (a) garder l'avis à la seule création ;
+- (b) ajouter `warnings[]` à la lecture d'un lot, jugé sur les textes du moment, et l'afficher sur la fiche du lot avant le téléchargement.
+
+Recommandation : (b).
 
 **Tests.** `unsupported_characters_juge_le_texte_du_fichier`, `unsupported_characters_warn_without_blocking`, `un_nom_hors_de_l_alphabet_latin_avertit_sans_bloquer`, un cas de `payment-batches-page.test.ts`.
 
@@ -51,7 +60,14 @@ La création d'un lot rend `warnings[]` : le nom d'un fournisseur (une fois), la
 
 ⚠️ `SUPPLIER_INVOICE_LINE_NOT_POSITIVE`, `SUPPLIER_INVOICE_CONTACT_NOT_SUPPLIER` et `PROJECT_ARCHIVED` remplacent `ILLEGAL_STATE_TRANSITION`, toujours en `409`, à la saisie, à la modification, à la complétion d'un document et à la validation. `details` nomme la ligne, le contact ou le compte analytique. Une facture qui n'est pas dans le bon état garde `ILLEGAL_STATE_TRANSITION`, comme le compte analytique archivé d'une facture client ou d'une écriture.
 
-**Tests.** `each_refusal_names_its_cause` ; six essais du dépôt adaptés.
+**Question ouverte.** Une facture sans aucune ligne, que seule l'API peut envoyer, rend encore `409 ILLEGAL_STATE_TRANSITION` : la phrase de `SUPPLIER_INVOICE_LINE_NOT_POSITIVE` nomme une ligne, elle serait fausse ici. Deux choix :
+
+- (a) laisser ;
+- (b) rendre `400 VALIDATION_ERROR`, « Une facture doit contenir au moins une ligne », comme une facture client.
+
+Recommandation : (b), une petite rupture à annoncer.
+
+**Tests.** `each_refusal_names_its_cause`, sur la création, la modification, la complétion et la validation ; six essais du dépôt adaptés.
 
 ## #2343 : les gestes des lots selon le rôle
 
@@ -94,6 +110,12 @@ L'exercice manquant se juge à la date de l'achat ; la remise en brouillon d'une
 - Écran, sans les correctifs : 4 rouges sur 13 (#2342), puis 4 sur 105 (#2319, #2343 et #1811). Avec : 1163 sur 1167, les quatre rouges étant des décomptes des gardes i18n ; relevés (`sitesTotal` 6828 → 6837), puis 453 sur 453 (gardes i18n et comptes bancaires).
 - `npm run check` sans erreur, `lint-i18n-ownership` vert.
 - Non joués : E2E, clippy, suite complète. PDF non régénérés. Captures à prendre à la clôture de l'epic.
+
+## Revue P1
+
+0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW. Corrigés : l'avis près de *Payer* (M1), le contrôle en cours (M2), les essais manquants (L1, L5, L6), l'issue par l'administrateur (L2). Laissés en question : l'avis sur la fiche du lot (L3), la facture sans ligne (L4).
+
+Essais de la revue, seulement les fichiers touchés. Rouges : 4 sur 15 à l'écran, sans les correctifs ; la course d'archivage, avec les lots comptés avant le verrou (l'archivage passait, `200`). Verts : 246 en Rust (`bank_accounts_e2e`, `supplier_invoice_draft_e2e`, `textes_coherents`, `i18n_cles_au_catalogue`, `kesh-i18n`) ; à l'écran, 1170 sur 1171, la garde du nombre de clés relevée (645 → 647), puis 184 sur 184. L'essai du lot en deuxième page passait déjà : couverture ajoutée.
 
 ## Notes de version
 
