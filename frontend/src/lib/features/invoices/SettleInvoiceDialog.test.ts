@@ -501,6 +501,19 @@ describe('SettleInvoiceDialog — la contrepartie n’est pas le compte débiteu
 			expect((getByTestId('settle-bank') as HTMLSelectElement).value).toBe('2'),
 		);
 		expect(await findByText(refus)).toBeTruthy();
+		// #2277 — un avis d'erreur, annoncé (mutation : le texte dans un simple bloc).
+		expect(getByTestId('settle-error').getAttribute('role')).toBe('alert');
+	});
+
+	// MUTATION : garder « Enregistrer le règlement » pendant l'envoi.
+	it('pendant l’envoi, le bouton dit « Enregistrement… » et reste inactif (#2277)', async () => {
+		const r = monter([CAISSE], [compte(2, 1020, true)]);
+		const bouton = () => r.getByTestId('settle-confirm') as HTMLButtonElement;
+		await waitFor(() => expect(bouton().disabled).toBe(false));
+		expect(bouton().textContent?.trim()).toBe('Enregistrer le règlement');
+		await r.rerender({ submitting: true });
+		expect(bouton().textContent?.trim()).toBe('Enregistrement…');
+		expect(bouton().disabled).toBe(true);
 	});
 });
 

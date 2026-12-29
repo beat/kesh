@@ -14,7 +14,7 @@ function section(dimArchived?: boolean) {
 		rows: [compte(1, true), compte(2, false)],
 		groupedRows: null,
 		subtotalPosition: 'header',
-		period: { startDate: '2026-01-01', endDate: '2026-12-31' },
+		period: { fiscalYearId: 1, startDate: '2026-01-01', endDate: '2026-12-31' },
 		totalLabel: 'Total actifs',
 		total: '2469',
 		onToggleGroup: vi.fn(),

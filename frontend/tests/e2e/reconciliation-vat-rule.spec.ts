@@ -28,6 +28,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { retirerInscriptions } from './helpers/vat-settings';
+import { expectListeEntiere } from './helpers/liste-entiere';
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'camt053_v04_minimal.xml');
 const TEST_IBAN = 'CH4431999123000889012';
@@ -376,6 +377,17 @@ test('(1) rapprochement : règle de vente codée — base et TVA due écrites, c
 		capture: '82-5b-rapprochement-regle-codee',
 		avant: async (p, txId) => {
 			await expect(p.getByTestId(`reconciliation-vat-${txId}-line`).first()).toContainText('dont TVA 8.10 CHF');
+			await expect(p.getByTestId(`reconciliation-vat-${txId}-vat-code`)).toHaveValue(/Selon compte/);
+			// Dernière ligne du tableau : la liste des codes ne doit pas y être coupée.
+			await expect(p.getByTestId('reconciliation-row').last()).toHaveAttribute('data-tx-id', String(txId));
+			await expectListeEntiere(p.getByTestId(`reconciliation-vat-${txId}-vat-code`), capturePath(testInfo, '125-12-liste-code-tva'));
+			// Fenêtre étroite : la dernière colonne reste atteignable en faisant défiler.
+			await p.setViewportSize({ width: 800, height: 900 });
+			const actions = p.getByTestId('reconciliation-table').locator('thead th').last();
+			await actions.scrollIntoViewIfNeeded();
+			await expect(actions).toBeInViewport({ ratio: 0.9 });
+			await p.screenshot({ path: capturePath(testInfo, '125-12-fenetre-etroite') });
+			await p.setViewportSize({ width: 1280, height: 720 });
 			await expect(p.getByTestId(`reconciliation-vat-${txId}-vat-code`)).toHaveValue(/Selon compte/);
 		},
 		verifier: (corps, lignes, m) => {

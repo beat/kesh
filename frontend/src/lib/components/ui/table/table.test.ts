@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { Body, Cell, Head, Header, Row, SortHead } from './index';
+import { Body, Cell, Head, Header, Root, Row, SortHead } from './index';
 
 afterEach(() => cleanup());
 
@@ -19,6 +19,19 @@ function trier(props: Record<string, unknown> = {}) {
 	const th = container.querySelector('th') as HTMLElement;
 	return { onsort, th, bouton: th.querySelector('button') as HTMLButtonElement };
 }
+
+describe('Table.Root', () => {
+	// MUTATION : ignorer `scroll` ; une liste ouverte dans une cellule serait coupée (Story 125-12).
+	it('défile en largeur par défaut ; `scroll={false}` retire le cadre défilant', () => {
+		const cadre = (props = {}) =>
+			render(Root, { props }).container.querySelector('[data-slot="table-container"]') as HTMLElement;
+		expect([...cadre().classList]).toContain('overflow-x-auto');
+		cleanup();
+		const sans = cadre({ scroll: false });
+		expect(sans.className).not.toContain('overflow');
+		expect(sans.querySelector('table')?.hasAttribute('scroll')).toBe(false);
+	});
+});
 
 describe('Table.Head', () => {
 	it('porte scope="col", qu’un scope reçu remplace', () => {

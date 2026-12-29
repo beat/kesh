@@ -890,7 +890,7 @@
 	<!-- Story 15-5c (AC3, C38) — le compteur du dernier lot, hors des branches
 	     de la liste : il reste visible quand le lot l'a vidée. -->
 	{#if lastSuccessCount > 0}
-		<p class="mb-2 text-green-700" data-testid="reconciliation-success">
+		<p class="mb-2 text-success" data-testid="reconciliation-success">
 			{lastSuccessCount}
 			{i18nMsg('reconciliation-labels-success-suffix', 'opération(s) réussie(s).')}
 		</p>
@@ -1017,7 +1017,8 @@
 			</p>
 		{/if}
 
-		<Table.Root data-testid="reconciliation-table">
+		<!-- Sans cadre défilant : le code TVA et le compte de l’écart ouvrent une liste dans une cellule. -->
+		<Table.Root scroll={false} data-testid="reconciliation-table">
 			<Table.Header>
 				<Table.Row>
 					<Table.Head></Table.Head>

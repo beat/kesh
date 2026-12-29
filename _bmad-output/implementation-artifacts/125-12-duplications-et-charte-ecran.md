@@ -12,14 +12,14 @@ Huit issues, code lu à `79385de6c`. Rien ne change au serveur : ni migration, n
 | #1526 | sans changement | après la question |
 | #1527 | corrigée pour les quatre sections semblables | oui |
 | #1528 | corrigée pour la zone d'erreur | oui |
-| #1532 | sort du lot | non |
-| #2277 | mise en forme corrigée | après la question (fenêtre ou page) |
+| #1532 | le clavier des langues d'e-mail corrigé ; le composant d'onglets reste | non |
+| #2277 | mise en forme corrigée ; l'erreur se calcule encore à la frappe (FO3) | non : reste FO3, et la question (fenêtre ou page) |
 | #2278 | mise en forme corrigée | après la question (gestes de ligne) ; pagination : #695 |
 | #2280 | mise en forme corrigée | après la question (fenêtre ou page) |
 
 ## #1519 : les montants
 
-La règle « deux décimales, quatre s'il y a une fraction de centime » était écrite dans cinq fichiers : postes ouverts, factures, articles, soldes d'ouverture, graphiques de l'accueil. Elle l'est une fois, dans `amount-format.ts` (`exactDecimals`, `formatExact`). Aucun montant ne change. Une copie reste dans le tableau du formulaire de TVA, où elle choisit entre deux formats.
+La règle « deux décimales, quatre s'il y a une fraction de centime » était écrite dans six fichiers : postes ouverts, factures, articles, soldes d'ouverture, graphiques de l'accueil, formulaire de TVA. Elle l'est une fois, dans `amount-format.ts` (`exactDecimals`, `formatExact`). Aucun montant ne change. Le tableau du formulaire de TVA l'emploie aussi. 
 
 `formatChfExact` suit une autre règle (de deux à quatre décimales) et reste.
 
@@ -41,7 +41,7 @@ Restent à part : factures et échéancier (valeurs par défaut et branches diff
 
 ## #1532 : les onglets
 
-Kesh n'a pas de composant d'onglets : quatre barres sont écrites à la main, avec quatre comportements. La charte prévoit `NavTabs`. Constat en passant : à l'écran des modèles d'e-mail, les langues non choisies ne s'atteignent pas au clavier (`tabindex="-1"`, sans flèches).
+Kesh n'a pas de composant d'onglets : quatre barres sont écrites à la main, avec quatre comportements. La charte prévoit `NavTabs`. Aux modèles d'e-mail, les langues non choisies ne s'atteignaient pas au clavier : les flèches gauche et droite les choisissent, avec le focus. Chaque langue garde son brouillon. Une aide commune aux trois barres serait plus longue que la copie.
 
 ## #2277 : la fenêtre de règlement
 
@@ -49,10 +49,13 @@ Kesh n'a pas de composant d'onglets : quatre barres sont écrites à la main, av
 - Le montant est à droite. À la sortie du champ, un montant clair prend deux décimales ; un montant ambigu ou trop précis reste tel que saisi. Le serveur reçoit donc `1250.00` là où il recevait `1250`, la même valeur.
 - Le refus du serveur est un avis d'erreur, en tête de la fenêtre. Le bouton dit « Enregistrement… » pendant l'envoi (texte existant).
 - *Enregistrer* reste inactif tant que la saisie est refusée, comme avant. La date relève de #1897.
+- **Reste ouvert (FO3)** : l'erreur se calcule à la frappe, comme avant. Choisir « Espèces ou autre compte » montre donc aussitôt « Choisissez un compte ». Ne la montrer qu'à l'envoi demande un bouton toujours actif et de revoir tous les essais de la fenêtre : ce n'est pas une mise en forme.
 
 ## #2278 : les propositions de rapprochement
 
 Tableau, étiquettes et liste vide communs ; couleurs de la charte. « Règle » et « Facture fournisseur » deviennent grises, comme l'étiquette de TVA. Le score garde ses trois couleurs. Le filet passe sous la dernière ligne d'une transaction, panneau et avertissement compris.
+
+Le cadre défilant de `ui/table` coupait la liste du code TVA et celle du compte de l'écart, ouvertes sur la dernière ligne (relecture P1, M1). `Table.Root` accepte `scroll={false}`, employé ici : la page défile de côté, comme avant la story. Aucun autre tableau de la story ne contient de liste.
 
 ## #2280 : le règlement groupé
 
@@ -70,8 +73,10 @@ Les deux tableaux et le champ de recherche sont les composants communs. Le compt
 
 - Vitest, dossiers des écrans touchés et composants communs, avant les commits : un premier passage de 5287 tests, dix échecs. Six venaient de la story (inventaires, compteur de textes, espacement et erreurs de la fenêtre) et ont été adaptés ; les fichiers concernés ont repassé (94 fichiers, 1940 tests), puis ceux des montants.
 - **Trois gardes échouent déjà à `79385de6c`**, vérifié sur une copie de ce commit, et ne sont pas touchées ici : `gardes-assertions` (`BankProfileList.test.ts` cherche un nombre nu), `i18n-libelle-en-dur` (320 au lieu de 319, deux tests), `i18n-repli-divergent-actif` (96 textes `mcp-prompts` au lieu de 94).
-- `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : passé.
+- `npm run check` : 0 erreur après la relecture. Un premier passage sans erreur précédait `AccountBalancesSection.test.ts`, qui en a ajouté une, corrigée depuis. `npm run lint-i18n-ownership` : passé.
 - Playwright, parcours touchés seulement, à `c92812602` : 136 passés, aucun échec. Depuis, un seul changement : la taille d'un libellé du règlement groupé, avec les tests de cette fenêtre rejoués.
+- Langues d'e-mail : cinq tests rouges sans la correction, 23 verts avec.
+- Listes coupées (M1), au navigateur et sans la correction : 71 % de la liste du code TVA visible, 45 % de celle du compte de l'écart. Avec elle, les deux se voient en entier. Playwright, quatre filtres (règle à TVA, écart, règlement groupé, formulaire de TVA) : 31 passés. Vitest des dossiers touchés : 89 fichiers, 1668 tests, passés.
 - Ni gate complet ni E2E complet.
 
 ## Captures à prendre
@@ -88,3 +93,4 @@ Les parcours joués en ont déjà pris une partie : règlement (montant ambigu, 
 
 - La fenêtre de règlement d'une facture affiche l'erreur sous le champ concerné et complète le montant à deux décimales.
 - La liste des propositions de rapprochement et le règlement groupé prennent la présentation des autres tableaux de Kesh.
+- Aux modèles d'e-mail, les flèches gauche et droite passent d'une langue à l'autre.

@@ -37,6 +37,7 @@ import {
 	type PlanAccount as Account,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { expectListeEntiere } from './helpers/liste-entiere';
 
 const TEST_IBAN = 'CH4431999123000889012';
 
@@ -225,6 +226,10 @@ test.describe('Les lignes à écart de la liste des propositions (Story 101-9c, 
 				'Compte proposé par Kesh ; vous pouvez le changer.',
 			);
 			await panel.screenshot({ path: capturePath(testInfo, '101-9c-c-panneau-compte') });
+			// Dernière ligne du tableau : la liste des comptes ne doit pas y être coupée.
+			await expect(page.getByTestId('reconciliation-row').last()).toHaveAttribute('data-tx-id', String(t1.txId));
+			await expectListeEntiere(panel.locator('input[aria-autocomplete="list"]'), capturePath(testInfo, '125-12-liste-compte-ecart'), true);
+			await expect(panel).toBeVisible();
 			await panel.getByTestId('gap-panel-cancel').click();
 			await expect(panel).toHaveCount(0);
 			await expect(row(page, t1.txId).getByTestId('proposal-gap-mark')).toBeVisible();
