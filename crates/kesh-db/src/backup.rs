@@ -116,7 +116,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // + users (RESTRICT), sans enfant propre ; sa place suit celle de
     // `mcp_server_settings`, autre table de réglages de société. Vidée à la
     // remise à zéro (absente de `RESET_PRESERVED_TABLES`) : un cours retenu est
-    // une donnée de la société. Inscrite à `ABSENCES_ADMISES_EPIC_37` : une
+    // une donnée de la société. Inscrite à `ABSENCES_ADMISES` : une
     // sauvegarde antérieure, sans elle, se réimporte.
     "exchange_rates",
     "bank_transactions", // Story 8-1b — enfant de bank_imports + bank_accounts.
@@ -148,8 +148,8 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "companies",
 ];
 
-/// Une table ou une colonne qu'une sauvegarde antérieure à l'Epic 37 peut ne
-/// pas porter (Story 37-1, AC-6) — voir [`ABSENCES_ADMISES_EPIC_37`].
+/// Une table ou une colonne qu'une sauvegarde antérieure à sa migration peut ne
+/// pas porter (Story 37-1, AC-6) — voir [`ABSENCES_ADMISES`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Absence {
     /// Une table de [`TABLES_TO_TRUNCATE`], « traitée comme vide » à l'import.
@@ -164,25 +164,27 @@ pub enum Absence {
 pub struct AbsenceAdmise {
     /// La table ou la colonne.
     pub absence: Absence,
-    /// La version de la migration de l'Epic 37 qui l'ajoute.
+    /// La version de la migration qui l'ajoute.
     pub migration: i64,
 }
 
-/// **Liste close** des absences qu'admet l'import d'une sauvegarde antérieure
-/// à l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1) : une telle sauvegarde est
-/// forcément mono-devise, ses tables et colonnes manquantes prennent leur état
-/// vide ou leur défaut. Toute autre absence de table reste refusée (400), et la
-/// fenêtre d'import ne bouge pas (`post_restore::creates_application_table`
-/// ignore les tables de cette liste).
+/// **Liste close** des absences qu'admet l'import d'une sauvegarde plus ancienne :
+/// ses tables et colonnes manquantes prennent leur état vide ou leur défaut.
+/// Ouverte par l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1), elle porte aussi
+/// les tables et colonnes des epics suivants, dont la TVA ; elle s'est nommée
+/// `ABSENCES_ADMISES_EPIC_37` jusqu'à la Story 127-3 (#2031), nom que garde le
+/// commentaire d'une migration publiée. Toute autre absence de table reste
+/// refusée (400), et la fenêtre d'import ne bouge pas
+/// (`post_restore::creates_application_table` ignore les tables de cette liste).
 ///
 /// Les **colonnes** sont déjà tolérées par la règle générique
 /// (`missing_required_columns` ne refuse qu'une colonne
 /// [`ColumnConstraint::is_required`]) : elles figurent ici pour être **gardées**
 /// — un test vérifie que chacune existe au schéma et n'est pas obligatoire,
 /// que chaque table listée est dans [`TABLES_TO_TRUNCATE`], et que chaque entrée
-/// est ajoutée par une migration de l'Epic 37 (≥ `20261114000001`) dont le SQL la
-/// crée. Les stories suivantes de l'epic y inscrivent leurs tables et colonnes.
-pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
+/// est ajoutée par une migration de l'Epic 37 ou d'après (≥ `20261114000001`)
+/// dont le SQL la crée. Toute story qui ajoute une table ou une colonne admise l'y inscrit.
+pub const ABSENCES_ADMISES: &[AbsenceAdmise] = &[
     // Story 37-1 — `20261114000001_multi_currency_settings`.
     AbsenceAdmise {
         absence: Absence::Colonne("companies", "multi_currency_enabled"),
@@ -247,8 +249,7 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         migration: 20261114000003,
     },
     // Story tva1-1a (#394, choix C-1-7) — `20261203000001_vat_codes` : les codes
-    // TVA. Hors de l'Epic 37, la liste garde son nom (renommage laissé à une
-    // story de dette) : une sauvegarde antérieure, sans codes, se réimporte et
+    // TVA : une sauvegarde antérieure, sans codes, se réimporte et
     // laisse les deux tables vides ; la société réinstalle le jeu suisse par
     // `POST /vat-codes/swiss-set`.
     AbsenceAdmise {
@@ -463,14 +464,14 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] est ajoutée par une migration de version
+/// [`ABSENCES_ADMISES`] est ajoutée par une migration de version
 /// supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 
 /// Vrai si `table` peut manquer à une sauvegarde importée
-/// ([`ABSENCES_ADMISES_EPIC_37`]) : elle est alors traitée comme vide.
+/// ([`ABSENCES_ADMISES`]) : elle est alors traitée comme vide.
 pub fn table_absente_admise(table: &str) -> bool {
-    ABSENCES_ADMISES_EPIC_37
+    ABSENCES_ADMISES
         .iter()
         .any(|a| matches!(a.absence, Absence::Table(t) if t == table))
 }
@@ -1630,13 +1631,13 @@ mod tests {
     /// chaque colonne existe au schéma et n'est **pas** obligatoire (une
     /// modification future en `NOT NULL` sans défaut rougit ici), chaque table
     /// est dans [`TABLES_TO_TRUNCATE`], et chaque entrée est ajoutée par une
-    /// migration de l'Epic 37 (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR`)
+    /// migration de l'Epic 37 ou d'après (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR`)
     /// dont le SQL crée la table ou ajoute la colonne — la liste ne peut pas
     /// servir à excuser autre chose.
     #[sqlx::test(migrations = "./test-schema")]
-    async fn absences_admises_epic_37_sont_gardees(pool: MySqlPool) {
-        assert!(!ABSENCES_ADMISES_EPIC_37.is_empty());
-        for entree in ABSENCES_ADMISES_EPIC_37 {
+    async fn absences_admises_sont_gardees(pool: MySqlPool) {
+        assert!(!ABSENCES_ADMISES.is_empty());
+        for entree in ABSENCES_ADMISES {
             assert!(
                 entree.migration >= PREMIERE_MIGRATION_EPIC_37,
                 "{entree:?} : migration antérieure à l'Epic 37"
@@ -1694,7 +1695,7 @@ mod tests {
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
-            let listee = ABSENCES_ADMISES_EPIC_37
+            let listee = ABSENCES_ADMISES
                 .iter()
                 .any(|a| matches!(a.absence, Absence::Table(x) if x == *t));
             assert_eq!(table_absente_admise(t), listee, "{t}");
