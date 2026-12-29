@@ -186,9 +186,11 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // Story 87-7a : la TVA d'une écriture de transition passée, somme de lignes au centime du
     // journal ; la précision complète.
     ("kesh-db/src/repositories/vat_mode_transitions.rs", 1),
+    // Story 126-1 : `{corps:.80}`, le début d'un corps JSON dans un message de test ; pas un montant.
+    ("kesh-api/src/extractors.rs", 2),
 ];
 
-/// Famille 2, la liste close : les deux premières n'affichent aucun montant ; les deux de la
+/// Famille 2, la liste close : les deux premières et la dernière n'affichent aucun montant ; les deux de la
 /// Story 85-3 tronquent une part de TVA au centime **par règle** (plus fort reste, AC-4).
 const TRONCATURES_ADMISES: &[(&str, usize)] = &[
     // `n.abs().trunc() >= limit` : borne de la partie entière d'une saisie.
@@ -200,6 +202,9 @@ const TRONCATURES_ADMISES: &[(&str, usize)] = &[
     ("kesh-core/src/accounting/pied.rs", 1),
     // Story 85-3 : le test de la propriété de cette répartition recalcule la part tronquée.
     ("kesh-core/src/accounting/pied_tests.rs", 1),
+    // Lot 3B (#2186) : ce qui reste à solder, compté au centime inférieur, pour trouver l'excédent
+    // à retirer des parts ; rien n'est affiché.
+    ("kesh-db/src/repositories/invoice_settlements.rs", 1),
 ];
 
 /// Le balayage voit des fichiers : un chemin faux rendrait la garde verte à vide.
@@ -242,7 +247,7 @@ fn sonde_positive_famille_2() {
     assert_eq!(compte(TRONCATURE, sonde), 2);
 }
 
-/// AC9 — famille 1 : 37 occurrences dans 10 fichiers, tout autre fichier compte 0.
+/// AC9 — famille 1 : 39 occurrences dans 11 fichiers, tout autre fichier compte 0.
 #[test]
 fn famille_1_precision_de_format() {
     let releve = par_fichier(PRECISION, &sources());
@@ -252,16 +257,16 @@ fn famille_1_precision_de_format() {
         PRECISIONS_ADMISES,
     );
     // Le total écrit à la main, pour que la liste ne soit pas sa propre source.
-    assert_eq!(releve.values().sum::<usize>(), 37);
-    assert_eq!(releve.len(), 10);
+    assert_eq!(releve.values().sum::<usize>(), 39);
+    assert_eq!(releve.len(), 11);
 }
 
-/// AC9 — famille 2 : quatre troncatures ; deux n'affichent aucun montant, deux sont la
+/// AC9 — famille 2 : cinq troncatures ; trois n'affichent aucun montant, deux sont la
 /// répartition au plus fort reste de la Story 85-3 (une part tronquée au centime avant
 /// la distribution de l'écart, et son test).
 #[test]
 fn famille_2_troncature_explicite() {
     let releve = par_fichier(TRONCATURE, &sources());
     assert_liste_close("famille 2 (troncature)", &releve, TRONCATURES_ADMISES);
-    assert_eq!(releve.values().sum::<usize>(), 4);
+    assert_eq!(releve.values().sum::<usize>(), 5);
 }

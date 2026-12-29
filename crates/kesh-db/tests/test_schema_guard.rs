@@ -74,6 +74,9 @@ const ALLOWED_REAL_MIGRATOR_FILES: &[&str] = &[
     // Story 106-1 (#2049) : le binaire joue le vrai `MIGRATOR` sur une base où
     // l'on a posé des numéros de client fautifs, puis doit démarrer.
     "crates/kesh-api/tests/demarrage_binaire_numeros_client.rs",
+    // Story 126-2 (#921) : le binaire doit refuser une base où toutes les vraies
+    // migrations sont notées et dont la table de version manque.
+    "crates/kesh-api/tests/demarrage_mariadb.rs",
 ];
 
 /// Les deux graphies licites du squash, selon le crate du test.
