@@ -2273,6 +2273,8 @@ pub fn render_project_expenses_pdf(
         } else {
             format!("  > {} {}", section.project.code, section.project.name)
         };
+        // Le titre reste avec la ligne qui le suit (#2329).
+        builder.ensure_space_for_rows(2.0);
         builder.write_line(&section_title, FONT_SIZE_PT, true, 0.0);
         for row in &section.rows {
             draw_expense_row(&mut builder, row);
@@ -6933,6 +6935,45 @@ mod tests {
             assert!(rupture < mouvement && bandeau < rupture, "n = {n}");
             assert!(sur_une_page(&t[bandeau..=mouvement]), "n = {n}");
             change_de_page += usize::from(!t[bandeau..mouvement].iter().any(|(_, s)| s == "Court"));
+        }
+        assert!(change_de_page > 0, "aucun saut de page éprouvé");
+    }
+
+    /// #2329 — le titre d'un sous-compte analytique ne reste pas seul au bas de la page.
+    #[test]
+    fn le_titre_d_une_section_de_depenses_reste_avec_sa_premiere_ligne() {
+        use crate::project_report::{ExpenseAccountRow, ProjectExpenseSection};
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let ligne = ExpenseAccountRow {
+            account_id: 1,
+            account_number: "4000".into(),
+            account_name: "Matériel".into(),
+            amount: dec!(1.00),
+            entries: vec![],
+        };
+        let mut change_de_page = 0;
+        for n in 1..70 {
+            let (mut rapport, _) = rapports_projet_nom_long();
+            let section = |nom: &str, n: usize| {
+                let mut project = rapport.project.clone();
+                project.name = nom.into();
+                ProjectExpenseSection {
+                    project,
+                    is_root: true,
+                    rows: vec![ligne.clone(); n],
+                    subtotal: dec!(1.00),
+                }
+            };
+            rapport.sections = vec![section("Premier", n), section("Second", 1)];
+            let labels = ProjectExpensesPdfLabels::default();
+            let t = pdf_text_y(&render_project_expenses_pdf(&rapport, &ctx, &labels).unwrap());
+            let i = t
+                .iter()
+                .position(|(_, s)| s == "PROJ-ALPHA Second")
+                .unwrap();
+            assert_eq!(t[i + 1].1, "4000", "n = {n}");
+            assert!(sur_une_page(&t[i..=i + 1]), "n = {n}");
+            change_de_page += usize::from(t[i].0 > t[i - 1].0);
         }
         assert!(change_de_page > 0, "aucun saut de page éprouvé");
     }
