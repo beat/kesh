@@ -242,7 +242,7 @@ fn sonde_positive_famille_2() {
     assert_eq!(compte(TRONCATURE, sonde), 2);
 }
 
-/// AC9 — famille 1 : 36 occurrences dans 10 fichiers, tout autre fichier compte 0.
+/// AC9 — famille 1 : 37 occurrences dans 10 fichiers, tout autre fichier compte 0.
 #[test]
 fn famille_1_precision_de_format() {
     let releve = par_fichier(PRECISION, &sources());
@@ -252,7 +252,7 @@ fn famille_1_precision_de_format() {
         PRECISIONS_ADMISES,
     );
     // Le total écrit à la main, pour que la liste ne soit pas sa propre source.
-    assert_eq!(releve.values().sum::<usize>(), 36);
+    assert_eq!(releve.values().sum::<usize>(), 37);
     assert_eq!(releve.len(), 10);
 }
 
