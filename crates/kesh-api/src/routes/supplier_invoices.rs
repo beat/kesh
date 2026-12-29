@@ -34,8 +34,8 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{
-    MAX_DECIMAL_SCALE, MAX_SUPPLIER_INVOICE_TOTAL, MAX_VAT_RATE_SCALE, check_line_total_max,
-    check_quantity_max, check_quantity_positive, check_unit_price_max,
+    MAX_DECIMAL_SCALE, MAX_SUPPLIER_INVOICE_TOTAL, MAX_VAT_RATE_SCALE, check_declared_base_max,
+    check_line_total_max, check_quantity_max, check_quantity_positive, check_unit_price_max,
     check_unit_price_non_negative, line_scale_error, line_scale_error_max, scale_within,
 };
 use crate::services::acces::ContexteAcces;
@@ -709,7 +709,8 @@ impl CreateSupplierInvoiceRequest {
     ///    **après `normalize()`** ; Story 76-5, #826 : le taux à au plus
     ///    [`MAX_VAT_RATE_SCALE`] — refusés, jamais arrondis ni tronqués) ;
     /// 2. **seconde passe**, ligne par ligne : les **plafonds** (quantité, prix,
-    ///    total de ligne, partagés avec la facture client, `routes/limits.rs`) puis
+    ///    total de ligne, partagés avec la facture client, `routes/limits.rs` ; puis
+    ///    la base déclarée, #2212) puis
     ///    le **taux de TVA de 0 à 100** ;
     /// 3. le **total de la facture** : le TTC, par la seule définition
     ///    `purchase_invoice_totals`, ne dépasse pas [`MAX_SUPPLIER_INVOICE_TOTAL`]
@@ -766,6 +767,7 @@ impl CreateSupplierInvoiceRequest {
             check_quantity_max(index, line.quantity)?;
             check_unit_price_max(index, line.unit_price)?;
             let ht = check_line_total_max(index, line.quantity, line.unit_price)?;
+            check_declared_base_max(index, line.declared_base_amount)?;
             if line.vat_rate < Decimal::ZERO || line.vat_rate > Decimal::from(100) {
                 return Err(AppError::Validation(format!(
                     "Ligne {} : taux de TVA hors bornes (0-100)",

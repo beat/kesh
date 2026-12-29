@@ -2472,6 +2472,24 @@ async fn the_exact_caps_are_accepted(pool: MySqlPool) {
     }
 }
 
+/// #2212 — la base déclarée au-delà de 10^12 : un refus qui nomme la ligne, sur les
+/// quatre chemins ; la valeur limite passe cette borne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_declared_base_above_the_cap_names_its_line(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let avec_base = |base: &str| {
+        let mut l = ligne(&c, "1", "81.00", "0");
+        l["declaredBaseAmount"] = json!(base);
+        vec![ligne(&c, "1", "10", "0"), l]
+    };
+    let message = "Ligne 2 : base déclarée trop élevée";
+    let r = quatre_chemins(&pool, &c, "FB", avec_base("1000000000000.01")).await;
+    assert_refus_partout(&r, message);
+    let limite = corps_lignes(&c, "FB-limite", avec_base("1000000000000"));
+    let (_, b) = post(&c, "/api/v1/supplier-invoices", limite).await;
+    assert_ne!(b["error"]["message"], message, "{b}");
+}
+
 /// AC3 — le maximum de `Decimal` en quantité et en prix : 400, jamais un arrêt
 /// du processus (le serveur répond encore ensuite).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
