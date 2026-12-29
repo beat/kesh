@@ -46,8 +46,8 @@ use kesh_db::entities::{ContactType, NewContact};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::contacts;
 use kesh_db::test_fixtures::{
-    SeededCompany, attendre_une_requete_en_cours, designate_rounding_account,
-    disable_rounding_to_5_centimes, seed_accounting_company,
+    SeededCompany, attendre_des_requetes_en_cours_depuis, attendre_une_requete_en_cours,
+    designate_rounding_account, disable_rounding_to_5_centimes, seed_accounting_company,
 };
 use serde_json::{Value, json};
 use sqlx::{Connection, MySql, MySqlPool, Transaction};
