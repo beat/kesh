@@ -689,7 +689,7 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			await testInfo.attach('R0 (h) seuil', { body: ligne, contentType: 'text/plain' });
 			expect(seuil, '#1181 : Éclater reste en vue').toBe('jamais (50 lignes)');
 			await t.modal.getByTestId('split-row-49').scrollIntoViewIfNeeded();
-			await champCompte(t.modal, 49).focus();
+			await champCompte(t.modal, 49).click();
 			await expect(optionsDeCompte(t.modal, 49).first()).toBeInViewport();
 			await page.screenshot({ path: r0Capture(testInfo, 'h-cinquante-lignes-liste') });
 		});
