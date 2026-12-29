@@ -22,6 +22,7 @@
   débiteurs ou créanciers appelle un avis sous sa ligne (AC-4).
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -319,9 +320,14 @@
 		return '';
 	});
 
-	function addLine() {
+	let cadreLignes = $state<HTMLElement | null>(null);
+
+	/** Ajoute une ligne et l'amène en vue dans son cadre (#1181). */
+	async function addLine() {
 		if (splits.length < MAX_SPLITS) {
 			splits = [...splits, blankLine()];
+			await tick();
+			if (cadreLignes) cadreLignes.scrollTop = cadreLignes.scrollHeight;
 		}
 	}
 
@@ -374,8 +380,9 @@
 	<!-- Story 36-2 (#1151, D6, C-36-2-18) : quatre à cinq colonnes ; la largeur par défaut
 	     (`sm:max-w-sm`) les écrasait. `sm:max-w-3xl` laissait encore une description de trente
 	     caractères tronquée (R0 (g)) : `sm:max-w-4xl`, et des largeurs de colonnes qui donnent la
-	     place au compte et à la description. La largeur seule, sans `max-h` ni défilement : un
-	     ancêtre défilant rognerait la liste du champ de compte, rendue en `absolute` (#1181). -->
+	     place au compte et à la description. Les lignes seules défilent (#1181) : le message et
+	     le bouton restent en vue, et `data-liste-hors-cadre` sort du cadre la liste du champ de
+	     compte, qui y serait rognée. 28rem : la hauteur du reste, messages compris. -->
 	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
 	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1418). -->
 	<Dialog.Content
@@ -400,6 +407,12 @@
 			</div>
 
 			<div class="mt-2">
+				<div
+					bind:this={cadreLignes}
+					class="max-h-[max(9rem,calc(100dvh-28rem))] overflow-y-auto p-0.5"
+					data-testid="split-lines-frame"
+					data-liste-hors-cadre
+				>
 				<table class="w-full text-sm" data-testid="split-lines-table">
 					<thead>
 						<tr class="text-left text-xs text-text-muted">
@@ -499,6 +512,7 @@
 						{/each}
 					</tbody>
 				</table>
+				</div>
 				<Button
 					variant="outline"
 					size="sm"

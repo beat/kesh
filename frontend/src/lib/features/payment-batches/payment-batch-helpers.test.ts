@@ -105,7 +105,7 @@ describe('failedItemLabel', () => {
 			'Le compte bancaire du lot est lié au compte créanciers de cette facture'
 		);
 		expect(failedItemLabel('SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED')).toBe(
-			"Écriture d'achat sans ligne de crédit : facture à vérifier"
+			'Écriture d’achat sans ligne de crédit : facture à vérifier'
 		);
 	});
 
@@ -228,7 +228,7 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		expect(
 			failedItemLabel('SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME', { totalAmount: '100.0040' }),
 		).toBe(
-			'Total de 100.0040 : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
+			'Total de 100.0040 : plus de deux décimales. Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
 		);
 		// Apostrophe des milliers, comme partout ailleurs.
 		expect(

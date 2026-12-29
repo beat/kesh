@@ -28,9 +28,7 @@
 //! **Sub-router** : monté sous `comptable_routes` (lib.rs:90 pattern
 //! 8-1b — RBAC `Comptable` requis).
 
-use axum::Json;
-use axum::extract::{Extension, FromRequest, Query, Request, State};
-use axum::response::{IntoResponse, Response};
+use axum::extract::{Extension, Query, State};
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
@@ -75,6 +73,7 @@ type CompteInfo = (i64, String, String, bool, Option<String>, Option<i64>);
 /// La contrepartie d'une règle lue à l'acceptation : active, imputable, nom,
 /// numéro, devise, code TVA par défaut (Story 82-5a).
 type CompteContrepartieLu = (bool, bool, String, String, Option<String>, Option<i64>);
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 /// Limite de résultats par défaut pour `GET /proposals`. Reflet frontend :
@@ -166,6 +165,10 @@ pub struct AlreadyBooked {
     /// …/manual`, `…/split` et `…/accept` refusent la transaction
     /// (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). Champ additif.
     pub provider_posted_count: usize,
+    /// #1034 — **hors** des précédentes : les écritures de virement de même
+    /// montant déjà rapprochées de leurs deux côtés, à cinq jours au plus de la
+    /// transaction. Une indication, sans refus. Champ additif.
+    pub fully_matched_count: usize,
 }
 
 /// L'avis d'une ligne qui ne propose rien ; `code` dit lequel.
@@ -1064,14 +1067,28 @@ fn counterparty_is_bank_ledger_error(field: &str) -> AppError {
     AppError::Validation(format!("{field} ne peut pas être le compte ledger banque"))
 }
 
+/// Story 126-1 (#1292) — un rapprochement n'écrit qu'en CHF : le premier compte **en
+/// devise** de l'écriture qu'il s'apprête à passer est refusé en
+/// `ACCOUNT_IN_FOREIGN_CURRENCY`, qui le nomme (`details { accountId, currency }`).
+/// Sans cela, le contrôle central de l'écriture refuserait une « ligne N » que
+/// personne n'a saisie (`ACCOUNT_REQUIRES_CURRENCY`). Il reste le filet : la devise y
+/// est relue sous verrou.
+async fn refuser_les_comptes_en_devise(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    ecriture: &kesh_db::entities::NewJournalEntry,
+) -> Result<(), DbError> {
+    let comptes: Vec<i64> = ecriture.lines.iter().map(|l| l.account_id).collect();
+    accounts_repo::refuse_foreign_currency_accounts_in_tx(tx, company_id, &comptes).await
+}
+
 /// Story 37-3a (AC-5) — les refus du contrôle central des lignes en devise dans
 /// une acceptation par lot, sous la forme du § *Pattern batch* du `CLAUDE.md` :
 /// le **code canonique** et les `details` du refus HTTP
 /// ([`crate::errors::fx_db_refusal`], une seule table), jamais un repli
-/// `DATABASE_ERROR`. Couvre `ACCOUNT_REQUIRES_CURRENCY`,
-/// `FX_MULTIPLE_CURRENCIES` et `MULTI_CURRENCY_DISABLED` (`details.fiscalYearId`)
-/// — les seuls qu'un rapprochement, qui n'écrit qu'en CHF, puisse rencontrer —
-/// et, par prudence, les autres refus du contrôle central.
+/// `DATABASE_ERROR`. Un compte en devise est refusé avant
+/// ([`refuser_les_comptes_en_devise`]) ; ces refus restent le filet, sur une base
+/// changée entre-temps.
 ///
 /// ⛔ **Un seul constructeur pour les quatre sites** (patron de
 /// [`period_locked_failed_proposal`]) : `project_error_to_failed_proposal`,
@@ -1374,11 +1391,6 @@ impl AcceptProposalInput {
     }
 }
 
-/// Les valeurs admises pour `type` dans `POST /reconciliation/accept`, telles
-/// que le message de l'extracteur les nomme (Story 43-2 : six avec le type
-/// fournisseur groupé, D4 ; Story tva4b-4 : sept avec `vat_liability`).
-pub(crate) const ACCEPT_PROPOSAL_TYPES: &str = "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\", \"vat_liability\"]";
-
 /// Story 8-5a-bis — ligne de split dans le body `/accept type='split'`
 /// (équivalent du `SplitLineInput` côté `/split` standalone).
 #[derive(Debug, Deserialize, Clone)]
@@ -1391,35 +1403,6 @@ pub struct SplitProposalLine {
     /// optionnel. Validé per-ligne par `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
-}
-
-/// Extracteur custom pour `AcceptBody` — convertit les rejets serde en
-/// `AppError::Validation` (400 `VALIDATION_ERROR`) au lieu du 422 Axum
-/// natif.
-///
-/// **F9 Pass 1** : sans cet extracteur, un body absent du champ `type`
-/// retourne 422 (Axum default sur `serde(tag)` désérialisation échouée).
-/// AC #100 exige 400 explicite. Pattern repris de
-/// `routes::bank_accounts::PatchJournalLinkBodyExtractor`.
-pub struct AcceptBodyExtractor(pub AcceptBody);
-
-impl<S> FromRequest<S> for AcceptBodyExtractor
-where
-    S: Send + Sync,
-{
-    type Rejection = Response;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        match Json::<AcceptBody>::from_request(req, state).await {
-            Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => Err(crate::extractors::rejet_json(&rej, "reconciliation::AcceptBodyExtractor", || {
-                format!(
-                    "corps JSON invalide : champ mal formé, ou champ `type` manquant — valeurs acceptées pour `type` : {ACCEPT_PROPOSAL_TYPES}"
-                )
-            })
-            .into_response()),
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1569,6 +1552,7 @@ pub async fn get_proposals(
                         entry_count: c.entry_count,
                         matched_elsewhere_count: c.matched_elsewhere_count,
                         provider_posted_count: c.provider_posted_count,
+                        fully_matched_count: c.fully_matched_count,
                     },
                 )
             })
@@ -2254,7 +2238,7 @@ fn merge_failed_in_order(
 pub async fn post_accept(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    AcceptBodyExtractor(body): AcceptBodyExtractor,
+    Json(body): Json<AcceptBody>,
 ) -> Result<Json<AcceptResponse>, AppError> {
     // Step 0 — validation body (Q2 breaking : enum tagged, dispatch sur variant).
     if body.proposals.is_empty() {
@@ -3012,28 +2996,16 @@ fn claim_account_failed_proposal(
     err: DbError,
     bank_account_id: Option<i64>,
 ) -> FailedProposal {
-    match &err {
-        DbError::SettlementCounterpartyIsClaimAccount {
-            account_id,
-            account_number,
-            claim,
-            role,
-            ..
-        } => FailedProposal {
+    match err.claim_account_refusal_details(bank_account_id) {
+        Some(details) => FailedProposal {
             bank_transaction_id,
             error_code: err.error_code().to_string(),
-            details: Some(invoice_settlements::claim_account_refusal_details(
-                *account_id,
-                account_number.as_deref(),
-                *claim,
-                *role,
-                bank_account_id,
-            )),
+            details: Some(details),
         },
-        other => database_error_failed_proposal(
+        None => database_error_failed_proposal(
             bank_transaction_id,
             "rapprochement : contrôle du compte de créance",
-            &other,
+            &err,
         ),
     }
 }
@@ -4335,6 +4307,7 @@ fn supplier_payment_error_to_failed_proposal(
         },
         DbError::NotFound
         | DbError::IllegalStateTransition(_)
+        | DbError::SupplierInvoiceRefused(_)
         | DbError::Invariant(_)
         | DbError::LetteringConcurrentChange
         | DbError::LetteringLineAlreadyLettered { .. }
@@ -4818,6 +4791,22 @@ async fn accept_one_split(
         je_description,
         entry_date,
     );
+    if let Err(e) = refuser_les_comptes_en_devise(tx, company_id, &new_je).await {
+        return Err(match e {
+            DbError::AccountInForeignCurrency {
+                account_id,
+                currency,
+            } => FailedProposal {
+                bank_transaction_id,
+                error_code: "ACCOUNT_IN_FOREIGN_CURRENCY".to_string(),
+                details: Some(serde_json::json!({
+                    "accountId": account_id,
+                    "currency": currency,
+                })),
+            },
+            e => database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e),
+        });
+    }
     // Flux automatique (réconciliation) : garde de postabilité désactivée (14-3b, D-A0).
     let je = match journal_entries::create_in_tx(
         tx,
@@ -6357,6 +6346,7 @@ async fn post_manual_once(
                 entry_date,
                 body.project_id,
             );
+            refuser_les_comptes_en_devise(tx_inner, company_id, &new_je).await?;
             let je =
                 // Flux automatique (réconciliation) : garde postabilité off (14-3b, D-A0).
                 journal_entries::create_in_tx(
@@ -6825,6 +6815,7 @@ async fn post_split_once(
                 je_description.clone(),
                 entry_date,
             );
+            refuser_les_comptes_en_devise(tx_inner, company_id, &new_je).await?;
 
             // Step 11 — create_in_tx atomique.
             // ⚠️ Ordre des verrous : l'exercice est DÉJÀ verrouillé (étape 9) ;
@@ -7143,9 +7134,10 @@ pub struct CancelReconciliationResponse {
 /// là où la route acceptait n'importe quel corps avant la 0.17.6).
 ///
 /// Choix C-e34b-13, sans regarder le `Content-Type` :
-/// - corps vide (ou d'espaces), `null`, `{}`, objet sans le champ, ou corps
-///   **qui n'est pas du JSON** (formulaire vide, texte) → `None`, aucun
-///   contrôle : le comportement d'avant ;
+/// - corps vide (ou d'espaces), `null`, `{}` ou objet sans le champ → `None`,
+///   aucun contrôle : le comportement d'avant ;
+/// - corps **non vide qui n'est pas du JSON** (texte, objet tronqué) → `400` : le
+///   client a pu y déclarer une attente, perdue en silence (#2156) ;
 /// - objet JSON portant `expectUnlinkOnly` booléen → `Some` ; `null` → `None` ;
 /// - objet JSON portant `expectUnlinkOnly` d'un autre type → `400` : le client
 ///   a voulu déclarer une attente, l'ignorer en silence la rendrait muette.
@@ -7159,9 +7151,10 @@ pub(crate) fn booleen_facultatif_du_corps(
     body: &[u8],
     champ: &str,
 ) -> Result<Option<bool>, AppError> {
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+    if body.trim_ascii().is_empty() {
         return Ok(None);
-    };
+    }
+    let value: serde_json::Value = crate::extractors::lire_corps(body)?;
     match value.get(champ) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
@@ -7188,13 +7181,13 @@ pub async fn post_cancel_reconciliation(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<Json<CancelReconciliationResponse>, AppError> {
     let company_id = current_user.company_id;
     // Story 36-4 (#1131) : l'acteur de la requête, clé d'API comprise, passé
     // entier au dépôt (C-36-4-1).
     let acteur = current_user.acteur();
-    // Revue P2 (B2-1) : corps brut, jamais refusé pour sa forme ou son type.
+    // Revue P2 (B2-1) : corps brut, facultatif, sans regarder le `Content-Type`.
     let expect_unlink_only = parse_cancel_expectation(&body)?;
     // Story 53-6a (#1674, D6) : le geste ne lit plus la date du jour — la
     // contre-passation est datée de l'écriture du rapprochement.

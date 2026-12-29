@@ -5,6 +5,7 @@
 //! HTTP avec un code d'erreur structuré et un message générique côté
 //! client (les détails internes vont exclusivement au logger).
 
+use crate::routes::invoice_pdf_service::RaisonRefusPdf;
 use std::sync::RwLock;
 
 use axum::Json;
@@ -869,10 +870,15 @@ pub enum AppError {
     },
 
     /// Un pré-requis applicatif manque pour générer le PDF : adresse contact,
-    /// compte bancaire primary, IBAN invalide, etc. Le `String` contient la
-    /// description i18n renvoyée au client.
-    #[error("Facture non prête pour PDF : {0}")]
-    InvoiceNotPdfReady(String),
+    /// compte bancaire primary, IBAN invalide, etc. `message` est la description i18n
+    /// renvoyée au client ; `raison` et `champ` en sont la forme lisible par un
+    /// programme (`details { reason, field }`, #1045).
+    #[error("Facture non prête pour PDF : {message}")]
+    InvoiceNotPdfReady {
+        message: String,
+        raison: RaisonRefusPdf,
+        champ: Option<&'static str>,
+    },
 
     /// fix-1374 (#1374, D9 à D11) — refus **au rendu** (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`)
     /// du seul cas que la pagination ne sait pas traiter : une ligne plus haute qu'une page
@@ -2247,6 +2253,13 @@ pub enum AppError {
     #[error("Transaction de réconciliation annulée par un interblocage")]
     ReconciliationTransactionAborted,
 
+    /// Story 126-1 (#1292) — le solde d'ouverture d'un compte bancaire dont le compte
+    /// du plan est tenu en devise : cette saisie n'écrit qu'en CHF. `400
+    /// ACCOUNT_IN_FOREIGN_CURRENCY`, mêmes `details` que partout ; la phrase dit où
+    /// saisir ce solde.
+    #[error("Solde d'ouverture sur un compte en devise : id={account_id}, devise={currency}")]
+    OpeningBalanceInForeignCurrency { account_id: i64, currency: String },
+
     // ----- Story 8-5a-base — réconciliation manuelle FR45 -----
     /// Le `bank_account` ciblé n'a pas de `journal_account_id`
     /// configuré (8-5a-zero foundation). Le user doit configurer le
@@ -2298,9 +2311,11 @@ pub enum AppError {
     )]
     BankAccountHasPendingTransactions { pending_count: i64 },
 
-    /// Clôture d'un compte qui porte un lot de paiement généré, ni confirmé ni
-    /// annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
-    #[error("Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture refusée")]
+    /// Clôture ou archivage (#2347) d'un compte qui porte un lot de paiement
+    /// généré, ni confirmé ni annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
+    #[error(
+        "Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture ou archivage refusé"
+    )]
     BankAccountHasOpenPaymentBatches { batch_count: i64 },
 
     /// Tentative d'utiliser le CRUD `/api/v1/bank-accounts` pendant
@@ -2915,12 +2930,12 @@ pub(crate) fn vat_line_db_refusal(
     let mut details = serde_json::json!({ "line": line });
     // Règlement ou solde d'une pièce en attente (contre-prestations reçues) dans
     // une année en TDFN ou au taux forfaitaire : ni le code ni la ligne ne sont du
-    // ressort de l'utilisateur ; le message dit la marche à suivre. Code inchangé.
+    // ressort de l'utilisateur ; le message renvoie au manuel. Code inchangé.
     if r.piece_en_attente {
         details["reason"] = REASON_DEFERRED_DOCUMENT.into();
         let message = t(
             "error-vat-line-deferred-document",
-            "Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. Datez le règlement au plus tard du dernier jour de la dernière année en méthode effective : pour tout le reste dû, par un compte interne de bilan créé pour cela ; l’argent reçu ou payé ensuite se passe contre ce compte. Un escompte ou une perte se date de même. Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur. Voir le manuel, « Limites connues des contre-prestations reçues ».",
+            "Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. La marche à suivre dépend du mode choisi pour la première année à ce taux, contre-prestations convenues ou reçues : elle est au manuel, « Limites connues des contre-prestations reçues ». Facture fournisseur que la banque a déjà payée : ne la payez pas une seconde fois ; si elle est dans un lot de paiement, un administrateur annule ce lot avec le motif « Le débit de ce lot figure sur mon relevé », sans libérer la facture.",
         );
         return Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details));
     }
@@ -5825,9 +5840,16 @@ impl IntoResponse for AppError {
                     "Cette action demande une facture validée : un brouillon se valide d’abord.",
                 ),
             ),
-            AppError::InvoiceNotPdfReady(msg) => {
-                build_response(StatusCode::BAD_REQUEST, "INVOICE_NOT_PDF_READY", &msg)
-            }
+            AppError::InvoiceNotPdfReady {
+                message,
+                raison,
+                champ,
+            } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "INVOICE_NOT_PDF_READY",
+                message,
+                serde_json::json!({ "reason": raison.code(), "field": champ }),
+            ),
 
             // Story 25-6-b (#387) — le PDF figé.
             AppError::InvoiceCancelled => build_response(
@@ -8265,7 +8287,7 @@ impl IntoResponse for AppError {
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
                      annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
-                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
+                     un administrateur libère ses factures ou l'annule), avant de clore ou d'archiver le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {
@@ -8291,6 +8313,25 @@ impl IntoResponse for AppError {
             }
 
             // ----- Story 8-5a-base — réconciliation manuelle FR45 -----
+            AppError::OpeningBalanceInForeignCurrency {
+                account_id,
+                currency,
+            } => {
+                let mut args = FluentArgs::new();
+                args.set("currency", currency.clone());
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "ACCOUNT_IN_FOREIGN_CURRENCY",
+                    t_args(
+                        "error-bank-account-opening-foreign-currency",
+                        &format!(
+                            "Ce compte est tenu en {currency} : son solde d'ouverture se saisit à l'écran « Soldes de départ », qui accepte les devises."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({ "accountId": account_id, "currency": currency }),
+                )
+            }
             AppError::BankAccountNotConfigured { bank_account_id } => {
                 let msg = t(
                     "reconciliation-manual-bank-account-not-configured",
@@ -9808,7 +9849,7 @@ impl IntoResponse for AppError {
                     "ACCOUNT_CURRENCY_IN_USE",
                     t(
                         "error-account-currency-in-use",
-                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire, article ou règle de rapprochement) : il ne peut pas recevoir de devise.",
+                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire ou article) : il ne peut pas recevoir de devise.",
                     ),
                     site.details(),
                 ),
@@ -10422,13 +10463,6 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-account-archived",
                             "Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.",
                         ),
-                        // Inatteignable en production depuis la Story 63-1
-                        // (D7) : plus aucun geste ne passe `Today` à la queue ;
-                        // clé et repli gardés (issue #1759).
-                        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-                            "settlement-cancel-blocked-no-fiscal-year",
-                            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
-                        ),
                         // Story 63-1 (#1752, #1753, D5) — `PeriodLocked`, la clé
                         // de l'écran (queue partagée). ⚠️ Inatteignable ICI :
                         // le `match` de refus de chaque geste est une liste
@@ -10587,6 +10621,7 @@ impl IntoResponse for AppError {
                 // relue par `supplier_invoice_duplicate_response`. Un seul texte
                 // par refus, partagé avec l'écran (48-12b) ; la dévalidation a le
                 // sien, sans contournement ni promesse.
+                DbError::SupplierInvoiceRefused(refus) => supplier_invoice_refused_response(refus),
                 DbError::SupplierInvoiceDuplicate { existing, gesture } => {
                     supplier_invoice_duplicate_response(
                         &existing,
@@ -11260,7 +11295,7 @@ impl IntoResponse for AppError {
                     let (key, default): (String, &str) = match code.as_str() {
                         "settledOnBeforeInvoiceDate" => (
                             "invoice-error-settled-on-before-invoice-date".to_string(),
-                            "La date de règlement ne peut être antérieure à la date de facture.",
+                            "La date de règlement ne peut pas précéder la date de facture de plus d’un jour.",
                         ),
                         // Story 25-4-d2a (#384, #490) — le solde du reste.
                         "nothingToWriteOff" => (
@@ -11445,14 +11480,6 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-account-frozen",
             "Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
         ),
-        // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
-        // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
-        // couvre la date. Clé et repli conservés, le `match` reste exhaustif
-        // (la variante sert encore les gestes depuis la fiche).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "reconciliation-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.",
-        ),
         // Motifs propres à l'annulation d'une facture fournisseur : jamais
         // produits par un dé-rapprochement ; le `match` reste exhaustif.
         SettlementCancelBlocker::SupplierInvoiceDraft
@@ -11612,13 +11639,6 @@ fn supplier_invoice_cancel_blocked_text(
             "supplier-invoices-cancel-blocked-account-archived",
             "Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.",
         ),
-        // Inatteignable depuis la Story 63-1 (D7) : l'annulation d'une facture
-        // est datée de l'achat, dont l'exercice, ouvert, couvre la date ; clé et
-        // repli gardés (issue #1759).
-        SettlementCancelBlocker::NoOpenFiscalYearToday => (
-            "supplier-invoices-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
-        ),
         // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
         // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
         // refuse ce rang au clic (`400 PERIOD_LOCKED`) ; la lecture l'annonce
@@ -11685,6 +11705,47 @@ const SUPPLIER_INVOICE_PROBABLE_DUPLICATE_FR: &str = "Une facture de ce fourniss
 /// (Story 48-12a, D6bis, D7) : sans contournement, sans promesse de
 /// suppression.
 const SUPPLIER_INVOICE_DUPLICATE_UNVALIDATE_FR: &str = "Une facture équivalente non annulée existe. Repasser celle-ci en brouillon en ferait un doublon : ne le faites que pour la retirer ou la corriger ensuite.";
+
+/// La réponse **409** d'une facture fournisseur refusée pour une cause nommée
+/// (#2337) : un code par cause, un message qui dit le geste, et dans `details`
+/// la ligne, le contact ou le compte analytique en cause.
+fn supplier_invoice_refused_response(refus: kesh_db::errors::SupplierInvoiceRefusal) -> Response {
+    use kesh_db::errors::SupplierInvoiceRefusal as R;
+    let (message, details) = match refus {
+        R::LineNotPositive { line } => {
+            let mut args = FluentArgs::new();
+            args.set("line", line as i64);
+            (
+                t_args(
+                    "error-supplier-invoice-line-not-positive",
+                    &format!(
+                        "Ligne {line} : la quantité et le prix unitaire doivent être plus grands que zéro. Corrigez la ligne ou retirez-la."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line }),
+            )
+        }
+        R::ContactNotSupplier { contact_id } => (
+            t(
+                "error-supplier-invoice-contact-not-supplier",
+                "Le contact de cette facture n'est pas un fournisseur. Cochez « Fournisseur » sur sa fiche du carnet d'adresses, ou choisissez un autre contact.",
+            ),
+            serde_json::json!({ "contactId": contact_id }),
+        ),
+        R::ProjectArchived { project_id } => (
+            t(
+                "error-supplier-invoice-project-archived",
+                "Le compte analytique de cette facture est archivé. Choisissez-en un autre ou aucun, ou désarchivez-le.",
+            ),
+            serde_json::json!({ "projectId": project_id }),
+        ),
+    };
+    let body = serde_json::json!({
+        "error": { "code": refus.code(), "message": message, "details": details }
+    });
+    (StatusCode::CONFLICT, Json(body)).into_response()
+}
 
 /// La réponse **409** d'un refus de doublon de facture fournisseur (Story
 /// 48-12a, #975, D1, D7) : `details : { supplierInvoiceId, internalNumber,
@@ -11868,14 +11929,14 @@ fn settlement_counterparty_message(
             None => (
                 "error-settlement-counterparty-is-payable",
                 format!(
-                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…)."
+                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
                 ),
             ),
         },
         (SettlementAccountRole::Counterparty, ClaimSide::Receivable) => (
             "error-settlement-counterparty-is-receivable",
             format!(
-                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…)."
+                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
             ),
         ),
         (SettlementAccountRole::Rounding, _) => (
@@ -13462,11 +13523,23 @@ mod tests {
 
     #[tokio::test]
     async fn invoice_not_pdf_ready_maps_to_400() {
-        let resp = AppError::InvoiceNotPdfReady("Adresse client manquante".into()).into_response();
+        let resp = AppError::InvoiceNotPdfReady {
+            message: "Adresse client manquante".into(),
+            raison: RaisonRefusPdf::ClientAddressRequired,
+            champ: Some("contact.addressStructured"),
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY");
         assert_eq!(body["error"]["message"], "Adresse client manquante");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({
+                "reason": "client_address_required",
+                "field": "contact.addressStructured",
+            })
+        );
     }
 
     /// fix-1374 (D11) — le refus au rendu d'une ligne plus haute qu'une page : 400, la phrase
@@ -13750,6 +13823,11 @@ mod tests {
         );
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("1100") && msg.contains("débiteurs"), "{msg}");
+        // #579 (B-2) : le remède du compte bancaire mal relié.
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
         assert!(!msg.contains('$'), "gabarit non résolu : {msg}");
     }
 
@@ -14013,6 +14091,10 @@ mod tests {
         assert_eq!(body["error"]["details"]["claim"], "payable");
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("créanciers"), "{msg}");
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
     }
 
     /// Story 15-6b (AC2, AC6) — à la confirmation d'un lot, le message dit les

@@ -198,7 +198,7 @@ function champCompte(): HTMLInputElement | null {
 
 async function choisirCompte(r: R, numero: string): Promise<void> {
 	const champ = champCompte() as HTMLInputElement;
-	await fireEvent.focus(champ);
+	await fireEvent.click(champ);
 	await fireEvent.input(champ, { target: { value: numero } });
 	const option = (await r.findAllByRole('option')).find((o) => o.textContent?.includes(numero));
 	expect(option, `le compte ${numero} doit être proposé`).toBeTruthy();
@@ -627,7 +627,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 		await r.findByTestId('group-account-section');
 		expect(champCompte()?.value).toBe('');
 		const champ = champCompte() as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await fireEvent.input(champ, { target: { value: '69' } });
 		const options = (await r.findAllByRole('option')).map((o) => o.textContent ?? '');
 		expect(options.some((t) => t.includes('6940'))).toBe(true);

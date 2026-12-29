@@ -42,6 +42,7 @@
 		type AccountType,
 		type RetypeImpact,
 	} from '$lib/features/accounts/accounts.types';
+	import AccountCurrencyRulesNotice from '$lib/features/accounts/AccountCurrencyRulesNotice.svelte';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
 	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
 	import { loadAccountUsages, type AccountUsages } from '$lib/features/accounts/account-usages';
@@ -72,6 +73,7 @@
 		parentCandidates,
 		parentFieldForUpdate,
 	} from '$lib/features/accounts/account-options';
+	import { equityRoleOnAsset, otherClass } from '$lib/features/accounts/plan-warnings';
 	import {
 		currencyFieldsForCreate,
 		currencyFieldsForUpdate,
@@ -1095,6 +1097,32 @@
 	<p class="mt-3 text-xs text-text-muted">{i18nMsg('accounts-count', '{ $count } comptes', { count: accounts.length })}</p>
 {/if}
 
+<!-- #1434 : avertit sans bloquer, sous le champ du parent. -->
+{#snippet parentNotice(number: string, parentId: string, testid: string)}
+	{@const parent = accounts.find((a) => String(a.id) === parentId)}
+	{#if parent && otherClass(number, parent.number)}
+		<Notice tone="attention" data-testid={testid}>
+			{i18nMsg(
+				'accounts-parent-other-class',
+				"Le compte { $number } et son parent { $parent } ne sont pas de la même classe. Vérifiez le parent ; vous pouvez tout de même enregistrer.",
+				{ number: number.trim(), parent: parent.number }
+			)}
+		</Notice>
+	{/if}
+{/snippet}
+
+<!-- #276 : avertit sans bloquer, sous le champ du rôle. -->
+{#snippet roleNotice(type: AccountType, role: string, testid: string)}
+	{#if equityRoleOnAsset(type, role === NO_ROLE ? null : (role as AccountRole))}
+		<Notice tone="attention" data-testid={testid}>
+			{i18nMsg(
+				'accounts-equity-role-on-asset',
+				"Ce compte est de type Actif : malgré ce rôle, le bilan le laisse à l'actif, hors des capitaux propres. Le total du bilan reste juste."
+			)}
+		</Notice>
+	{/if}
+{/snippet}
+
 <!-- Dialog : Créer un compte -->
 <Dialog.Root bind:open={createOpen}>
 	<Dialog.Content
@@ -1143,6 +1171,7 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{@render parentNotice(createNumber, createParentId, 'account-create-parent-other-class')}
 			<div>
 				<label for="create-role" class="text-sm font-medium text-text">{i18nMsg('account-field-role', 'Rôle')}</label>
 				<Select.Root type="single" bind:value={createRole}>
@@ -1157,6 +1186,7 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{@render roleNotice(createType, createRole, 'account-create-equity-on-asset')}
 			<div>
 				<label class="flex items-center gap-2 text-sm font-medium text-text">
 					<input
@@ -1264,6 +1294,7 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{@render parentNotice(editAccount?.number ?? '', editParentId, 'account-edit-parent-other-class')}
 			<div>
 				<label for="edit-role" class="text-sm font-medium text-text">{i18nMsg('account-field-role', 'Rôle')}</label>
 				<Select.Root type="single" bind:value={editRole}>
@@ -1278,6 +1309,7 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{@render roleNotice(editType, editRole, 'account-edit-equity-on-asset')}
 			<div>
 				<label class="flex items-center gap-2 text-sm font-medium text-text">
 					<input
@@ -1302,6 +1334,13 @@
 					fieldErrors={editFxErrors}
 					accountId={editAccount?.id}
 				/>
+				{#if editAccount}
+					<AccountCurrencyRulesNotice
+						accountId={editAccount.id}
+						stored={editAccount.currency ?? ''}
+						selected={editCurrency.currency}
+					/>
+				{/if}
 			{/if}
 			<AccountMirrorField
 				bind:value={editMirrorId}

@@ -11,7 +11,8 @@
 //! Trois classes (C-e334-1) : **A**, déjà refusé en 4xx partout (rien n'est
 //! posé) ; **B**, au moins un refus JSON existant, une autre valeur passe
 //! (contrôle dans le handler, 400 JSON `VALIDATION_ERROR`) ; **C**, aucun refus
-//! JSON (`dates_recues`, 400 en `Query`, 422 en corps).
+//! JSON d'abord (`dates_recues` : 400 en texte sur un `Query`, 400 JSON sur un
+//! corps depuis #2156).
 //!
 //! ⚠️ Dans une chaîne de requête, `+` se lit comme un espace : encoder `%2B`,
 //! sans quoi le 400 obtenu ne prouve rien.
@@ -482,7 +483,7 @@ enum Attendu {
     BFutur,
     /// `dates_recues` sur une requête : 400 en texte, marqueur.
     CRequete,
-    /// `dates_recues` sur un corps : 422 en texte, marqueur.
+    /// `dates_recues` sur un corps : 400 JSON, marqueur (#2156).
     CCorps,
     /// Lot `POST …/accept` (*Pattern batch*) : 200, et cette proposition dans
     /// `failed[]`, `VALIDATION_ERROR`, `details.reason`.
@@ -566,7 +567,9 @@ impl Releve {
                     *s == 400 && code == Some(json!("VALIDATION_ERROR")) && t.contains(MARQUEUR)
                 }
                 Attendu::CRequete => *s == 400 && t.contains(MARQUEUR),
-                Attendu::CCorps => *s == 422 && t.contains(MARQUEUR),
+                Attendu::CCorps => {
+                    *s == 400 && code == Some(json!("VALIDATION_ERROR")) && t.contains(MARQUEUR)
+                }
                 Attendu::ParProposition => {
                     let j = serde_json::from_str::<Value>(t).unwrap_or(Value::Null);
                     *s == 200
@@ -1525,8 +1528,8 @@ async fn c_rapprochement_lot_mixte(pool: MySqlPool) {
     }
 }
 
-/// Le message d'une date mal formée sur ce lot parle d'un champ mal formé, sans le
-/// nommer, et non plus du seul `type` (`docs/api-external.md`, § 5).
+/// Le message d'une date mal formée sur ce lot nomme la proposition refusée
+/// (`docs/api-external.md`, § 5 ; #2156).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn c_rapprochement_lot_date_mal_formee(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -1543,7 +1546,7 @@ async fn c_rapprochement_lot_date_mal_formee(pool: MySqlPool) {
         .await;
     assert_eq!(s, 400, "{t}");
     assert!(
-        t.contains("VALIDATION_ERROR") && t.contains("champ mal formé"),
+        t.contains("VALIDATION_ERROR") && t.contains("proposals[0]"),
         "{t}"
     );
 }
@@ -1792,6 +1795,28 @@ champ_corps!(
         m.put(
             &format!("/api/v1/vat-rates/{id}"),
             avec(json!({"active": true, "version": version}), "validTo", v),
+        )
+        .await
+    }
+);
+
+// #1763 — le changement d'un taux.
+champ_corps!(
+    c_tva_changement,
+    "POST vat-rates/{id}/change validFrom",
+    B,
+    "2031-01-01",
+    |m, v| {
+        let r = m
+        .post(
+            "/api/v1/vat-rates",
+            json!({"category": format!("cat{}", seq()), "rate": taux(), "validFrom": "2030-01-01"}),
+        )
+        .await;
+        let (id, version) = Monde::id_version(&r, "taux");
+        m.post(
+            &format!("/api/v1/vat-rates/{id}/change"),
+            avec(json!({"rate": taux(), "version": version}), "validFrom", v),
         )
         .await
     }

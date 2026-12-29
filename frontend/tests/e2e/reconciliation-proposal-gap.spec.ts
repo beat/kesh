@@ -228,7 +228,7 @@ test.describe('Les lignes à écart de la liste des propositions (Story 101-9c, 
 			await panel.screenshot({ path: capturePath(testInfo, '101-9c-c-panneau-compte') });
 			// Dernière ligne du tableau : la liste des comptes ne doit pas y être coupée.
 			await expect(page.getByTestId('reconciliation-row').last()).toHaveAttribute('data-tx-id', String(t1.txId));
-			await expectListeEntiere(panel.locator('input[aria-autocomplete="list"]'), capturePath(testInfo, '125-12-liste-compte-ecart'), true);
+			await expectListeEntiere(panel.locator('input[aria-autocomplete="list"]'), capturePath(testInfo, '125-12-liste-compte-ecart'));
 			await expect(panel).toBeVisible();
 			await panel.getByTestId('gap-panel-cancel').click();
 			await expect(panel).toHaveCount(0);

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use axum::Extension;
 use axum::extract::{Path, State};
-use axum::{Json, http::StatusCode};
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::contact::{Contact, ContactType, Salutation};
@@ -33,10 +33,12 @@ use kesh_i18n::{format_date, format_money};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::{exceeds_len, get_company_for, validate_text_len};
 use crate::mail::{EmailAttachment, OutgoingEmail};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::invoice_pdf_service;
+use crate::routes::invoice_pdf_service::RaisonRefusPdf;
 use crate::routes::invoices::InvoiceResponse;
 use crate::routes::issued_invoice_pdf::{self, PdfContext};
 use crate::tache_detachee::mener_a_terme;
@@ -1174,15 +1176,23 @@ fn classify_render_error(e: AppError, invoice_id: i64) -> BatchItemError {
         // Story 35-2b (#955) : les trois causes portent au lot la phrase de la
         // route unitaire, qui dit quoi corriger ; le lot les rend toutes sous
         // `INVOICE_NOT_PDF_READY`, comme avant.
-        AppError::InvoiceNotPdfReady(msg) => refus_pdf_au_lot(msg),
-        // fix-1374 (D11) : une ligne plus haute qu'une page ; la phrase neutre seule,
-        // `details = { message }` sans le diagnostic de la route unitaire.
-        AppError::InvoiceTooManyLinesForPdf { .. } => {
-            refus_pdf_au_lot(crate::errors::message_trop_de_lignes_pdf())
-        }
-        AppError::InvoicePdfHeaderOverflow => {
-            refus_pdf_au_lot(crate::errors::message_entete_pdf_deborde())
-        }
+        AppError::InvoiceNotPdfReady {
+            message,
+            raison,
+            champ,
+        } => refus_pdf_au_lot(message, raison, champ),
+        // fix-1374 (D11) : une ligne plus haute qu'une page ; la phrase neutre, sans le
+        // diagnostic de la route unitaire.
+        AppError::InvoiceTooManyLinesForPdf { .. } => refus_pdf_au_lot(
+            crate::errors::message_trop_de_lignes_pdf(),
+            RaisonRefusPdf::LineTooTall,
+            None,
+        ),
+        AppError::InvoicePdfHeaderOverflow => refus_pdf_au_lot(
+            crate::errors::message_entete_pdf_deborde(),
+            RaisonRefusPdf::HeaderTooTall,
+            None,
+        ),
         // Story 25-4-b2 (#416) — reste dû nul : un refus métier, pas une panne.
         AppError::ReminderNothingDue => BatchItemError::failed("REMINDER_NOTHING_DUE"),
         other => BatchItemError::infra("render pdf", invoice_id, other),
@@ -1190,13 +1200,17 @@ fn classify_render_error(e: AppError, invoice_id: i64) -> BatchItemError {
 }
 
 /// Le refus du PDF d'une facture du lot (Story 35-2b, #955) :
-/// `INVOICE_NOT_PDF_READY` avec `details = { message }`, la phrase destinée à
-/// l'utilisateur, dans la langue de l'installation — non un contrat lisible par
-/// machine (C-e350-11, #1045). `message` est le seul champ.
-fn refus_pdf_au_lot(message: String) -> BatchItemError {
+/// `INVOICE_NOT_PDF_READY` avec `details = { message, reason, field }` : la phrase
+/// destinée à l'utilisateur, dans la langue de l'installation, puis la raison et le
+/// champ de la route unitaire, lisibles par un programme (#1045).
+fn refus_pdf_au_lot(
+    message: String,
+    raison: RaisonRefusPdf,
+    champ: Option<&'static str>,
+) -> BatchItemError {
     BatchItemError::failed_with(
         "INVOICE_NOT_PDF_READY",
-        serde_json::json!({ "message": message }),
+        serde_json::json!({ "message": message, "reason": raison.code(), "field": champ }),
     )
 }
 
@@ -2051,15 +2065,39 @@ mod tests {
         }
     }
 
+    fn adresse_incomplete() -> AppError {
+        AppError::InvoiceNotPdfReady {
+            message: "adresse incomplète".into(),
+            raison: RaisonRefusPdf::FieldEmpty,
+            champ: Some("contact.addressStructured.city"),
+        }
+    }
+
+    /// #1045 — au lot, la raison et le champ de chacun des trois refus du PDF.
+    #[test]
+    fn classify_render_error_donne_la_raison_et_le_champ() {
+        for (err, raison, champ) in [
+            (
+                adresse_incomplete(),
+                "field_empty",
+                Some("contact.addressStructured.city"),
+            ),
+            (ligne_trop_haute(), "line_too_tall", None),
+            (AppError::InvoicePdfHeaderOverflow, "header_too_tall", None),
+        ] {
+            let item = classify_render_error(err, 1);
+            let details = item.details().unwrap();
+            assert_eq!(details["reason"], raison);
+            assert_eq!(details["field"], serde_json::json!(champ));
+        }
+    }
+
     #[test]
     fn classify_render_error_ne_deguise_pas_un_refus_en_panne() {
         let metier = [
             (AppError::InvoiceNotValidated, "INVOICE_NOT_VALIDATED"),
             (AppError::Database(DbError::NotFound), "INVOICE_NOT_FOUND"),
-            (
-                AppError::InvoiceNotPdfReady("adresse incomplète".into()),
-                "INVOICE_NOT_PDF_READY",
-            ),
+            (adresse_incomplete(), "INVOICE_NOT_PDF_READY"),
             (ligne_trop_haute(), "INVOICE_NOT_PDF_READY"),
             (AppError::InvoicePdfHeaderOverflow, "INVOICE_NOT_PDF_READY"),
             // Story 25-4-b2 (#416) — second site du lot : le rendu du PDF de rappel.
@@ -2082,11 +2120,11 @@ mod tests {
         );
 
         // Story 35-2b (#955, AC2) — les trois refus du PDF portent au lot la
-        // phrase qui dit quoi corriger, et rien d'autre : `details = { message }`.
+        // phrase qui dit quoi corriger, la raison et le champ (#1045).
         // Aux tests unitaires, les deux phrases d'`errors.rs` sont le repli
         // (aucun catalogue chargé, angle mort écrit à la fiche).
         let refus = [
-            AppError::InvoiceNotPdfReady("adresse incomplète".into()),
+            adresse_incomplete(),
             ligne_trop_haute(),
             AppError::InvoicePdfHeaderOverflow,
         ];
@@ -2104,12 +2142,12 @@ mod tests {
             );
             assert_eq!(
                 details.as_object().unwrap().keys().collect::<Vec<_>>(),
-                ["message"],
-                "{libelle} : message est le seul champ de details"
+                ["field", "message", "reason"],
+                "{libelle} : les trois champs de details"
             );
         }
         assert_eq!(
-            classify_render_error(AppError::InvoiceNotPdfReady("adresse incomplète".into()), 1)
+            classify_render_error(adresse_incomplete(), 1)
                 .details()
                 .unwrap()["message"],
             "adresse incomplète",

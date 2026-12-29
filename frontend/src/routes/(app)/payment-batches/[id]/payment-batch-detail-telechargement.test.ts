@@ -277,6 +277,18 @@ describe('fiche d’un lot — la place de l’erreur (#2297)', () => {
 });
 
 describe('fiche d’un lot — libération et annulation (M-4, M-5)', () => {
+	it.each([
+		['Consultation', false],
+		['Comptable', true],
+		['Admin', true],
+	] as const)('#2343 — %s : confirmer et annuler offerts = %s', async (role, offert) => {
+		connecter(role);
+		getMock.mockResolvedValue(lot());
+		const r = render(Page);
+		await r.findByTestId('payment-batch-download');
+		expect(r.queryByTestId('payment-batch-actions') !== null).toBe(offert);
+	});
+
 	it('« Libérer » : la date d’exécution, et le bouton désactivé sans la case (M17)', async () => {
 		connecter('Admin');
 		getMock.mockResolvedValue(lot(TELECHARGE));

@@ -849,12 +849,39 @@ pub async fn write_off_invoice(
                 ),
                 None => (Vec::new(), Vec::new()),
             };
+            // #2186 : la part à 0 % d'une facture non codée dont la vente a été
+            // recodée, dans une année servie (jamais en TDFN).
+            let part_sans_tva_recodee = if !document_code
+                && diminutions_tva::ecriture_de_vente_codee(&lignes_vente)
+                && annee_servie(&statut)
+                && !tdfn
+            {
+                solde_tva::part_sans_tva_de_la_vente(
+                    &mut tx,
+                    company_id,
+                    &lignes_vente,
+                    par_taux
+                        .iter()
+                        .filter(|e| e.taux.is_zero())
+                        .map(|e| e.net)
+                        .sum(),
+                    pied.total,
+                    amount,
+                    invoice_date,
+                )
+                .await?
+            } else {
+                solde_tva::PartSansTva::Aucune
+            };
             // Revue de code P1 (H1, C-5-21) : la base d'une part sans TVA s'écrit
             // en ligne de base codée au débit du compte de la nature, sauf si
             // celui-ci est une charge (un code de vente au débit d'une charge est
             // refusé, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`) : alors l'avertissement
             // `untaxed_part`. Type lu sous le verrou de l'étape (4).
-            let nature_est_une_charge = if sans_tva.is_empty() && !tdfn {
+            let nature_est_une_charge = if sans_tva.is_empty()
+                && !tdfn
+                && part_sans_tva_recodee == solde_tva::PartSansTva::Aucune
+            {
                 false
             } else {
                 crate::repositories::accounts::roles_types_by_ids(
@@ -886,6 +913,7 @@ pub async fn write_off_invoice(
                     .unwrap_or_default(),
                 parts_codees,
                 sans_tva,
+                part_sans_tva_recodee,
                 nature_est_une_charge,
                 forme_vente,
                 bases_tdfn,
@@ -1230,12 +1258,12 @@ pub async fn write_off_invoice(
                         // réaliste propre : une année non servie y replie déjà.
                         // Témoin positif : `t7_quater` (`vat_write_off_e2e.rs`),
                         // que la mutation `servi = false` fait rougir.
-                        let servi = matches!(
-                            kesh_core::accounting::vat_lines::service_documents_codes(&v.statut),
-                            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi
-                        );
-                        if servi
-                            && !shares.is_empty()
+                        //
+                        // #2186 : une vente toute à 0 % n'a aucune part de TVA ; sa
+                        // part à 0 % suffit à la recoder.
+                        if annee_servie(&v.statut)
+                            && (!shares.is_empty()
+                                || v.part_sans_tva_recodee != solde_tva::PartSansTva::Aucune)
                             && !v.document_code
                             && diminutions_tva::ecriture_de_vente_codee(&v.lignes_vente)
                         {
@@ -1265,6 +1293,53 @@ pub async fn write_off_invoice(
                         }
                     }
                 };
+            // #2186 : la part à 0 % d'un repli recodé, en ligne de base codée sur le
+            // compte de la nature ; sinon l'avis qui le dit. Elle se juge à part : un
+            // code à 0 % devenu inutilisable ne retire pas leur code aux parts taxées.
+            let (base_recodee, avis_sans_tva) = match (&recodage, &v.part_sans_tva_recodee) {
+                (None, _) | (_, solde_tva::PartSansTva::Aucune) => (Vec::new(), None),
+                (Some(_), solde_tva::PartSansTva::Indecise(codes)) => (
+                    Vec::new(),
+                    Some(diminutions_tva::avertissement_part_sans_tva_indecise(codes)),
+                ),
+                (Some(_), solde_tva::PartSansTva::Codee { code_id, .. })
+                    if v.nature_est_une_charge =>
+                {
+                    (
+                        Vec::new(),
+                        Some(diminutions_tva::avertissement_part_sans_tva(&[*code_id])),
+                    )
+                }
+                (Some(attrs), solde_tva::PartSansTva::Codee { code_id, base }) => {
+                    let bases = vec![invoice_settlements::BaseDeSolde {
+                        montant: *base,
+                        vat: crate::entities::LineVat {
+                            code_id: *code_id,
+                            role: crate::entities::VatLineRole::Base,
+                            group: groupe_du_solde(attrs.len())?,
+                            base_amount: None,
+                            activity_id: None,
+                        },
+                    }];
+                    let version = lignes(
+                        solde_tva::parts_avec_attributs(
+                            appariement_repli.as_deref().map_err(|()| not_found())?,
+                            attrs,
+                        )?,
+                        &bases,
+                    )?;
+                    if solde_tva::version_admise(&mut tx, company_id, settled_on, &version).await? {
+                        (bases, None)
+                    } else {
+                        (
+                            Vec::new(),
+                            Some(diminutions_tva::avertissement_part_sans_tva_indecise(&[
+                                *code_id,
+                            ])),
+                        )
+                    }
+                }
+            };
             // Story 86-4a (AC-15, mutation 18) : le repli d'une vente en TDFN porte
             // la nature au montant entier, sans code ni TVA ; jamais la
             // ventilation par taux.
@@ -1276,8 +1351,9 @@ pub async fn write_off_invoice(
                 }
             };
             // La version recodée d'un repli : les parts du repli, chacune avec
-            // les attributs de la ligne de TVA de la vente de son taux ;
-            // `origin_not_coded` seul retiré des avertissements.
+            // les attributs de la ligne de TVA de la vente de son taux, et la part à
+            // 0 % sous son code (#2186) ; `origin_not_coded` seul retiré des
+            // avertissements.
             let recoder = |attrs: &[crate::entities::LineVat],
                            avertissements: Vec<serde_json::Value>| {
                 let parts = solde_tva::parts_avec_attributs(
@@ -1289,8 +1365,9 @@ pub async fn write_off_invoice(
                 let restants: Vec<serde_json::Value> = avertissements
                     .into_iter()
                     .filter(|a| a["details"]["reason"] != "origin_not_coded")
+                    .chain(avis_sans_tva.clone())
                     .collect();
-                Ok::<_, DbError>((lignes(parts, &[])?, ecrites, restants))
+                Ok::<_, DbError>((lignes(parts, &base_recodee)?, ecrites, restants))
             };
             // `match` exhaustif, sans bras par défaut (C-5-15 : la variante de
             // 86-4a fait rougir ce site). `untaxed_part` ne s'ajoute jamais à un
@@ -1452,6 +1529,14 @@ pub async fn write_off_invoice(
         amount_due,
         warnings,
     })
+}
+
+/// L'année de ce statut compte-t-elle les documents codés (méthode effective) ?
+fn annee_servie(statut: &kesh_core::accounting::vat_settings::StatutTva) -> bool {
+    matches!(
+        kesh_core::accounting::vat_lines::service_documents_codes(statut),
+        kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi
+    )
 }
 
 /// Document codé (définitions de 85-5) : chaque ligne chiffrée porte un code.
@@ -1778,6 +1863,8 @@ struct VentilationDuSolde {
     /// Les parts sans TVA à base non nulle, `(code, base)` (AC-7 ; revue de code
     /// P1, H1).
     sans_tva: Vec<(i64, Decimal)>,
+    /// #2186 — la part à 0 % d'une facture non codée dont la vente a été recodée.
+    part_sans_tva_recodee: solde_tva::PartSansTva,
     /// Le compte de la nature est une charge : la base des parts sans TVA ne
     /// s'écrit pas codée (refus du rang 8), `untaxed_part` le dit (C-5-21) ;
     /// Story 86-4a (AC-14) : en TDFN, la ligne de nature reste sans code,
@@ -2027,26 +2114,20 @@ fn apparier_par_code(
 
 /// Ce qui empêche d'annuler le règlement `settlement_id` — la **tête** client
 /// (rang 1, puis rang 1 bis : un solde existe — Story 25-4-d2a), puis la queue
-/// commune sur son écriture (rangs 2 à 5, dont le 2 bis — Story 15-1a2-0).
+/// commune sur son écriture ([`settlement_entry_cancel_blocker`]).
 ///
 /// ⛔ **Une seule fonction pour lire et pour écrire** : `GET …/settlements`
 /// l'appelle pour masquer le bouton avant le clic, [`cancel_settlement_in_tx`]
 /// pour refuser. Une lecture qui divergerait de l'écriture afficherait un
 /// bouton qui échoue.
 ///
-/// `dating` (Story 53-6a) : celle que la contre-passation recevra —
-/// `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1, #1752) comme
-/// pour le dé-rapprochement ; `Today(jour)` n'est plus passé que par les tests
-/// de la queue (#1759).
-///
 /// Règlement introuvable (ou d'une autre société) → [`DbError::NotFound`].
 pub async fn settlement_cancel_blocker(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     settlement_id: i64,
-    dating: CancellationDating,
 ) -> Result<Option<SettlementCancelHit>, DbError> {
-    settlement_cancel_blocker_unlinking(conn, company_id, settlement_id, None, dating).await
+    settlement_cancel_blocker_unlinking(conn, company_id, settlement_id, None).await
 }
 
 /// [`settlement_cancel_blocker`], avec l'**exemption étroite** du rang 3 pour
@@ -2058,13 +2139,12 @@ pub async fn settlement_cancel_blocker_unlinking(
     company_id: i64,
     settlement_id: i64,
     unlinking: Option<i64>,
-    dating: CancellationDating,
 ) -> Result<Option<SettlementCancelHit>, DbError> {
     let (entry_id, head) = settlement_cancel_head(conn, company_id, settlement_id).await?;
     if head.is_some() {
         return Ok(head);
     }
-    settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking, dating).await
+    settlement_entry_cancel_blocker(conn, company_id, entry_id, unlinking).await
 }
 
 /// La **tête** client des motifs d'annulation d'un règlement — rang 1
@@ -2169,10 +2249,10 @@ pub struct SettlementCancellation {
 /// Annule un règlement client **dans une transaction fournie**, sans `BEGIN`
 /// ni `COMMIT` (Story 25-3-a-1, #414).
 ///
-/// Contre-passe l'écriture de règlement — datée selon `dating` (Story 53-6a,
-/// #1674) : `OriginDate` depuis la fiche ([`cancel_settlement`], Story 63-1,
-/// #1752) comme pour le dé-rapprochement ; `Today(jour)` ne sert plus qu'aux
-/// tests de la queue (#1759) —, **retire** la ligne
+/// Contre-passe l'écriture de règlement — à sa date, dans son exercice
+/// ([`CancellationDating::OriginDate`]), depuis la fiche ([`cancel_settlement`],
+/// Story 63-1, #1752) comme pour le dé-rapprochement (Story 53-6a, #1674) —,
+/// **retire** la ligne
 /// `invoice_settlements` (arbitrage : retirée, non marquée annulée — le
 /// résiduel se calcule depuis cette table), projette `paid_at` et journalise.
 ///
@@ -2183,10 +2263,9 @@ pub struct SettlementCancellation {
 ///
 /// ⛔ **Qui refuse** : ce geste ne refuse lui-même que les rangs 1, 1 bis, 2 et
 /// 2 bis — le lettrage de pièce figé par la période, Story 15-1a2-0
-/// ([`DbError::SettlementNotCancellable`]) ; les rangs 3, 4, `PeriodLocked`
-/// (sous `OriginDate`) et 5 sont refusés par la contre-passation, avec son
-/// erreur canonique (409 `EntryNotReversable`, 400 qui nomme les comptes, 400
-/// `PeriodLocked`, 400 `FiscalYearInvalid`). Une seule garde par motif : deux
+/// ([`DbError::SettlementNotCancellable`]) ; les rangs 3, 4 et `PeriodLocked`
+/// sont refusés par la contre-passation, avec son erreur canonique (409
+/// `EntryNotReversable`, 400 qui nomme les comptes, 400 `PeriodLocked`). Une seule garde par motif : deux
 /// gardes du même motif masqueraient chacune la mutation de l'autre.
 ///
 /// `acteur` est l'auteur du geste, clé d'API comprise (Story 36-4, #1131) : le
@@ -2201,7 +2280,6 @@ pub async fn cancel_settlement_in_tx(
     invoice_id: i64,
     settlement_id: i64,
     acteur: Acteur,
-    dating: CancellationDating,
 ) -> Result<SettlementCancellation, DbError> {
     // (1) Verrou facture — même ordre que `settle_invoice`.
     let locked: Option<i64> =
@@ -2283,7 +2361,7 @@ pub async fn cancel_settlement_in_tx(
         | SettlementCancelBlocker::DocumentLetteringInClosedPeriods),
         _,
         _,
-    )) = settlement_cancel_blocker(tx, company_id, settlement_id, dating).await?
+    )) = settlement_cancel_blocker(tx, company_id, settlement_id).await?
     {
         return Err(DbError::SettlementNotCancellable { blocker });
     }
@@ -2314,7 +2392,7 @@ pub async fn cancel_settlement_in_tx(
         // Story 36-4 (#1131) : l'acteur du geste, clé comprise.
         acteur,
         ReversalAuthority::ClientSettlement { settlement_id },
-        dating,
+        CancellationDating::OriginDate,
     )
     .await?;
 
@@ -2453,7 +2531,7 @@ pub struct CancelledSettlement {
 /// le jour : datée du jour, une annulation faite après la fin de l'exercice du
 /// règlement faussait deux exercices. Une écriture sous la borne du verrou est
 /// refusée par le socle (`DbError::PeriodLocked`, 400) ; la fiche l'annonce
-/// d'avance ([`settlement_cancel_blocker`] sous la même datation). Aucune date du
+/// d'avance ([`settlement_cancel_blocker`]). Aucune date du
 /// jour n'est donc reçue.
 ///
 /// `acteur` : l'auteur du geste, clé d'API comprise (Story 36-4, #1131).
@@ -2466,15 +2544,8 @@ pub async fn cancel_settlement(
 ) -> Result<CancelledSettlement, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     let done = async {
-        let done = cancel_settlement_in_tx(
-            &mut tx,
-            company_id,
-            invoice_id,
-            settlement_id,
-            acteur,
-            CancellationDating::OriginDate,
-        )
-        .await?;
+        let done =
+            cancel_settlement_in_tx(&mut tx, company_id, invoice_id, settlement_id, acteur).await?;
         let (invoice, lines, amount_settled) =
             read_after_write_in_tx(&mut tx, company_id, invoice_id).await?;
         Ok::<_, DbError>(CancelledSettlement {
@@ -2536,6 +2607,7 @@ mod tests {
                 })
                 .collect(),
             sans_tva: sans_tva.to_vec(),
+            part_sans_tva_recodee: solde_tva::PartSansTva::Aucune,
             nature_est_une_charge: charge,
             forme_vente: diminutions_tva::FormeVente::TvaSeparee,
             bases_tdfn: Vec::new(),

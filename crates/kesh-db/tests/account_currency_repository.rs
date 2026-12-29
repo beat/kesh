@@ -627,22 +627,25 @@ async fn devise_refusee_a_chaque_site_de_configuration(pool: MySqlPool) {
         .unwrap_err();
     assert_eq!(site(err), CurrencyUseSite::Product(article));
 
-    // Règle INACTIVE.
+    // #1484 — la contrepartie d'une règle ACTIVE prend la devise, puis en change.
     let contrepartie = compte(&pool, c, "4100", "Expense", None, None).await;
-    let regle: i64 = sqlx::query(
+    sqlx::query(
         "INSERT INTO reconciliation_rules (company_id, label, match_type, match_value, \
-         counterparty_account_id, priority, active) VALUES (?, 'R', 'counterparty_contains', 'x', ?, 1, FALSE)",
+         counterparty_account_id, priority, active) VALUES (?, 'R', 'counterparty_contains', 'x', ?, 1, TRUE)",
     )
     .bind(c)
     .bind(contrepartie)
     .execute(&pool)
     .await
-    .unwrap()
-    .last_insert_id() as i64;
-    let err = modifier(&pool, &s, contrepartie, |u| u.currency = usd())
+    .unwrap();
+    for devise in ["USD", "EUR"] {
+        let a = modifier(&pool, &s, contrepartie, |u| {
+            u.currency = CurrencyChange::Foreign(devise.into());
+        })
         .await
-        .unwrap_err();
-    assert_eq!(site(err), CurrencyUseSite::ReconciliationRule(regle));
+        .unwrap();
+        assert_eq!(a.currency.as_deref(), Some(devise));
+    }
 }
 
 #[sqlx::test(migrations = "./test-schema")]

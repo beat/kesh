@@ -4,8 +4,8 @@
 //! (`ensure_seeded_in_tx`, sous sentinel lock). PUT (Administrateur) modifie la
 //! période de grâce avec verrou optimiste.
 
+use axum::Extension;
 use axum::extract::State;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::{CompanyDunningSettings, CompanyDunningSettingsUpdate};
@@ -13,6 +13,7 @@ use kesh_db::repositories::company_dunning_settings;
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::dunning_levels::DELAY_MAX_DAYS;
 

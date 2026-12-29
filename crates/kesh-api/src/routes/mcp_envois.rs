@@ -28,8 +28,8 @@
 //! Aucun évènement `tracing` ne nomme le contenu (garde
 //! `aucun_evenement_ne_nomme_le_contenu`).
 
+use axum::Extension;
 use axum::extract::{Path, State};
-use axum::{Extension, Json};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +40,7 @@ use kesh_db::repositories::{audit_log, mcp_sends};
 
 use crate::AppState;
 use crate::errors::{AppError, t};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::services::envois_mcp::{MotifContenu, verifier_contenu_modifie};
 

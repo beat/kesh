@@ -404,6 +404,43 @@ where
     .map_err(map_db_error)
 }
 
+/// #841 — les relevés **à solde** auxquels se compare le solde de départ d'un
+/// relevé qui commence le jour `day` : tous ceux qui finissent ce jour-là, et
+/// le dernier fini avant ([`previous_statement_closing`]). Le plus probable en
+/// tête : fini le plus tard, puis commencé le plus tard (un relevé d'un seul
+/// jour suit celui qui finit ce jour), puis importé en dernier.
+pub async fn statement_closings_up_to_day<'e, E>(
+    executor: E,
+    company_id: i64,
+    bank_account_id: i64,
+    day: chrono::NaiveDate,
+) -> Result<Vec<(i64, chrono::NaiveDate, rust_decimal::Decimal)>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_as::<_, (i64, chrono::NaiveDate, rust_decimal::Decimal)>(
+        "SELECT id, period_to, closing_balance FROM bank_imports \
+         WHERE company_id = ? AND bank_account_id = ? \
+           AND closing_balance IS NOT NULL \
+           AND (period_to = ? OR id = ( \
+                SELECT p.id FROM bank_imports p \
+                WHERE p.company_id = ? AND p.bank_account_id = ? \
+                  AND p.closing_balance IS NOT NULL AND p.period_to < ? \
+                ORDER BY p.period_to DESC, p.imported_at DESC, p.id DESC \
+                LIMIT 1)) \
+         ORDER BY period_to DESC, period_from DESC, imported_at DESC, id DESC",
+    )
+    .bind(company_id)
+    .bind(bank_account_id)
+    .bind(day)
+    .bind(company_id)
+    .bind(bank_account_id)
+    .bind(day)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Story v016-2a (#816, AC-7) — les relevés du compte dont la période
 /// chevauche `[from, to]` (`period_from <= to AND period_to >= from` : des
 /// bornes jointives chevauchent), saisis ou importés, du plus ancien au plus

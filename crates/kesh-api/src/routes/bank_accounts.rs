@@ -324,7 +324,7 @@ pub struct BankAccountWithBalance {
 
 // La macro vit dans `crate::extractors` depuis la Story v016-2a (C-v016-2-19) :
 // elle convertit tout rejet du corps en `AppError::Validation` (400 standard
-// Kesh) au lieu du 422 Axum natif.
+// Kesh), comme `crate::extractors::Json`.
 use crate::extractors::impl_validation_extractor;
 
 impl_validation_extractor!(
@@ -1259,8 +1259,8 @@ fn opening_line(journal_account_id: i64, opening: OpeningAmount) -> ComplementLi
         account_id: journal_account_id,
         debit,
         credit,
-        // Story 37-3b (AC-1) : jamais de devise ici — un compte lié à un
-        // compte bancaire ne peut porter de devise (37-1).
+        // Cette saisie n'écrit qu'en CHF : un compte lié en devise (compte d'un
+        // prestataire de paiement) est refusé avant (`post_opening_entry_in_tx`).
         foreign: None,
     }
 }
@@ -1295,6 +1295,10 @@ struct OpeningRequest {
 /// l'appelant — portée [`ComplementScope::SingleBankLedger`], un seul compte
 /// (`owned` : le compte lié, déjà établi de la société).
 ///
+/// Un compte lié **en devise** (compte d'un prestataire de paiement) est refusé en
+/// `ACCOUNT_IN_FOREIGN_CURRENCY`, avant toute écriture (#1292) : cette saisie n'écrit
+/// qu'en CHF, l'écran des soldes de départ accepte les devises.
+///
 /// ⚠️ Contrat : la transaction n'a fait que des lectures **verrouillantes**
 /// avant cet appel (AC-10 ; voir `create_opening_complement_in_tx`).
 async fn post_opening_entry_in_tx(
@@ -1303,6 +1307,14 @@ async fn post_opening_entry_in_tx(
     journal_account_id: i64,
     request: &OpeningRequest,
 ) -> Result<JournalEntryWithLines, AppError> {
+    if let Some(Some(currency)) =
+        accounts::currency_in_share_mode(tx, current_user.company_id, journal_account_id).await?
+    {
+        return Err(AppError::OpeningBalanceInForeignCurrency {
+            account_id: journal_account_id,
+            currency,
+        });
+    }
     Ok(opening_complement::create_opening_complement_in_tx(
         tx,
         current_user.company_id,
@@ -1759,7 +1771,8 @@ async fn create_once(
 /// d'une autre société, archivé) → `409 BANK_ACCOUNT_CLOSED` → `412
 /// BANK_ACCOUNT_NOT_CONFIGURED` (aucun compte lié) → `400
 /// BANK_ACCOUNT_LEDGER_IS_CLAIM_ACCOUNT` (compte lié = compte de créance
-/// désigné, revue P1 E-2) → refus du complément (`OPENING_COMPLEMENT_*`, tels
+/// désigné, revue P1 E-2) → `400 ACCOUNT_IN_FOREIGN_CURRENCY` (compte lié tenu en
+/// devise, #1292) → refus du complément (`OPENING_COMPLEMENT_*`, tels
 /// quels — dont `ACCOUNT_INVALID` et `NOT_BALANCE_ACCOUNT` pour un compte lié
 /// devenu inactif, non imputable ou retypé, que le lien tolère ; et
 /// `LATER_FISCAL_YEAR_CLOSED` de `create_in_tx`). Trace
@@ -2172,6 +2185,7 @@ async fn update_once(
 /// (Comptable+).
 ///
 /// AC#8 : refus 412 BANK_ACCOUNT_HAS_TRANSACTIONS si transactions existent.
+/// #2347 : refus 412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES si un lot est en cours.
 /// AC#9 : refus 412 BANK_ACCOUNT_CANNOT_ARCHIVE_PRIMARY si primary + autres.
 /// AC#10 : autorisé pour primary unique (cas dégénéré).
 ///
@@ -2229,9 +2243,9 @@ pub async fn archive_bank_account(
     Ok(Json(updated))
 }
 
-/// Une tentative de l'archivage : sentinelle `companies`, gardes « fonds »
-/// (transactions ; principal, sous le `FOR UPDATE` de la ligne pris par
-/// `primary_flag_locked_in_tx` ; autres comptes actifs), puis `UPDATE` du
+/// Une tentative de l'archivage : sentinelle `companies`, `FOR UPDATE` de la
+/// ligne (`primary_flag_locked_in_tx`), gardes « fonds » (transactions ; lots de
+/// paiement en cours, #2347 ; principal et autres comptes actifs), puis `UPDATE` du
 /// compte (`archive_for_company`, qui redemande le verrou), trace — conclusion par
 /// [`conclure`] (`rollback` explicite sur refus).
 ///
@@ -2256,6 +2270,16 @@ async fn archive_once(
         // fermée par la revérification de l'import et du lot (Story 29-4).
         bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
+        // `is_primary` lu sous le `FOR UPDATE` de la ligne (Story 29-4b, R-2).
+        // Compte absent ou archivé entre-temps : 404, le refus même
+        // qu'`archive_for_company` aurait rendu sur la même ligne. AVANT les
+        // décomptes (#2347) : la vue de la transaction naît au premier d'entre
+        // eux, donc après avoir attendu l'import ou le lot en cours d'écriture.
+        let was_primary =
+            bank_accounts::primary_flag_locked_in_tx(&mut tx, current_user.company_id, id)
+                .await?
+                .ok_or(AppError::BankAccountNotFound)?;
+
         // Guard transactions (AC#8) — DANS la tx, après sentinel lock.
         let tx_count = bank_accounts::count_transactions_for_bank_account(
             &mut tx,
@@ -2269,14 +2293,16 @@ async fn archive_once(
             });
         }
 
-        // Guard primary + autres comptes actifs (AC#9 / AC#10) — DANS la tx, sur
-        // `is_primary` lu sous le `FOR UPDATE` de la ligne (Story 29-4b, R-2).
-        // Compte absent ou archivé entre-temps : 404, le refus même
-        // qu'`archive_for_company` aurait rendu sur la même ligne.
-        let was_primary =
-            bank_accounts::primary_flag_locked_in_tx(&mut tx, current_user.company_id, id)
-                .await?
-                .ok_or(AppError::BankAccountNotFound)?;
+        // #2347 — un lot en cours ne se confirme plus sans son compte : le même
+        // refus que la clôture.
+        let batch_count =
+            bank_accounts::count_open_payment_batches_in_tx(&mut tx, current_user.company_id, id)
+                .await?;
+        if batch_count > 0 {
+            return Err(AppError::BankAccountHasOpenPaymentBatches { batch_count });
+        }
+
+        // Guard primary + autres comptes actifs (AC#9 / AC#10) — DANS la tx.
         if was_primary {
             let others =
                 bank_accounts::count_other_active_for_company(&mut tx, current_user.company_id, id)

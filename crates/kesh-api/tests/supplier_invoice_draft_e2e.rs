@@ -2252,7 +2252,7 @@ async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_completion(pool: M
 }
 
 /// Un `vatRate` en **nombre** JSON n'atteint pas le contrôle : l'extracteur le
-/// refuse en `422` (`serde-str`), rien n'est écrit. Fige le comportement actuel.
+/// refuse en `400 VALIDATION_ERROR` (`serde-str`, #2156), rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
     let c = setup(&pool).await;
@@ -2268,7 +2268,9 @@ async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 422);
+    assert_eq!(resp.status().as_u16(), 400);
+    let e: Value = resp.json().await.unwrap();
+    assert_eq!(e["error"]["code"], "VALIDATION_ERROR", "{e}");
     assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
 }
 
@@ -2472,6 +2474,24 @@ async fn the_exact_caps_are_accepted(pool: MySqlPool) {
     }
 }
 
+/// #2212 — la base déclarée au-delà de 10^12 : un refus qui nomme la ligne, sur les
+/// quatre chemins ; la valeur limite passe cette borne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_declared_base_above_the_cap_names_its_line(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let avec_base = |base: &str| {
+        let mut l = ligne(&c, "1", "81.00", "0");
+        l["declaredBaseAmount"] = json!(base);
+        vec![ligne(&c, "1", "10", "0"), l]
+    };
+    let message = "Ligne 2 : base déclarée trop élevée";
+    let r = quatre_chemins(&pool, &c, "FB", avec_base("1000000000000.01")).await;
+    assert_refus_partout(&r, message);
+    let limite = corps_lignes(&c, "FB-limite", avec_base("1000000000000"));
+    let (_, b) = post(&c, "/api/v1/supplier-invoices", limite).await;
+    assert_ne!(b["error"]["message"], message, "{b}");
+}
+
 /// AC3 — le maximum de `Decimal` en quantité et en prix : 400, jamais un arrêt
 /// du processus (le serveur répond encore ensuite).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -2556,18 +2576,124 @@ async fn the_scale_of_line_two_is_judged_before_the_cap_of_line_one(pool: MySqlP
     );
 }
 
-/// AC4 — un prix nul : la route l'accepte, le dépôt le refuse (409, existant,
-/// non changé par la 111-1).
+/// AC4, #2337 — trois causes qui rendaient le même « Transition d'état interdite » :
+/// un prix nul, un contact qui n'est plus fournisseur, un compte analytique archivé.
+/// Un code et un message chacune, à la création, à la modification, à la complétion d'un
+/// document et à la validation ; rien ne s'écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn a_zero_price_is_still_refused_by_the_repository(pool: MySqlPool) {
+async fn each_refusal_names_its_cause(pool: MySqlPool) {
     let c = setup(&pool).await;
-    let (s, e) = post(
-        &c,
-        "/api/v1/supplier-invoices",
-        corps_lignes(&c, "FN", vec![ligne(&c, "1", "0", "0")]),
+    let refus = |s: u16, e: &Value, attendu: &str, details: Value, extrait: &str| {
+        assert_eq!((s, code(e)), (409, attendu), "{e}");
+        assert_eq!(e["error"]["details"], details, "{e}");
+        let message = e["error"]["message"].as_str().unwrap();
+        assert!(message.contains(extrait), "{message}");
+    };
+    // Création, modification du brouillon et complétion d'un document : le même corps.
+    let doc = document(&pool, c.seeded.company_id, "causes", None).await;
+    let brouillon = creer(&c, "FB", "10.00").await;
+    let saisies = |corps: Value| {
+        let mut modifie = corps.clone();
+        modifie["version"] = brouillon["version"].clone();
+        [
+            (
+                reqwest::Method::POST,
+                "/api/v1/supplier-invoices".to_string(),
+                corps.clone(),
+            ),
+            (
+                reqwest::Method::PUT,
+                format!("/api/v1/supplier-invoices/{}", brouillon["id"]),
+                modifie,
+            ),
+            (
+                reqwest::Method::POST,
+                format!("/api/v1/imported-supplier-invoices/{doc}/complete"),
+                corps,
+            ),
+        ]
+    };
+    let jeton = c.admin.clone();
+    let lignes = vec![ligne(&c, "1", "10", "0"), ligne(&c, "1", "0", "0")];
+    for (methode, chemin, corps) in saisies(corps_lignes(&c, "FN", lignes)) {
+        let (s, e) = envoyer(&c, methode, &chemin, &jeton, Some(corps)).await;
+        refus(
+            s,
+            &e,
+            "SUPPLIER_INVOICE_LINE_NOT_POSITIVE",
+            json!({ "line": 2 }),
+            "Ligne",
+        );
+    }
+
+    let projet = i64::try_from(
+        sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, 'P1', 'P1')")
+            .bind(c.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id(),
     )
-    .await;
-    assert_eq!((s, code(&e)), (409, "ILLEGAL_STATE_TRANSITION"), "{e}");
+    .unwrap();
+    let mut avec_projet = corps(&c, "FP", "10.00");
+    avec_projet["projectId"] = json!(projet);
+    let (s, a_valider) = post(&c, "/api/v1/supplier-invoices", avec_projet.clone()).await;
+    assert_eq!(s, 201, "{a_valider}");
+    let validation = || {
+        (
+            reqwest::Method::POST,
+            format!("/api/v1/supplier-invoices/{}/validate", a_valider["id"]),
+            json!({ "version": a_valider["version"] }),
+        )
+    };
+
+    sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    avec_projet["supplierInvoiceNumber"] = json!("FP-2");
+    for (methode, chemin, corps) in saisies(avec_projet).into_iter().chain([validation()]) {
+        let (s, e) = envoyer(&c, methode, &chemin, &jeton, Some(corps)).await;
+        refus(
+            s,
+            &e,
+            "PROJECT_ARCHIVED",
+            json!({ "projectId": projet }),
+            "archivé",
+        );
+    }
+
+    sqlx::query("UPDATE projects SET archived = FALSE WHERE id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE contacts SET is_supplier = FALSE WHERE id = ?")
+        .bind(c.f.supplier_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (methode, chemin, corps) in saisies(corps(&c, "FP-3", "10.00"))
+        .into_iter()
+        .chain([validation()])
+    {
+        let (s, e) = envoyer(&c, methode, &chemin, &jeton, Some(corps)).await;
+        refus(
+            s,
+            &e,
+            "SUPPLIER_INVOICE_CONTACT_NOT_SUPPLIER",
+            json!({ "contactId": c.f.supplier_id }),
+            "pas un fournisseur",
+        );
+    }
+    let ecritures: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+            .bind(c.seeded.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(ecritures, 0, "un refus n'écrit rien");
 }
 
 /// AC4 — le centime se juge ligne par ligne : ligne 1 hors centime et ligne 2 à

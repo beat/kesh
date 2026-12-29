@@ -47,7 +47,6 @@
 
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -59,6 +58,7 @@ use kesh_import::stripe::StripeCsvError;
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::CorpsBrut;
 use crate::middleware::auth::CurrentUser;
 use crate::provider_download::{
     JobHandle, JobView, Window, check_period, effective_to, period_windows, spawn_job,
@@ -98,14 +98,12 @@ pub struct StripeDownloadResult {
 pub async fn create(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    body: Bytes,
+    CorpsBrut(body): CorpsBrut,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
     if current_user.api_key_id.is_some() {
         return Err(AppError::ApiKeyOperationForbidden);
     }
-    let request: DownloadRequest = serde_json::from_slice(&body).map_err(|_| {
-        AppError::Validation("corps attendu : { account, from, to } (dates AAAA-MM-JJ)".into())
-    })?;
+    let request: DownloadRequest = crate::extractors::lire_corps(&body)?;
     let account = request.account.trim().to_string();
     if account.is_empty() {
         return Err(AppError::Validation("champ `account` manquant".into()));

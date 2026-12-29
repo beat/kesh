@@ -6,7 +6,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args?.names ? `${key} : ${args.names}` : key,
 }));
 
-import { numberFormatWarnings } from './number-format-warnings';
+import { numberFormatWarnings, qrRefusedChars } from './number-format-warnings';
 
 const K = 'invoices-format-warn-';
 const year = (name: string, startDate: string, status: 'Open' | 'Closed' = 'Open') => ({
@@ -17,6 +17,18 @@ const year = (name: string, startDate: string, status: 'Open' | 'Closed' = 'Open
 const Y2026 = year('2026', '2026-01-01');
 const court = year('2026 bis', '2026-07-01');
 const facture = { qr: true };
+
+describe('qrRefusedChars (#952)', () => {
+	it.each([
+		['Müller & Söhne — « Łódź »', []],
+		['Rene\u0301', []],
+		['東京 東', ['東', '京']],
+		['A\u200BB', ['U+200B']],
+		['un…', ['…']],
+	])('%s', (texte, attendu) => {
+		expect(qrRefusedChars(texte)).toEqual(attendu);
+	});
+});
 
 describe('numberFormatWarnings', () => {
 	it('le format par défaut, des exercices ordinaires : aucun avis', () => {

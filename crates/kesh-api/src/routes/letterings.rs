@@ -33,9 +33,9 @@
 //! (Story 32-4a) ; `get_lettering` et `get_lettering_proposals`, qu'aucun outil
 //! MCP ne sert, restent ici (C-32-4a-1).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +49,7 @@ use kesh_db::repositories::letterings::{
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::services::acces::ContexteAcces;

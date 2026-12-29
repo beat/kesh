@@ -21,13 +21,16 @@ export const CLASSE_LISTE =
 	'absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-border bg-popover shadow-md';
 
 /**
- * Le même cadre, sans défilement : il porte la liste défilante **et**, sous elle, l'avis d'une
- * liste coupée, visible dès l'ouverture (#998).
+ * Le même cadre, sans défilement : la liste défile à l'intérieur. La liste des comptes est entière
+ * (#998) : le cadre ne porte plus d'avis de liste coupée.
  */
 export const CLASSE_CADRE = 'absolute z-20 mt-1 w-full rounded-md border border-border bg-popover shadow-md';
 
 /** Option désignée au clavier — la seule qu'*Entrée* choisit. */
 export const CLASSE_DESIGNEE = 'bg-primary text-primary-foreground';
+
+/** Le compte que porte le champ : marqué sans être désigné (#998). */
+export const CLASSE_CHOISIE = 'font-semibold';
 
 /**
  * Survol à la souris d'une option **non désignée** — un retour de pointeur, non

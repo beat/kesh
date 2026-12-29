@@ -167,6 +167,16 @@
 		return d.setting === null ? d.notices.filter((n) => n.code !== 'VAT_CALENDAR_YEAR_NOT_SET') : d.notices;
 	}
 
+	/** #2262 : des comptes de produits soldés en fin d'exercice, dans une année sans vente codée. */
+	function chiffreNonFiable(d: VatCalendar): boolean {
+		return d.notices.some((n) => n.code === 'VAT_CALENDAR_TURNOVER_UNRELIABLE');
+	}
+
+	/** #2262 : au taux de la dette fiscale nette et au forfait, les ventes s'écrivent TVA comprise. */
+	function compteTvaComprise(d: VatCalendar): boolean {
+		return d.setting?.method === 'net_tax_rate' || d.setting?.method === 'flat_rate';
+	}
+
 	function date(d: string | null | undefined): string {
 		return d ? formatSwissDate(d) : '—';
 	}
@@ -255,7 +265,8 @@
 					{#each noticesAffichees(d) as n, i (i)}
 						<li
 							class="rounded border p-2 text-sm {n.code === 'VAT_CALENDAR_THRESHOLD_REACHED' ||
-							n.code === 'VAT_CALENDAR_BELOW_THRESHOLD'
+							n.code === 'VAT_CALENDAR_BELOW_THRESHOLD' ||
+							n.code === 'VAT_CALENDAR_TURNOVER_UNRELIABLE'
 								? 'border-warning bg-warning-soft'
 								: 'border-info bg-muted'}"
 							role="status"
@@ -513,16 +524,31 @@
 							threshold: formatReportAmount(d.turnover.threshold),
 						})}
 					</p>
-				{:else}
+				{:else if !chiffreNonFiable(d)}
 					<p data-testid="vat-calendar-turnover-none">
 						{i18nMsg('vat-calendar-turnover-none', 'Aucun chiffre d’affaires lu pour cette année.')}
 					</p>
 				{/if}
-				<p class="text-muted-foreground text-sm">
-					{i18nMsg(
-						'vat-calendar-threshold-disclaimer',
-						'Chiffre approché, hors TVA, prestations exclues non comptées : il ne remplace pas votre propre calcul (art. 10 LTVA).',
-					)}
+				{#if chiffreNonFiable(d)}
+					<p class="font-medium" data-testid="vat-calendar-turnover-unreliable">
+						{i18nMsg(
+							'vat-calendar-turnover-unreliable',
+							'Ce chiffre n’est pas fiable : des comptes de produits ont été soldés en fin d’exercice.',
+						)}
+					</p>
+				{/if}
+				<p class="text-muted-foreground text-sm" data-testid="vat-calendar-threshold-disclaimer">
+					{#if compteTvaComprise(d)}
+						{i18nMsg(
+							'vat-calendar-threshold-disclaimer-vat-included',
+							'Chiffre approché, TVA comprise au taux de la dette fiscale nette et au taux forfaitaire, prestations exclues non comptées : la loi compte hors TVA, le chiffre déterminant est donc plus bas. Il ne remplace pas votre propre calcul (art. 10 LTVA).',
+						)}
+					{:else}
+						{i18nMsg(
+							'vat-calendar-threshold-disclaimer',
+							'Chiffre approché, hors TVA, prestations exclues non comptées : il ne remplace pas votre propre calcul (art. 10 LTVA).',
+						)}
+					{/if}
 				</p>
 			</section>
 		</div>

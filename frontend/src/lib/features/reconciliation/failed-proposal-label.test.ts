@@ -212,7 +212,7 @@ describe('failedProposalLabel', () => {
 			const label = failedProposalLabel(code, { line: 3, reason: 'deferred_document' });
 			expect(calls).toEqual(['reconciliation-failed-vat-deferred-document']);
 			expect(label).toBe(valeurFr('reconciliation-failed-vat-deferred-document'));
-			expect(label).toContain('dernier jour de la dernière année en méthode effective');
+			expect(label).toContain('ne la payez pas une seconde fois');
 			calls.length = 0;
 			failedProposalLabel(code, { line: 3 });
 			expect(calls).toEqual([ordinaire]);

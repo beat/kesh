@@ -95,7 +95,7 @@ async function choisirCompte(
 ) {
 	const rang = await findByTestId(`split-row-${ligne}`);
 	const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-	await fireEvent.focus(champ);
+	await fireEvent.click(champ);
 	const options = await waitFor(() => {
 		const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));
 		expect(o.length).toBeGreaterThan(0);
@@ -355,7 +355,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 	async function optionsDeLigne(r: Rendu, ligne: number): Promise<HTMLElement[]> {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		return waitFor(() => {
 			const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));
 			expect(o.length).toBeGreaterThan(0);
@@ -366,7 +366,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 	async function choisir(r: Rendu, ligne: number, numero: string) {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const champ = rang.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		// Saisir le numéro : le libellé d'un compte déjà choisi filtrerait la liste.
 		await fireEvent.input(champ, { target: { value: numero } });
 		const option = (await optionsDeLigne(r, ligne)).find((o) => o.textContent?.includes(numero));
@@ -516,7 +516,7 @@ describe('TransactionSplitModal — compte retiré de la sélection (Story 35-7,
 	async function choisir(r: Rendu, ligne: number, numero: string) {
 		const rang = await r.findByTestId(`split-row-${ligne}`);
 		const c = await champ(r, ligne);
-		await fireEvent.focus(c);
+		await fireEvent.click(c);
 		await fireEvent.input(c, { target: { value: numero } });
 		const options = await waitFor(() => {
 			const o = Array.from(rang.querySelectorAll<HTMLElement>('[role="option"]'));
@@ -865,5 +865,31 @@ describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #13
 		});
 		const msg = await findByTestId('split-client-error');
 		expect(msg.textContent).toContain('description trop longue (max 200)');
+	});
+});
+
+// #1181 — les lignes seules défilent : le bouton et les messages restent hors du cadre.
+describe('beaucoup de lignes (#1181)', () => {
+	it('le cadre défilant porte le tableau, non le bouton ni l’indicateur ; une ligne ajoutée y vient en vue', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			props: {
+				open: true,
+				onOpenChange: vi.fn(),
+				bankAccountId: 17,
+				proposal: makeProposal(),
+				accounts: makeAccounts(),
+				bankLedgerAccountId: 1020,
+				onSuccess: vi.fn(),
+			},
+		});
+		const cadre = await findByTestId('split-lines-frame');
+		expect(cadre.className).toMatch(/overflow-y-auto/);
+		expect(cadre.contains(await findByTestId('split-lines-table'))).toBe(true);
+		for (const id of ['split-submit', 'split-balance-indicator', 'split-client-error', 'split-add-line']) {
+			expect(cadre.contains(await findByTestId(id)), id).toBe(false);
+		}
+		Object.defineProperty(cadre, 'scrollHeight', { value: 777 });
+		await fireEvent.click(await findByTestId('split-add-line'));
+		await waitFor(() => expect(cadre.scrollTop).toBe(777));
 	});
 });

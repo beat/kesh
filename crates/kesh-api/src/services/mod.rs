@@ -170,23 +170,21 @@
 //!    `letterings::{document_group_frozen_by_periods, lines_in_open_period,
 //!    open_period_rule, books_locked_through}`,
 //!    `journal_entries::{reversal_blocker, reversal_blockers, reversed_by,
-//!    document_owners}`, `fiscal_years::{has_open_covering_date,
-//!    find_later_closed}`, `supplier_invoices::{get_settlement_view_in_tx,
+//!    document_owners}`, `fiscal_years::find_later_closed`, `supplier_invoices::{get_settlement_view_in_tx,
 //!    fetch_lines, supplier_settlement_cancel_blocker,
 //!    supplier_invoice_cancel_blocker, in_generated_batch}`,
 //!    `payment_batches::last_confirmed_batch_for_invoice`,
 //!    `imported_supplier_invoices::find_by_supplier_invoice_id_scoped`, les aides
 //!    pures de `util::search` et `invoices::push_where_clauses`), textes SQL en
 //!    `const` et les deux macros SQL (`invoice_columns!`, `line_ttc_sql!`)
-//!    compris — soixante éléments : les cinquante-neuf du relevé de la 32-4b,
+//!    compris — cinquante-neuf éléments : les cinquante-neuf du relevé de la 32-4b,
 //!    plus `get_settlement_view_in_tx`, extraite de `get_settlement_view` par la
-//!    Story 34-8 (#938), qui en reprend les lectures sans en ajouter —, **aucune** écriture, aucun
+//!    Story 34-8 (#938), qui en reprend les lectures sans en ajouter, moins
+//!    `has_open_covering_date`, retirée (#1759) —, **aucune** écriture, aucun
 //!    `get_or_create`, aucun `FOR UPDATE` ni verrou partagé (⚠️ **Story 63-1** : les
 //!    motifs d'annulation de la fiche se lisent sous `OriginDate` — la queue
 //!    commune y lit, par une lecture ordinaire de son propre texte SQL, la borne
-//!    `companies.books_locked_through`, rang `PeriodLocked`, au lieu de
-//!    `fiscal_years::has_open_covering_date`, rang 5, que ces services
-//!    n'atteignent plus ; le périmètre reste lecture seule). Établi par lecture
+//!    `companies.books_locked_through`, rang `PeriodLocked` ; le périmètre reste lecture seule). Établi par lecture
 //!    statique (relevé de l'AC14 de la 32-4b, sur le code des fichiers de
 //!    dépôts tronqué à leurs tests, commentaires écartés) ; confirmé à
 //!    l'exécution, sur les branches que ses fixtures exercent, par

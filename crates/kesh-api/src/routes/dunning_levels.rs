@@ -4,9 +4,9 @@
 //! sentinel lock + audit dans la même tx, verrou optimiste. GET ouvert à tous les
 //! rôles authentifiés. Bornes frais 0..10'000 (scale 2), délai ≥ 0.
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, company_dunning_settings, 
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 

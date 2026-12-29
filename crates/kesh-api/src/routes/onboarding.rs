@@ -19,8 +19,8 @@
 //! d'API) ; seule `GET state` est lue par tout rôle. Les gardes d'étape
 //! ci-dessus sont des états, la garde de groupe un droit.
 
+use axum::Extension;
 use axum::extract::State;
-use axum::{Extension, Json};
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -45,6 +45,7 @@ use crate::AppState;
 use crate::audit::AuditActor;
 use crate::dates_recues::borner;
 use crate::errors::{AppError, t};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 /// P1-H1: Helper for graceful transaction rollback

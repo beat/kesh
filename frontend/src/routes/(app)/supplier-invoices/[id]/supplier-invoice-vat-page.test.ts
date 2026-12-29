@@ -43,6 +43,9 @@ vi.mock('$lib/features/supplier-invoices/supplier-invoices.api', () => ({
 	unvalidateSupplierInvoice: vi.fn(),
 	deleteSupplierInvoice: vi.fn(),
 }));
+vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
+	listPaymentBatches: vi.fn(async () => ({ items: [], total: 0 })),
+}));
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: vi.fn(async () => []) }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn(async () => []) }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));

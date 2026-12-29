@@ -2075,6 +2075,7 @@ const ATTENDU = {
 	// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, recompté par la garde.
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
+	// #1763 : − 2 = **6758** — trois messages du changement de taux en deux appels retirés, un ajouté ; relevé par la garde.
 	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
 	// Lot de solde 2C : + 4 (excédent du chiffre 235, montant trop grand ×2, motif trop long) = **6738**, relevé par la garde.
 	// Réunion de l'Epic 122 au-dessus de l'Epic 121 : 6761 + 4 = **6765**, relevé par la garde.
@@ -2139,7 +2140,21 @@ const ATTENDU = {
 	// phrases de la transition TVA) = **6830**, relevé par la garde.
 	// Relecture du lot 6G : + 2 (#2339, numéros au panneau de réévaluation), − 1 (« Effacer les filtres ») = **6831**, relevé par la garde.
 	// Réunion des lots de l’Epic 127 : les deux côtés gardés, 6828 + 1 + 3 = **6832**.
-	sitesTotal: 6832,
+	// Story 126-5 : + 5 (parent d'une autre classe, rôle de fonds propres à l'actif, groupe d'une autre classe,
+	// signe refusé par la QR-facture, description trop longue) = **6833**, relevé par la garde.
+	// Story 126-3 : + 9 (signes refusés par la banque 4, lot annulé qui retient 4, QR-IBAN sans référence 1) = 6837 ; revue : + 2 (contrôle en cours, libération) = **6839**, relevés par la garde.
+	// Réunion des lots de l’Epic 126 : les deux côtés gardés.
+	// Lot 6D de l’Epic 126 : + 5 (avis du compte lié, deux formes du virement déjà rapproché, deux avis des
+	// règles d’affectation) − 3 (`*-cancel-blocked-no-fiscal-year`, #1759) = 6830 ; relecture : + 4 (trois textes
+	// de confirmation d’un doublon, l’effet de *Délier*) = **6834**, relevé par la garde.
+	// Reprise de l'Epic 123 dans le lot 3B : les deux côtés gardés, 6808 − 2 = **6806**, relevé par la garde.
+	// Lot 3B (#2262) : 6806 → 6808 — l'échéancier dit un chiffre non fiable, et les
+	// montants TVA comprise en TDFN et au forfait.
+	// Reprise du lot 3B (points T1 à T6) : − 2 + 2, total inchangé.
+	// Reprise du lot 3B dans l’Epic 125.
+	// Reprise des Epics 123 à 125 (lot 3B) : total inchangé, **6850**.
+	// Reprise de l’Epic 126 dans l’Epic 127 : 6850 + 4 = **6854**.
+	sitesTotal: 6854,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2348,6 +2363,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'deferred-restored-side-purchase', 'deferred-restored-side-sale',
 		// La régularisation de transition contre-passée avec son règlement.
 		'transition-regularization-reversed', 'transition-to-reconfirm',
+		// #2257 — la pièce validée après la confirmation du passage au reçu.
+		'transition-to-reconfirm-validated',
 		// Story 87-8 : la facture validée hors inscription, ou dans une année non réglée.
 		'vat-status-not-registered', 'vat-status-year-not-set',
 		// Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
@@ -2369,6 +2386,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'code-unusable-expense',
 		'code-unusable-account',
 		'untaxed-part',
+		'untaxed-part-undecided',
 	],
 	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
 	'invoices-uncounted-': ['acquisition', 'vat-only'],

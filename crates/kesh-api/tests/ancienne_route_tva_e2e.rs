@@ -2,17 +2,13 @@
 //! `GET /api/v1/reports/vat` et `GET /api/v1/reports/vat/export?format=pdf` ne
 //! sont plus montées (changement de contrat de l'API, sans dépréciation).
 //!
-//! Deux montages, parce qu'une route absente ne répond pas pareil partout
-//! (C-6-7) :
-//!
-//! - (a) dossier statique inexistant : la route absente rend `404` ;
-//! - (b) dossier statique réel (l'image publiée sert l'application) : le repli
-//!   du routeur rend `200` `text/html` et la page de l'application — un client
-//!   de l'ancienne route doit lire le corps, non le seul code d'état.
+//! Deux montages : (a) dossier statique inexistant ; (b) dossier statique réel, comme
+//! l'image publiée. Une route absente de l'API rend `404 NOT_FOUND` en JSON aux deux
+//! (#2000) ; hors de `/api/`, le montage (b) rend toujours la page de l'application.
 //!
 //! Sonde positive aux deux montages : `GET /api/v1/vat-periods/{year}` rend
 //! `200` ou `409 VAT_FORM_UNAVAILABLE`, en `application/json` (le routeur est
-//! monté, et la sonde ne se laisse pas tromper par le repli HTML).
+//! monté).
 //! Fixtures fictives.
 
 mod common;
@@ -29,6 +25,9 @@ const RETIREES: [&str; 2] = [
     "/api/v1/reports/vat?fiscalYearId=1&periodStart=2025-01-01&periodEnd=2025-12-31",
     "/api/v1/reports/vat/export?format=pdf&fiscalYearId=1&periodStart=2025-01-01&periodEnd=2025-12-31",
 ];
+
+/// D'autres chemins de l'API qui ne sont pas montés, et la racine de l'API.
+const ABSENTES: [&str; 4] = ["/api", "/api/", "/api/v1/inexistante", "/api/v2/users"];
 
 /// La sonde positive : une route du décompte qui, elle, est montée.
 const SONDE: &str = "/api/v1/vat-periods/2025";
@@ -104,33 +103,47 @@ async fn l_ancien_rapport_de_tva_n_est_plus_servi(pool: MySqlPool) {
         common::create_key_via_http(&c.client, &c.base_url, &c.admin, "lecture", "read").await;
     let porteurs = [("session", c.admin.as_str()), ("clé d'API", cle.as_str())];
 
-    // (a) Sans dossier statique : 404.
-    for (qui, bearer) in porteurs {
-        for route in RETIREES {
-            let r = get_brut(&c, &c.base_url, bearer, route).await;
-            assert_eq!(r.statut, 404, "(a) {qui} {route}");
-        }
-        sonde_positive(&c, &c.base_url, bearer, &format!("(a) {qui}")).await;
-    }
-
-    // (b) Dossier statique réel : le repli rend la page de l'application.
     let statique = static_dir();
     let base_b = servir_avec_statique(&pool, statique.path()).await;
-    for (qui, bearer) in porteurs {
-        for route in RETIREES {
-            let r = get_brut(&c, &base_b, bearer, route).await;
-            assert_eq!(r.statut, 200, "(b) {qui} {route}");
-            assert!(
-                r.type_contenu.starts_with("text/html"),
-                "(b) {qui} {route} : {}",
-                r.type_contenu
-            );
-            assert_eq!(
-                r.corps,
-                INDEX_HTML.as_bytes(),
-                "(b) {qui} {route} : le corps est la page de l'application"
-            );
+    for (montage, base) in [("(a)", c.base_url.as_str()), ("(b)", base_b.as_str())] {
+        for (qui, bearer) in porteurs {
+            for route in RETIREES.into_iter().chain(ABSENTES) {
+                let r = get_brut(&c, base, bearer, route).await;
+                absente(&r, &format!("{montage} {qui} {route}"));
+            }
+            sonde_positive(&c, base, bearer, &format!("{montage} {qui}")).await;
         }
-        sonde_positive(&c, &base_b, bearer, &format!("(b) {qui}")).await;
     }
+
+    // Tout verbe, sans jeton : la même réponse, et non le `405` du dossier statique.
+    let r = c
+        .client
+        .post(format!("{base_b}/api/v1/inexistante"))
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+    let corps: serde_json::Value = r.json().await.unwrap();
+    assert_eq!(corps["error"]["code"], "NOT_FOUND", "{corps}");
+
+    // Hors de l'API, le repli rend toujours la page de l'application.
+    for page in ["/invoices/12", "/apiculture", "/health/inexistante"] {
+        let r = get_brut(&c, &base_b, &c.admin, page).await;
+        assert_eq!(r.statut, 200, "{page}");
+        assert!(r.type_contenu.starts_with("text/html"), "{page}");
+        assert_eq!(r.corps, INDEX_HTML.as_bytes(), "{page}");
+    }
+}
+
+/// Une route absente : `404 NOT_FOUND`, en JSON.
+fn absente(r: &Brute, ou: &str) {
+    assert_eq!(r.statut, 404, "{ou}");
+    assert!(
+        r.type_contenu.starts_with("application/json"),
+        "{ou} : {}",
+        r.type_contenu
+    );
+    let corps: serde_json::Value = serde_json::from_slice(&r.corps).expect("JSON");
+    assert_eq!(corps["error"]["code"], "NOT_FOUND", "{ou} : {corps}");
 }

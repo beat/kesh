@@ -2119,9 +2119,9 @@ development_status:
 
   # Epic 123 — Nos défauts, vague 3 : session, TVA, audit, rapprochement, comptes, messages et sauvegarde ; sans migration ;
   # une release après l'Epic 122, sur lequel il est posé ; fichier epic-123-session-tva-audit-et-sauvegarde.md
-  epic-123: in-progress  # sept stories réunies sur huit, 28 issues corrigées ; quatre changements d'API à accepter (#1057, #1291 et #1380, #954 deux fois) ; gate et E2E complets à jouer
+  epic-123: in-progress  # sept stories réunies sur huit, 28 issues corrigées ; quatre changements d'API acceptés (#1057, #1291 et #1380, #954 deux fois) ; gate et E2E complets à jouer
   123-1-session-et-requetes: review
-  123-2-tva-transitions-et-changements: in-progress
+  123-2-tva-transitions-et-changements: review
   123-3-tva-courses-et-bornes: review
   123-4-audit-et-serveur-mcp: review
   123-5-rapprochement: review

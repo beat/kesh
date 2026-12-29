@@ -34,8 +34,8 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
+use axum::Extension;
 use axum::extract::{Query, State};
-use axum::{Extension, Json};
 use kesh_db::entities::BankAccount;
 use kesh_db::errors::DbError;
 use kesh_db::repositories::bank_accounts::{BASE_CURRENCY, PayoutDestination as DestinationFacts};
@@ -51,7 +51,7 @@ use sqlx::MySql;
 
 use super::contrepartie_tva::remplir_vat_revue;
 use super::provider_accept::{
-    self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
+    self, AcceptBody, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     ProviderAcceptResponse, ProviderAccepted, ProviderEntry, Refusal, ReviewQuery, ReviewResponse,
     SameAmountReceivedView, accept_common, check_counterparty, db_refusal, mark_reconciled,
     rejudge_writing, stale, write_provider_entry,
@@ -59,6 +59,7 @@ use super::provider_accept::{
 use super::reconciliation::{FailedProposal, closed_account_failed};
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 // ---------------------------------------------------------------------------
@@ -550,7 +551,7 @@ fn payout_destinations(
 pub async fn accept_proposals(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    AcceptBodyExtractor(body): AcceptBodyExtractor<StripeProposal>,
+    Json(body): Json<AcceptBody<StripeProposal>>,
 ) -> Result<Json<ProviderAcceptResponse>, AppError> {
     // Les comptes de versement réglés, lus avant les verrous : verrouillés
     // avec les comptes des transactions (un compte inconnu rend 404 au pré-vol).

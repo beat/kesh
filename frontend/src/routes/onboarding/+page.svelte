@@ -13,8 +13,8 @@
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { accountIdsWithRole, withCurrentAccount } from '$lib/features/accounts/account-options';
 	import {
-		BANK_ACCOUNT_DESCRIPTION_MAX,
 		bankAccountName,
+		descriptionTooLongMessage,
 		linkableLedgerAccounts,
 		preselectedBankLedgerId,
 	} from '$lib/features/bank-accounts/format';
@@ -593,6 +593,12 @@
 			toast.error(msg('onboarding-bank-required', 'Nom de banque et IBAN sont obligatoires'));
 			return;
 		}
+		// #1005 : la borne se dit, la saisie reste ; un `maxlength` coupait un texte collé.
+		const tropLongue = descriptionTooLongMessage(bankDescription);
+		if (tropLongue !== null) {
+			toast.error(tropLongue);
+			return;
+		}
 		// Story 36-17 (D3) : posé AVANT l'étape bancaire, pour qu'aucun instant de l'étape 7
 		// ne rende l'écran de reprise avant la finalisation.
 		finalizing = true;
@@ -963,7 +969,6 @@
 			<Input
 				id="bank-description"
 				bind:value={bankDescription}
-				maxlength={BANK_ACCOUNT_DESCRIPTION_MAX}
 				disabled={bankStoredState !== 'ready'}
 				aria-describedby="bank-description-help"
 			/>

@@ -539,6 +539,57 @@ async fn t23_annee_non_reglee_et_seuil(pool: MySqlPool) {
     assert!(!n["message"].as_str().unwrap().is_empty());
 }
 
+/// #2262 — produits de 120 000 soldés le dernier jour de l'exercice, sans vente
+/// codée : aucun chiffre lisible, et l'avis le dit. Tant que l'écriture du dernier
+/// jour ne solde pas les produits, le chiffre reste lu, sans cet avis.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn t23d_produits_soldes_en_fin_d_exercice(pool: MySqlPool) {
+    let m = monter(&pool, "2033-01-10T08:00:00Z", &[]).await;
+    let cid = m.c.seeded.company_id;
+    let (produit, bilan) = (m.c.seeded.accounts["3000"], m.c.seeded.accounts["1100"]);
+    let fy: i64 = sqlx::query_scalar(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice fictif', '2032-01-01', '2032-12-31', 'Open') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // Une vente au 31.12, et un virement qui laisse 20 000 aux produits.
+    produit_sql(&pool, cid, fy, produit, bilan, "2032-12-31", "120000.00").await;
+    produit_sql(&pool, cid, fy, bilan, produit, "2032-12-31", "100000.00").await;
+    let b = echeancier(&m.c, 2032).await;
+    assert_eq!(b["turnover"]["amount"], "20000.00");
+    assert_eq!(codes(&b), Vec::<String>::new(), "{b}");
+    // Le reste soldé : zéro partout, et l'avis.
+    produit_sql(&pool, cid, fy, bilan, produit, "2032-12-31", "20000.00").await;
+    let b = echeancier(&m.c, 2032).await;
+    assert_eq!(b["turnover"], Value::Null);
+    assert_eq!(
+        codes(&b),
+        vec!["VAT_CALENDAR_TURNOVER_UNRELIABLE".to_string()]
+    );
+    let avis = b["notices"][0]["message"]
+        .as_str()
+        .unwrap()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert!(avis.contains("31.12.2032"), "{avis}");
+    assert!(avis.contains("ce chiffre n’est pas fiable"), "{avis}");
+    // Une vente codée dans l'année : le chiffre se lit sur les codes, sans avis.
+    poser_sql(
+        &m.c,
+        d(2032, 3, 10),
+        &[
+            (bilan, "1000", "0", None),
+            (produit, "0", "1000", Some((m.normal, "base", 1))),
+        ],
+    )
+    .await;
+    let b = echeancier(&m.c, 2032).await;
+    assert_eq!(b["turnover"]["basis"], "vat_codes", "{b}");
+    assert!(!codes(&b).contains(&"VAT_CALENDAR_TURNOVER_UNRELIABLE".to_string()));
+}
+
 /// Revue de code P1 (M1) — inscrite, année 2032 non réglée, aucun exercice ne
 /// la couvre (fin supposée au 31.12) : la notice de la périodicité supposée
 /// nomme la fin supposée (jamais une place vide) et la périodicité supposée.

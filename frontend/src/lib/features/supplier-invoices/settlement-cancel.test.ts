@@ -25,7 +25,6 @@ describe("motifs d’annulation d’un règlement fournisseur", () => {
       "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
       "MATCHED_BANK_TRANSACTION",
       "ACCOUNT_ARCHIVED",
-      "FISCAL_YEAR_INVALID",
     ] as const) {
       expect(supplierSettlementCancelMessage(c, "1000")).toBe(
         settlementCancelTailMessage(c, "1000"),

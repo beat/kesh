@@ -235,7 +235,7 @@ impl JournalReportQuery {
 ///
 /// Le champ `format` est `Option<String>` (pas `enum`) — la validation est faite
 /// handler-side via [`validate_format`] qui retourne `AppError::Validation` 400
-/// (cohérent JSON, évite le 422 Axum sur deserialization enum failure — Pass 1 BH-H2).
+/// (cohérent JSON — Pass 1 BH-H2).
 /// Le champ `journal` est ignoré par les 3 premiers rapports (pattern Story 9-1).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -12,12 +12,16 @@ import type {
 	VatRateResponse,
 	NewVatRatePayload,
 	UpdateVatRatePayload,
+	ChangeVatRatePayload,
+	ChangeVatRateResponse,
 } from './vat-rates.types';
 
 export type {
 	VatRateResponse,
 	NewVatRatePayload,
 	UpdateVatRatePayload,
+	ChangeVatRatePayload,
+	ChangeVatRateResponse,
 } from './vat-rates.types';
 
 const BASE = '/api/v1/vat-rates';
@@ -53,6 +57,17 @@ export async function updateVatRate(
 	payload: UpdateVatRatePayload,
 ): Promise<VatRateResponse> {
 	return apiClient.put<VatRateResponse>(`${BASE}/${id}`, payload);
+}
+
+/**
+ * Change un taux (Administrateur, #1763) : clôt l'ancien et crée le nouveau de sa catégorie,
+ * en un seul appel, tout ou rien.
+ */
+export async function changeVatRate(
+	id: number,
+	payload: ChangeVatRatePayload,
+): Promise<ChangeVatRateResponse> {
+	return apiClient.post<ChangeVatRateResponse>(`${BASE}/${id}/change`, payload);
 }
 
 /** Désactive (soft-delete) un taux avec verrou optimiste (Administrateur). */

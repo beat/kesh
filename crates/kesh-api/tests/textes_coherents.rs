@@ -517,13 +517,15 @@ fn montant_ou_npa(
 /// **Angles morts déclarés** :
 /// - un numéro faux précédé d'un `-` collé à une lettre ou un chiffre (`1000-1030`,
 ///   `ISO-8859`) n'est pas lu ;
-/// - un nombre de 1000 à 2000, ou de 2100 à 9999, écrit pour une année (« en 1999 »)
+/// - un nombre de 1000 à 2000, ou de 2100 à 9998, écrit pour une année (« en 1999 »)
 ///   ou pour une borne (« de 1 à 5000 ») est pris pour un compte : rouge bruyant, le
 ///   message cite la ligne — 1000 (Caisse) passe, faux vert sans conséquence ;
 /// - un NPA suivi d'un nom de localité en plusieurs mots (`2300 La Chaux-de-Fonds`) ou
 ///   d'un mot qui ouvre aussi un nom de compte rougit ; un numéro faux suivi d'un tel
 ///   mot à majuscule en fin de segment passe pour un NPA ;
-/// - un montant sans devise adjacente (`1500.00` seul) est pris pour un compte.
+/// - un montant sans devise adjacente (`1500.00` seul) est pris pour un compte ;
+/// - 9999, la dernière année admise (« année hors de 1000 à 9999 »), n'est jamais lu
+///   comme un compte.
 #[test]
 fn les_comptes_cites_en_exemple_existent_dans_les_plans_livres() {
     let plans = plans_livres();
@@ -557,6 +559,7 @@ fn les_comptes_cites_en_exemple_existent_dans_les_plans_livres() {
         for ligne in texte.lines() {
             for (n, decimales, debut, fin) in nombres_isoles(ligne) {
                 if ("2001".."2100").contains(&n.as_str())
+                    || n == "9999"
                     || montant_ou_npa(ligne, debut, fin, &decimales, &premiers)
                 {
                     continue;

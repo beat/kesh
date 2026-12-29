@@ -1,8 +1,8 @@
 //! Routes profil utilisateur — préférences.
 
+use axum::Extension;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use serde::Deserialize;
 
 use kesh_db::entities::audit_log::{AUDIT_ENTITY_ID_NONE, NewAuditLogEntry};
@@ -13,6 +13,7 @@ use kesh_db::repositories::{audit_log, onboarding};
 use crate::AppState;
 use crate::audit::AuditActor;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 #[derive(Debug, Deserialize)]

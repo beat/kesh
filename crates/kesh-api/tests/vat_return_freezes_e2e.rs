@@ -463,4 +463,25 @@ async fn les_taux_figes_par_http(pool: MySqlPool) {
         .await;
     assert_eq!(s, 409, "{b}");
     assert_eq!(b["error"]["code"], "VAT_RATE_FROZEN", "{b}");
+
+    // #1763 — le changement de taux en un seul appel porte le même refus, et
+    // laisse l'ancien taux ouvert.
+    let (s, b) = ctx
+        .req(
+            &ctx.admin,
+            reqwest::Method::POST,
+            &format!("/api/v1/vat-rates/{id}/change"),
+            Some(json!({ "rate": "8.50", "validFrom": "2026-02-01", "version": version })),
+        )
+        .await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "VAT_RATE_FROZEN", "{b}");
+    assert_eq!(b["error"]["details"], attendu, "{b}");
+    let apres: (i32, Option<chrono::NaiveDate>) =
+        sqlx::query_as("SELECT version, valid_to FROM vat_rates WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(apres, (version, None));
 }

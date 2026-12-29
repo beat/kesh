@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Notice } from '$lib/components/ui/notice';
+	import { qrRefusedChars } from '$lib/features/invoices/number-format-warnings';
 	import ContactPersonsManager from '$lib/features/contacts/ContactPersonsManager.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
@@ -584,6 +585,20 @@
 			formCountry.trim().replace(/[a-z]/g, (ch) => ch.toUpperCase()) !== 'CH'
 	);
 
+	// #952 — les signes que la QR-facture refuserait, dans le nom et dans l'adresse. Un avis, jamais
+	// un refus : sans lui, le client n'est arrêté qu'au PDF de sa facture. Rien pour un contact
+	// seulement fournisseur : Kesh ne lui adresse pas de QR-facture.
+	let qrConcerne = $derived(formIsClient || !formIsSupplier);
+	let nameQrChars = $derived(
+		qrConcerne
+			? qrRefusedChars(formContactType === 'Personne' ? `${formFirstName} ${formLastName}` : formName)
+			: [],
+	);
+	let addressQrChars = $derived(
+		qrConcerne ? qrRefusedChars(`${formStreet} ${formBuilding} ${formPostalCode} ${formCity}`) : [],
+	);
+	let addressDescribedBy = $derived(addressQrChars.length > 0 ? 'form-address-qr' : undefined);
+
 	// Story 48-15 (C-e4815-4) — la raison sociale et le délai n'ont plus de `maxlength`, qui
 	// coupait en silence un texte collé. L'écran les juge lui-même : leur refus désactive le
 	// bouton, et son MOTIF s'affiche sous le champ — sans quoi le bouton grisé serait un refus
@@ -612,6 +627,12 @@
 					{ count: verdict.count },
 				);
 	});
+	/** Les identifiants des messages affichés sous le nom, pour `aria-describedby`. */
+	let nameDescribedBy = $derived(
+		[nameTooLongMsg && 'form-name-error', nameQrChars.length > 0 && 'form-name-qr']
+			.filter(Boolean)
+			.join(' ') || undefined,
+	);
 	// #245 : vide OU entier 0..365 (miroir de la borne backend). Revue P1 (B5, E5) : des chiffres
 	// seulement — `Number` lirait « 0x1E » comme 30 et « 3e2 » comme 300, une valeur que
 	// l'utilisateur n'a pas écrite.
@@ -1442,7 +1463,7 @@
 							bind:value={formFirstName}
 							oninput={scheduleNameProbe}
 							aria-invalid={!!nameTooLongMsg}
-							aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
+							aria-describedby={nameDescribedBy}
 						/>
 						{@render conflictLine('firstName')}
 					</div>
@@ -1454,12 +1475,12 @@
 							bind:value={formLastName}
 							oninput={scheduleNameProbe}
 							aria-invalid={!!nameTooLongMsg}
-							aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
+							aria-describedby={nameDescribedBy}
 						/>
 						{@render conflictLine('lastName')}
 					</div>
-					{#if nameTooLongMsg}
-						<div class="col-span-2">{@render nameTooLongLine()}</div>
+					{#if nameDescribedBy}
+						<div class="col-span-2">{@render nameTooLongLine()}{@render qrCharsLine('form-name-qr', nameQrChars)}</div>
 					{/if}
 				</div>
 				<div>
@@ -1484,9 +1505,10 @@
 						bind:value={formName}
 						oninput={scheduleNameProbe}
 						aria-invalid={!!nameTooLongMsg}
-						aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
+						aria-describedby={nameDescribedBy}
 					/>
 					{@render nameTooLongLine()}
+					{@render qrCharsLine('form-name-qr', nameQrChars)}
 					{@render conflictLine('name')}
 				</div>
 			{/if}
@@ -1679,22 +1701,22 @@
 				<div class="grid grid-cols-3 gap-3">
 					<div class="col-span-2">
 						<label for="form-street" class="text-xs text-muted-foreground">{i18nMsg('field-street', 'Rue')}</label>
-						<Input id="form-street" type="text" bind:value={formStreet} />
+						<Input id="form-street" type="text" bind:value={formStreet} aria-describedby={addressDescribedBy} />
 						{@render conflictLine('street')}
 					</div>
 					<div>
 						<label for="form-building" class="text-xs text-muted-foreground">{i18nMsg('field-building', 'N°')}</label>
-						<Input id="form-building" type="text" bind:value={formBuilding} />
+						<Input id="form-building" type="text" bind:value={formBuilding} aria-describedby={addressDescribedBy} />
 						{@render conflictLine('building')}
 					</div>
 					<div>
 						<label for="form-npa" class="text-xs text-muted-foreground">{i18nMsg('field-postal-code', 'NPA')}</label>
-						<Input id="form-npa" type="text" bind:value={formPostalCode} />
+						<Input id="form-npa" type="text" bind:value={formPostalCode} aria-describedby={addressDescribedBy} />
 						{@render conflictLine('postalCode')}
 					</div>
 					<div class="col-span-2">
 						<label for="form-city" class="text-xs text-muted-foreground">{i18nMsg('field-city', 'Localité')}</label>
-						<Input id="form-city" type="text" bind:value={formCity} />
+						<Input id="form-city" type="text" bind:value={formCity} aria-describedby={addressDescribedBy} />
 						{@render conflictLine('city')}
 					</div>
 					<div>
@@ -1708,6 +1730,9 @@
 						/>
 						{@render conflictLine('country')}
 					</div>
+					{#if addressDescribedBy}
+						<div class="col-span-3">{@render qrCharsLine('form-address-qr', addressQrChars)}</div>
+					{/if}
 					{#if countryUnknownNotice}
 						<p id="form-country-unknown" class="col-span-3 text-xs text-warning" data-testid="contact-country-unknown">
 							{i18nMsg(
@@ -1942,6 +1967,19 @@
 	{#if nameTooLongMsg}
 		<p id="form-name-error" class="text-xs text-destructive mt-1" data-testid="contact-name-too-long">
 			{nameTooLongMsg}
+		</p>
+	{/if}
+{/snippet}
+
+<!-- #952 : avertit, sans empêcher d'enregistrer. -->
+{#snippet qrCharsLine(id: string, chars: string[])}
+	{#if chars.length > 0}
+		<p {id} class="text-xs text-warning mt-1" data-testid={id}>
+			{i18nMsg(
+				'contacts-qr-refused-chars',
+				'La QR-facture n’admet pas : { $chars }. Une facture à ce contact ne pourra pas être produite en PDF. Vous pouvez tout de même enregistrer.',
+				{ chars: chars.join(' ') },
+			)}
 		</p>
 	{/if}
 {/snippet}

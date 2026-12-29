@@ -558,10 +558,10 @@ async fn les_refus_de_forme_nomment_le_champ_en_json(pool: MySqlPool) {
         assert!(b.is_object(), "réponse JSON, non du texte : {corps} → {b}");
         refus_de_forme(s, &b, champ);
     }
-    // Un identifiant qui n'est pas un entier JSON : le 422 d'axum (comme
-    // `codeId` au POST).
-    let (s, _) = assister(&c, avec(ok.clone(), "vatCodeId", json!("12"))).await;
-    assert_eq!(s, 422);
+    // Un identifiant qui n'est pas un entier JSON : le refus de l'extracteur (#2156).
+    let (s, b) = assister(&c, avec(ok.clone(), "vatCodeId", json!("12"))).await;
+    assert_eq!(s, 400);
+    assert_eq!(b["error"]["code"], "VALIDATION_ERROR", "{b}");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

@@ -11,7 +11,6 @@
 //! dans une transaction. Hiérarchie 2 niveaux validée ici (repo mécanique).
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{NaiveDate, NaiveDateTime};
@@ -23,6 +22,7 @@ use sqlx::{MySql, Transaction};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 use super::tx::{begin, commit};

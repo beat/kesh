@@ -39,8 +39,8 @@
 
 use std::net::IpAddr;
 
+use axum::Extension;
 use axum::extract::State;
-use axum::{Extension, Json};
 use chrono::{NaiveDateTime, Utc};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,7 @@ use kesh_i18n::FluentArgs;
 
 use crate::AppState;
 use crate::errors::{AppError, t, t_args};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 use super::tx::{begin, commit};

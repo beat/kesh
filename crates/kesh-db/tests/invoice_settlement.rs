@@ -1104,7 +1104,6 @@ async fn le_geste_se_compose_et_s_annule_avec_sa_transaction(pool: MySqlPool) {
             inv_id,
             sid,
             Acteur::utilisateur(seeded.admin_user_id),
-            CancellationDating::Today(crate::jour::aujourd_hui_test()),
         )
         .await
         .expect("annulation dans la transaction");
@@ -1184,14 +1183,9 @@ async fn une_autre_societe_ne_peut_pas_annuler(pool: MySqlPool) {
     .expect_err("autre société");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
     let mut conn = pool.acquire().await.unwrap();
-    let err = invoice_settlements_write::settlement_cancel_blocker(
-        &mut conn,
-        other,
-        sid,
-        CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect_err("autre société — lecture");
+    let err = invoice_settlements_write::settlement_cancel_blocker(&mut conn, other, sid)
+        .await
+        .expect_err("autre société — lecture");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
 
     for (t, n) in tables.iter().zip(avant) {
@@ -1213,22 +1207,11 @@ async fn une_autre_societe_ne_peut_pas_annuler(pool: MySqlPool) {
 // La précédence : chaque rang seul, et chaque paire — lecture ET écriture.
 // ---------------------------------------------------------------------------
 
-/// Les six rangs de [`SettlementCancelBlocker`], dans l'ordre — dont le 2 bis,
-/// le lettrage de pièce figé par la période (Story 15-1a2-0, AC2 c).
+/// Les six rangs de [`SettlementCancelBlocker`] qu'annonce l'annulation d'un
+/// règlement, dans l'ordre — dont le 2 bis, le lettrage de pièce figé par la
+/// période (Story 15-1a2-0, AC2 c), et `PeriodLocked` (Story 53-6a, #1674,
+/// AC-13) : la contre-passation est datée de l'écriture.
 const RANGS: [SettlementCancelBlocker; 6] = [
-    SettlementCancelBlocker::InvoiceCredited,
-    SettlementCancelBlocker::FiscalYearClosed,
-    SettlementCancelBlocker::DocumentLetteringInClosedPeriods,
-    SettlementCancelBlocker::MatchedBankTransaction,
-    SettlementCancelBlocker::AccountArchived,
-    SettlementCancelBlocker::NoOpenFiscalYearToday,
-];
-
-/// Story 53-6a (#1674, AC-13) — les six rangs **sous la datation
-/// `OriginDate`** (le dé-rapprochement) : `PeriodLocked` prend la place du
-/// rang 5, qui y est inatteignable (l'exercice de l'écriture, ouvert, couvre sa
-/// date) et sort des cas.
-const RANGS_ORIGINE: [SettlementCancelBlocker; 6] = [
     SettlementCancelBlocker::InvoiceCredited,
     SettlementCancelBlocker::FiscalYearClosed,
     SettlementCancelBlocker::DocumentLetteringInClosedPeriods,
@@ -1243,9 +1226,7 @@ const RANGS_ORIGINE: [SettlementCancelBlocker; 6] = [
 /// Calendrier : l'exercice seedé est **raccourci** à `D = aujourd'hui − 60 j`
 /// (montage SQL : la fixture le fait courir jusqu'en 2030). Le règlement est
 /// daté `D − 10`. Un second exercice `[D + 1, 2030-12-31]` est créé par le vrai
-/// chemin, **sauf** pour le rang 5 — c'est ce qui laisse le jour sans exercice
-/// ouvert (le cas de janvier). ⚠️ Le montage « régler aujourd'hui puis clore »
-/// produirait le rang **2**, pas le 5.
+/// chemin.
 ///
 /// Ordre des gestes : régler, (2 bis) solder et figer, créditer, rapprocher,
 /// archiver, clore — la clôture en dernier, pour que les gestes précédents
@@ -1272,20 +1253,18 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         .execute(pool)
         .await
         .expect("raccourcir l'exercice");
-    if !motifs.contains(&SettlementCancelBlocker::NoOpenFiscalYearToday) {
-        fiscal_years::create(
-            pool,
-            Acteur::utilisateur(seeded.admin_user_id),
-            kesh_db::entities::NewFiscalYear {
-                company_id: seeded.company_id,
-                name: "Courant".into(),
-                start_date: d + chrono::Duration::days(1),
-                end_date: ymd(2030, 12, 31),
-            },
-        )
-        .await
-        .expect("exercice courant");
-    }
+    fiscal_years::create(
+        pool,
+        Acteur::utilisateur(seeded.admin_user_id),
+        kesh_db::entities::NewFiscalYear {
+            company_id: seeded.company_id,
+            name: "Courant".into(),
+            start_date: d + chrono::Duration::days(1),
+            end_date: ymd(2030, 12, 31),
+        },
+    )
+    .await
+    .expect("exercice courant");
 
     let inv_id =
         validated_invoice(pool, &seeded, dec!(100.00), d - chrono::Duration::days(20)).await;
@@ -1335,8 +1314,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         // Gabarit « détacher, créditer, rattacher » : les deux écritures
         // (règlement, avoir) viennent des VRAIS chemins ; seul le rattachement
         // de la ligne de règlement passe en SQL, le temps de l'avoir. La
-        // facture auxiliaire est datée dans l'exercice seedé, que le cas
-        // « aucun exercice ouvert » garde valide.
+        // facture auxiliaire est datée dans l'exercice seedé.
         let parking =
             validated_invoice(pool, &seeded, dec!(10.00), d - chrono::Duration::days(20)).await;
         sqlx::query("UPDATE invoice_settlements SET invoice_id = ? WHERE id = ?")
@@ -1419,15 +1397,12 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
     (seeded, inv_id, sid)
 }
 
-/// L'erreur que l'ÉCRITURE doit rendre pour un motif donné, sous la datation
-/// `Today` (`origine = false`) ou `OriginDate` (`origine = true`, Story 53-6a).
-fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: bool) -> bool {
+/// L'erreur que l'ÉCRITURE doit rendre pour un motif donné.
+fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError) -> bool {
     match motif {
-        // Story 53-6a — sous `OriginDate`, le socle refuse l'écriture datée de
-        // l'origine sous la borne ; sous `Today`, jamais produit (la queue ne
-        // l'évalue pas) — comme les motifs d'autres gestes.
+        // Story 53-6a — le socle refuse l'écriture datée de l'origine sous la borne.
         SettlementCancelBlocker::PeriodLocked => {
-            origine && matches!(err, DbError::PeriodLocked { .. })
+            matches!(err, DbError::PeriodLocked { .. })
         }
         // Story 85-5 (revue de code P3, M1) — le socle refuse la contre-passation
         // codée datée d'une période de TVA déposée (étape 1-tva).
@@ -1436,9 +1411,8 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         }
         // #2016 — le socle refuse la contre-passation datée sous un gel de compte.
         SettlementCancelBlocker::AccountFrozen => {
-            origine && matches!(err, DbError::AccountFrozen { .. })
+            matches!(err, DbError::AccountFrozen { .. })
         }
-        SettlementCancelBlocker::NoOpenFiscalYearToday if origine => false,
         SettlementCancelBlocker::InvoiceCredited
         | SettlementCancelBlocker::WriteOffExists
         | SettlementCancelBlocker::SupplierInvoiceNotPaid
@@ -1456,9 +1430,6 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         SettlementCancelBlocker::AccountArchived => {
             matches!(err, DbError::ReversalAccountsArchived(_))
         }
-        SettlementCancelBlocker::NoOpenFiscalYearToday => {
-            matches!(err, DbError::FiscalYearInvalid)
-        }
         // Tête du dé-rapprochement (25-3-b) et motifs de l'annulation d'une
         // facture fournisseur (25-3-c) : jamais produits par l'annulation
         // d'un règlement.
@@ -1475,57 +1446,30 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
 
 /// ⛔ **Chaque rang seul, puis chaque paire : la lecture annonce le rang le
 /// plus fort, et l'écriture refuse pour CE MÊME motif.** C'est ce qui prouve
-/// que la lecture suit l'écriture — en particulier la paire 4-5, où le socle
-/// contrôle les comptes archivés avant l'exercice du jour.
-///
-/// Story 63-1 (AC-11) : la queue sous `Today` reste testée (D7, #1759), mais le
-/// geste de la fiche ne la reçoit plus — la branche `Today` clique par la forme
-/// `_in_tx` sous `Today`, comme la branche `OriginDate` ; le geste public est
-/// joué par [`s631_la_precedence_du_geste_de_la_fiche`].
+/// que la lecture suit l'écriture — en particulier la paire des comptes archivés
+/// et du verrou, que le socle contrôle dans cet ordre (étape 3, puis la création
+/// datée, étape 4). Tue M6 et M11 de la 53-6a au niveau de la queue.
 #[sqlx::test(migrations = "./test-schema")]
 async fn la_precedence_de_l_annulation_lecture_et_ecriture(pool: MySqlPool) {
-    precedence(&pool, &RANGS, false, false).await;
+    precedence(&pool, false).await;
 }
 
 /// Story 63-1 (#1752, AC-11, D2) — **le geste de la fiche**
 /// (`invoice_settlements_write::cancel_settlement`, sans date) refuse comme la
-/// lecture sous `OriginDate` annonce : une seule fonction pour lire et pour
-/// écrire, à la datation du geste. `PeriodLocked` est refusé par le socle
+/// lecture annonce : une seule fonction pour lire et pour écrire. `PeriodLocked` est refusé par le socle
 /// (`DbError::PeriodLocked`). Tue M1 et M4 au niveau du dépôt.
 #[sqlx::test(migrations = "./test-schema")]
 async fn s631_la_precedence_du_geste_de_la_fiche(pool: MySqlPool) {
-    precedence(&pool, &RANGS_ORIGINE, true, true).await;
+    precedence(&pool, true).await;
 }
 
-/// Story 53-6a (#1674, AC-13) — **la même précédence sous `OriginDate`** : la
-/// lecture (`settlement_cancel_blocker`) et l'écriture
-/// (`cancel_settlement_in_tx`) reçoivent la datation du dé-rapprochement ;
-/// `PeriodLocked` est placé après `AccountArchived` (ordre réel du socle : les
-/// comptes archivés, étape 3, avant la création datée, étape 4). Tue M6 et M11
-/// au niveau de la queue.
-#[sqlx::test(migrations = "./test-schema")]
-async fn s536a_la_precedence_sous_la_date_de_l_origine(pool: MySqlPool) {
-    precedence(&pool, &RANGS_ORIGINE, true, false).await;
-}
-
-/// Chaque rang de `rangs` seul, puis chaque paire, lus et écrits sous la
-/// datation `Today` ou `OriginDate` (`origine`) ; le clic par la forme `_in_tx`
-/// sous cette datation, ou — `public`, sous `OriginDate` seulement — par le geste
-/// de la fiche (Story 63-1).
-async fn precedence(
-    pool: &MySqlPool,
-    rangs: &[SettlementCancelBlocker; 6],
-    origine: bool,
-    public: bool,
-) {
-    assert!(
-        origine || !public,
-        "le geste de la fiche est daté de l'origine"
-    );
+/// Chaque rang de [`RANGS`] seul, puis chaque paire, lus et écrits ; le clic par
+/// la forme `_in_tx`, ou — `public` — par le geste de la fiche (Story 63-1).
+async fn precedence(pool: &MySqlPool, public: bool) {
     let pool = pool.clone();
-    let mut cas: Vec<Vec<SettlementCancelBlocker>> = rangs.iter().map(|r| vec![*r]).collect();
-    for (i, fort) in rangs.iter().enumerate() {
-        for faible in &rangs[i + 1..] {
+    let mut cas: Vec<Vec<SettlementCancelBlocker>> = RANGS.iter().map(|r| vec![*r]).collect();
+    for (i, fort) in RANGS.iter().enumerate() {
+        for faible in &RANGS[i + 1..] {
             // ⛔ Paire EXCLUE, et nommée : `InvoiceCredited` × 2 bis n'existe
             // dans aucune donnée. Une facture créditée ET réglée a `Σ ≠ 0` sur
             // sa créance : aucun chemin n'y pose de groupe `document`
@@ -1547,21 +1491,12 @@ async fn precedence(
     for motifs in cas {
         let (seeded, inv_id, sid) = monter(&pool, &motifs).await;
         let attendu = motifs[0]; // ⚠️ `RANGS` est ordonné : le premier est le plus fort.
-        let dating = if origine {
-            CancellationDating::OriginDate
-        } else {
-            CancellationDating::Today(crate::jour::aujourd_hui_test())
-        };
 
         let mut conn = pool.acquire().await.unwrap();
-        let lu = invoice_settlements_write::settlement_cancel_blocker(
-            &mut conn,
-            seeded.company_id,
-            sid,
-            dating,
-        )
-        .await
-        .expect("lecture");
+        let lu =
+            invoice_settlements_write::settlement_cancel_blocker(&mut conn, seeded.company_id, sid)
+                .await
+                .expect("lecture");
         drop(conn);
         assert_eq!(
             lu.as_ref().map(|h| h.0),
@@ -1584,8 +1519,7 @@ async fn precedence(
             );
         }
 
-        // La forme `_in_tx` sous la datation reçue, transaction annulée ; ou le
-        // geste de la fiche (R7), daté de l'origine depuis la Story 63-1.
+        // La forme `_in_tx`, transaction annulée ; ou le geste de la fiche (R7).
         let err = if !public {
             let mut tx = pool.begin().await.unwrap();
             let err = invoice_settlements_write::cancel_settlement_in_tx(
@@ -1594,7 +1528,6 @@ async fn precedence(
                 inv_id,
                 sid,
                 Acteur::utilisateur(seeded.admin_user_id),
-                dating,
             )
             .await
             .expect_err("l'annulation doit être refusée");
@@ -1612,7 +1545,7 @@ async fn precedence(
             .expect_err("l'annulation doit être refusée")
         };
         assert!(
-            ecriture_attendue(attendu, &err, origine),
+            ecriture_attendue(attendu, &err),
             "écriture, motifs {motifs:?} : attendu {attendu:?}, reçu {err:?}"
         );
         assert_eq!(
@@ -1637,29 +1570,17 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
     let mut conn = pool.acquire().await.unwrap();
 
     assert_eq!(
-        settlement_entry_cancel_blocker(
-            &mut conn,
-            seeded.company_id,
-            entry_id,
-            None,
-            CancellationDating::Today(crate::jour::aujourd_hui_test())
-        )
-        .await
-        .unwrap(),
+        settlement_entry_cancel_blocker(&mut conn, seeded.company_id, entry_id, None,)
+            .await
+            .unwrap(),
         None,
         "rien n'empêche : la queue ne voit PAS le motif de propriété"
     );
     let bt = match_to_bank(&pool, seeded.company_id, entry_id, ymd(2026, 3, 5)).await;
     assert_eq!(
-        settlement_entry_cancel_blocker(
-            &mut conn,
-            seeded.company_id,
-            entry_id,
-            None,
-            CancellationDating::Today(crate::jour::aujourd_hui_test())
-        )
-        .await
-        .unwrap(),
+        settlement_entry_cancel_blocker(&mut conn, seeded.company_id, entry_id, None,)
+            .await
+            .unwrap(),
         Some((
             SettlementCancelBlocker::MatchedBankTransaction,
             Some(bt),
@@ -1667,15 +1588,9 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
         )),
         "l'identifiant de la transaction accompagne le motif"
     );
-    let err = settlement_entry_cancel_blocker(
-        &mut conn,
-        seeded.company_id + 999,
-        entry_id,
-        None,
-        CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect_err("autre société");
+    let err = settlement_entry_cancel_blocker(&mut conn, seeded.company_id + 999, entry_id, None)
+        .await
+        .expect_err("autre société");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
 }
 
@@ -2136,16 +2051,10 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
         let pool = pool.clone();
         async move {
             let mut conn = pool.acquire().await.unwrap();
-            settlement_entry_cancel_blocker(
-                &mut conn,
-                company_id,
-                entry_id,
-                None,
-                CancellationDating::Today(crate::jour::aujourd_hui_test()),
-            )
-            .await
-            .expect("lecture")
-            .map(|h| h.0)
+            settlement_entry_cancel_blocker(&mut conn, company_id, entry_id, None)
+                .await
+                .expect("lecture")
+                .map(|h| h.0)
         }
     };
 
@@ -2195,7 +2104,8 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
         Some(SettlementCancelBlocker::DocumentLetteringInClosedPeriods)
     );
 
-    // (b) Même montage SANS groupe (marques retirées) : pas ce rang.
+    // (b) Même montage SANS groupe (marques retirées) : pas ce rang, mais celui du
+    // verrou, qui couvre la date du règlement.
     sqlx::query(
         "UPDATE journal_entry_lines SET lettering_key = NULL, lettering_origin = NULL \
          WHERE entry_id IN (SELECT id FROM journal_entries WHERE company_id = ?)",
@@ -2204,7 +2114,11 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
     .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(lire(entry_id).await, None, "sans groupe : pas ce rang");
+    assert_eq!(
+        lire(entry_id).await,
+        Some(SettlementCancelBlocker::PeriodLocked),
+        "sans groupe : pas ce rang"
+    );
 }
 
 /// Ce qu'une annulation refusée ne doit pas avoir écrit : écritures, lignes de
@@ -2238,15 +2152,10 @@ async fn settlement_cancel_is_refused_under_a_frozen_lettering(pool: MySqlPool) 
         let company_id = seeded.company_id;
         async move {
             let mut conn = pool.acquire().await.unwrap();
-            invoice_settlements_write::settlement_cancel_blocker(
-                &mut conn,
-                company_id,
-                sid,
-                CancellationDating::Today(crate::jour::aujourd_hui_test()),
-            )
-            .await
-            .expect("lecture")
-            .map(|h| h.0)
+            invoice_settlements_write::settlement_cancel_blocker(&mut conn, company_id, sid)
+                .await
+                .expect("lecture")
+                .map(|h| h.0)
         }
     };
     assert_eq!(
@@ -2406,14 +2315,10 @@ async fn later_closed_year_group_is_refused(pool: MySqlPool) {
     assert_eq!(borne, None, "montage : aucun verrou de période");
 
     let mut conn = pool.acquire().await.unwrap();
-    let lu = invoice_settlements_write::settlement_cancel_blocker(
-        &mut conn,
-        seeded.company_id,
-        sid,
-        CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect("lecture");
+    let lu =
+        invoice_settlements_write::settlement_cancel_blocker(&mut conn, seeded.company_id, sid)
+            .await
+            .expect("lecture");
     drop(conn);
     assert_eq!(
         lu.map(|h| h.0),

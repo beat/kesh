@@ -34,10 +34,9 @@ const MOTIFS: readonly ReconciliationCancelCode[] = [
 	'VAT_PERIOD_FILED',
 	'ACCOUNT_FROZEN',
 	'PERIOD_LOCKED',
-	'FISCAL_YEAR_INVALID',
 ];
 
-/** Le code est-il l'un des onze motifs du dé-rapprochement ? */
+/** Le code est-il l'un des dix motifs du dé-rapprochement ? */
 export function isReconciliationCancelCode(code: string): code is ReconciliationCancelCode {
 	return (MOTIFS as readonly string[]).includes(code);
 }
@@ -123,15 +122,9 @@ export function reconciliationCancelMessage(
 				),
 				label,
 			);
-		// Inatteignable pour le dé-rapprochement depuis la Story 53-6a ; clé et repli gardés.
-		case 'FISCAL_YEAR_INVALID':
-			return i18nMsg(
-				'reconciliation-cancel-blocked-no-fiscal-year',
-				'Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.',
-			);
 		default: {
 			// ⛔ C'est l'affectation à `never` qui fait rougir le type-check si un
-			// douzième motif s'ajoute au type sans s'ajouter ici.
+			// onzième motif s'ajoute au type sans s'ajouter ici.
 			const exhaustive: never = code;
 			return exhaustive;
 		}

@@ -3638,7 +3638,7 @@ async fn get_proposals_puts_the_due_invoice_first_at_equal_score(pool: MySqlPool
 // ============================================================
 
 /// AC #100 part 1 — body proposal sans champ `type` → 400 Validation
-/// (custom extractor `AcceptBodyExtractor`, F9 Pass 1).
+/// (F9 Pass 1 ; extracteur commun, #2156).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn accept_rejects_proposal_missing_type_discriminator(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -7368,10 +7368,10 @@ async fn accept_split_under_a_closed_later_year_lands_in_failed(pool: MySqlPool)
 
 /// Story 37-3a (AC-5, *Pattern batch*) — un lot dont une proposition ventilée
 /// vise un compte **en devise** rend 200 : `failed[]` en
-/// `ACCOUNT_REQUIRES_CURRENCY` (la réconciliation n'écrit qu'en CHF, le refus
-/// central de l'AC-4 remonte par proposition), une autre visant deux comptes
-/// de devises différentes en `FX_MULTIPLE_CURRENCIES` (précédence du rang
-/// 2 bis), la proposition CHF acceptée.
+/// `ACCOUNT_IN_FOREIGN_CURRENCY` (la réconciliation n'écrit qu'en CHF ; #1292), une
+/// autre visant deux comptes de devises différentes de même (le premier compte est
+/// nommé), la proposition CHF acceptée. Les deux routes directes, écriture manuelle et
+/// éclatement, rendent le même code en `400`, et rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn accept_split_on_a_foreign_currency_account_fails_per_proposal(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Devises", "CH4431999123000889077", Role::Comptable).await;
@@ -7461,24 +7461,59 @@ async fn accept_split_on_a_foreign_currency_account_fails_per_proposal(pool: MyS
             .find(|f| f["bankTransactionId"].as_i64() == Some(id))
             .unwrap_or_else(|| panic!("{id} absent de failed : {body}"))
     };
-    assert_eq!(
-        de(tx_ids[0])["errorCode"],
-        "ACCOUNT_REQUIRES_CURRENCY",
-        "{body}"
-    );
-    assert!(de(tx_ids[0])["details"]["line"].is_u64(), "{body}");
-    assert_eq!(
-        de(tx_ids[1])["errorCode"],
-        "FX_MULTIPLE_CURRENCIES",
-        "{body}"
-    );
-    assert_eq!(
-        de(tx_ids[1])["details"]["currencies"],
-        serde_json::json!(["EUR", "USD"])
-    );
+    for id in [tx_ids[0], tx_ids[1]] {
+        assert_eq!(de(id)["errorCode"], "ACCOUNT_IN_FOREIGN_CURRENCY", "{body}");
+        assert_eq!(
+            de(id)["details"],
+            serde_json::json!({ "accountId": usd, "currency": "USD" }),
+            "{body}"
+        );
+    }
     let accepted = body["accepted"].as_array().unwrap();
     assert_eq!(accepted.len(), 1, "{body}");
     assert_eq!(accepted[0]["bankTransactionId"].as_i64(), Some(tx_ids[2]));
+
+    // Les routes directes : même code, en `400`, rien n'est écrit.
+    let avant = ecritures_de(&pool, ctx.company_id).await;
+    for (route, corps) in [
+        (
+            "manual",
+            serde_json::json!({
+                "bankAccountId": ctx.bank_account_id,
+                "bankTransactionId": tx_ids[0],
+                "counterpartyAccountId": usd,
+            }),
+        ),
+        (
+            "split",
+            serde_json::json!({
+                "bankAccountId": ctx.bank_account_id,
+                "bankTransactionId": tx_ids[0],
+                "splits": ventilation(chf, usd),
+            }),
+        ),
+    ] {
+        let resp = app
+            .client
+            .post(app.url(&format!("/api/v1/reconciliation/{route}")))
+            .bearer_auth(&ctx.jwt)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 400, "{route}");
+        let refus: Value = resp.json().await.unwrap();
+        assert_eq!(
+            refus["error"]["code"], "ACCOUNT_IN_FOREIGN_CURRENCY",
+            "{route} : {refus}"
+        );
+        assert_eq!(
+            refus["error"]["details"],
+            serde_json::json!({ "accountId": usd, "currency": "USD" }),
+            "{route} : {refus}"
+        );
+    }
+    assert_eq!(ecritures_de(&pool, ctx.company_id).await, avant);
 }
 
 /// Story 15-6d (test 9, #524) — **témoin** de la garde existante

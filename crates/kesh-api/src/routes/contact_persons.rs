@@ -4,9 +4,9 @@
 //! Nesté sous un contact `Entreprise` (`/contacts/{contactId}/persons`). Scopé
 //! multi-tenant par `current_user.company_id`.
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::audit_log::NewAuditLogEntry;
@@ -18,6 +18,7 @@ use kesh_db::repositories::{audit_log, contact_persons, contacts};
 use crate::AppState;
 use crate::audit::AuditActor;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 const MAX_NAME: usize = 70;

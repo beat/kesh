@@ -16,9 +16,9 @@
 //! during an active session. See `middleware/auth.rs` for staleness window (proportional to
 //! `KESH_JWT_EXPIRY_MINUTES`, default 15 min).
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,7 @@ use kesh_i18n::{FluentArgs, Locale};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -77,7 +78,7 @@ const MAX_LINES: usize = 200;
 // ---------------------------------------------------------------------------
 
 /// `lineType` d'une ligne reçue : `null` et absence valent `priced` ; une valeur
-/// inconnue reste une erreur de désérialisation (`422`).
+/// inconnue reste une erreur de désérialisation (`400`).
 fn line_type_or_default<'de, D>(d: D) -> Result<LineType, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -93,7 +94,7 @@ pub struct CreateInvoiceLineRequest {
     /// accepté depuis la Story 49-1c (texte seul, valeurs neutres) ; `heading`
     /// est reconnu mais **refusé** (`400`) tant que la garde
     /// [`LineType::open_to_api`] ne l'ouvre pas (Story 49-3) ; une valeur inconnue est un
-    /// rejet de l'extracteur (`422`). Un `null` vaut l'absence, comme pour les
+    /// rejet de l'extracteur (`400`). Un `null` vaut l'absence, comme pour les
     /// montants et `revenueAccountId` (revue P1, B1/E3/A7) : `#[serde(default)]`
     /// seul ne couvre que la clé absente.
     #[serde(default, deserialize_with = "line_type_or_default")]
@@ -832,7 +833,7 @@ fn validate_line_shape(
 
     // Story 49-1a (D8) : les trois montants, optionnels à la désérialisation,
     // sont exigés d'une ligne chiffrée — un champ manquant rend `400` nommant la
-    // ligne et le champ, et non plus le `422` de l'extracteur.
+    // ligne et le champ, plus précis que le refus de l'extracteur.
     let required = |v: Option<Decimal>, champ: &str| {
         v.ok_or_else(|| {
             AppError::Validation(format!("Ligne {} : {champ} est obligatoire", index + 1))
@@ -1478,7 +1479,7 @@ pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<Json<InvoiceResponse>, AppError> {
     let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;
@@ -1754,7 +1755,7 @@ fn reponse_echeancier(echeancier: factures::Echeancier) -> DueDatesResponse {
 /// intégration — porte l'ancienne et rend `409 OPTIMISTIC_LOCK_CONFLICT` sans
 /// rien écrire. Le client relit alors la facture par `GET` avant de relancer ; un
 /// envoi à la version relue est un nouveau règlement, accepté. Un corps sans
-/// `version` est refusé par l'extracteur (422). Le refus du trop-perçu, calculé
+/// `version` est refusé par l'extracteur (`400`). Le refus du trop-perçu, calculé
 /// sous verrou, reste le garde de la somme de règlements successifs.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1888,7 +1889,7 @@ pub async fn settle_invoice_handler(
 /// qui relirait un reste changé, est refusé en 409.
 ///
 /// `nature` est une **chaîne** convertie à la main : une énumération serde
-/// rendrait 422 sur une valeur inconnue (cf. `SettleInvoiceRequest::into_parts`).
+/// rendrait le refus général du corps sur une valeur inconnue (cf. `SettleInvoiceRequest::into_parts`).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteOffInvoiceRequest {
@@ -2577,7 +2578,7 @@ mod tests {
     }
 
     /// Story 49-1a (D8) : un `lineType` inconnu est un rejet de
-    /// désérialisation (l'extracteur rend `422`).
+    /// désérialisation (l'extracteur rend `400`).
     #[test]
     fn unknown_line_type_fails_deserialization() {
         for t in ["subtotal", "product", "Priced"] {

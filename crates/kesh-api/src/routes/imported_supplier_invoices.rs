@@ -21,7 +21,6 @@
 //! impossible d'aboutir à une double facture.
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -37,6 +36,7 @@ use crate::AppState;
 use crate::audit::AuditActor;
 use crate::document_storage::{self, ReadDocumentError};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::inbox_import;
 use crate::middleware::auth::CurrentUser;

@@ -25,7 +25,6 @@
 //! Playwright appelant `seedTestState` en parallèle pourraient produire
 //! des doublons (pas d'UNIQUE sur company name) ou des FK partielles.
 
-use axum::Json;
 use axum::extract::{FromRequest, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -40,6 +39,7 @@ use tokio::sync::Mutex;
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 
 /// Construit le sous-routeur des endpoints de test. Monté sous
 /// `/api/v1/_test` dans `build_router` **uniquement si `config.test_mode == true`**.
@@ -107,9 +107,9 @@ pub struct SeedRequest {
 const VALID_PRESETS: &str =
     "fresh, post-onboarding, with-company, with-data, with-company-no-fy, setup-required";
 
-/// Extracteur custom (code review AC #11) qui wrappe `Json<SeedRequest>`
-/// et intercepte les rejets serde pour produire un **400 Bad Request** avec
-/// un message listant les presets valides, au lieu du 422 serde par défaut.
+/// Extracteur custom (code review AC #11) qui enveloppe `Json<SeedRequest>`
+/// et rend, pour tout rejet du corps, un **400 Bad Request** dont le message liste
+/// les presets valides.
 pub struct SeedRequestExtractor(pub SeedRequest);
 
 impl<S> FromRequest<S> for SeedRequestExtractor
@@ -121,14 +121,10 @@ where
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<SeedRequest>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => {
-                let message =
-                    crate::extractors::message_de_rejet(&rej, "SeedRequestExtractor", || {
-                        format!(
-                            "preset invalide ou corps JSON malformé, valeurs acceptées : {}",
-                            VALID_PRESETS
-                        )
-                    });
+            Err(_) => {
+                let message = format!(
+                    "preset invalide ou corps JSON malformé, valeurs acceptées : {VALID_PRESETS}"
+                );
                 Err((
                     StatusCode::BAD_REQUEST,
                     Json(serde_json::json!({ "error": message })),

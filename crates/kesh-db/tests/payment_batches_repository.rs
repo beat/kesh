@@ -3217,3 +3217,70 @@ async fn a_name_that_fits_once_cleaned_creates_and_downloads(pool: MySqlPool) {
     assert!(xml.contains(&format!("<Nm>{}</Nm>", "é".repeat(70))));
     assert!(xml.contains(&format!("<Nm>{}</Nm>", "ü".repeat(70))));
 }
+
+// ---------------------------------------------------------------------------
+// #2319 — un texte hors de l'alphabet latin : le lot se crée, avec un avertissement
+// ---------------------------------------------------------------------------
+
+/// Le nom du fournisseur (une fois pour ses deux factures), la communication d'un virement
+/// ordinaire et le nom de la société ; ni un nom latin, ni la référence d'un QR-IBAN.
+#[sqlx::test(migrations = "./test-schema")]
+async fn unsupported_characters_warn_without_blocking(pool: MySqlPool) {
+    use payment_batches::{PaymentBatchTextField as Champ, PaymentBatchWarning};
+    let ctx = setup(&pool).await;
+    let bonne = make_invoice(
+        &pool,
+        &ctx,
+        Some(IBAN_A),
+        None,
+        Some("Fév. 26"),
+        dec!(50.00),
+    )
+    .await;
+    let grec = autre_fournisseur(&pool, &ctx, "Αθήνα SA").await;
+    let f1 = facture_de(&pool, &ctx, grec).await;
+    let f2 = facture_de(&pool, &ctx, grec).await;
+    sqlx::query("UPDATE supplier_invoices SET payment_reference = 'счёт 7' WHERE id = ?")
+        .bind(f2)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let outcome = creer(&pool, &ctx, vec![bonne, f1, f2]).await;
+
+    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.batch.as_ref().unwrap().items.len(), 3);
+    let attendu = |field, sid, characters: &str| PaymentBatchWarning {
+        field,
+        supplier_invoice_id: Some(sid),
+        contact_id: Some(grec),
+        contact_name: Some("Αθήνα SA".into()),
+        characters: characters.into(),
+    };
+    assert_eq!(
+        outcome.warnings,
+        vec![
+            attendu(Champ::CreditorName, f1, "Αθήνα"),
+            attendu(Champ::Reference, f2, "счёт"),
+        ]
+    );
+
+    sqlx::query("UPDATE companies SET name = 'Кеш SA' WHERE id = ?")
+        .bind(ctx.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let autre = make_invoice(&pool, &ctx, Some(IBAN_A), None, None, dec!(5.00)).await;
+    let outcome = creer(&pool, &ctx, vec![autre]).await;
+    assert!(outcome.batch.is_some());
+    assert_eq!(
+        outcome.warnings,
+        vec![PaymentBatchWarning {
+            field: Champ::CompanyName,
+            supplier_invoice_id: None,
+            contact_id: None,
+            contact_name: None,
+            characters: "Кеш".into(),
+        }]
+    );
+}

@@ -221,7 +221,7 @@ describe('InvoiceForm — chargement des comptes (Story 16-1b, AC5 / D11)', () =
 		// filtre porte sur le texte du champ, qui vaut ici « 3900 — Ventes closes »
 		// et ne matcherait aucun compte proposable.
 		const field = accountInputs(container)[0];
-		await fireEvent.focus(field);
+		await fireEvent.click(field);
 		await fireEvent.input(field, { target: { value: '' } });
 
 		expect(queryByText('Honoraires')).not.toBeNull(); // proposable
@@ -1246,7 +1246,7 @@ describe('InvoiceForm — Entrée dans le compte de produit (Story 36-1)', () =>
 		const field = accountInputs(container)[0];
 		expect(field.value).toBe('');
 
-		await fireEvent.focus(field);
+		await fireEvent.click(field);
 		const nonEmpechee = await entreeSimulee(field);
 
 		// L'envoi d'abord (#1165) : aujourd'hui, la première Entrée choisit le

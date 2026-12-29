@@ -92,7 +92,7 @@ function cache() {
 async function pickIn(side: 'debit' | 'credit', number: string) {
 	const col = screen.getByTestId(`conversion-column-${side}`);
 	const input = col.querySelector('input[aria-label="Compte"]') as HTMLInputElement;
-	await fireEvent.focus(input);
+	await fireEvent.click(input);
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
 	await fireEvent.mouseDown(option);
@@ -366,7 +366,7 @@ describe('ConversionAssistant', () => {
 		const compte = within(screen.getByTestId('conversion-credit-fee-1')).getByRole('combobox', {
 			name: 'Compte du frais'
 		});
-		await fireEvent.focus(compte);
+		await fireEvent.click(compte);
 		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('6940'));
 		await fireEvent.mouseDown(option!);
 		await fireEvent.blur(compte);
@@ -469,7 +469,7 @@ describe('ConversionAssistant', () => {
 		vi.spyOn(rateLookup, 'get').mockReturnValue(new Promise(() => {}));
 		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
 		const compte = within(screen.getByTestId('conversion-column-credit')).getByRole('combobox', { name: 'Compte' });
-		await fireEvent.focus(compte);
+		await fireEvent.click(compte);
 		await fireEvent.input(compte, { target: { value: '1023' } });
 		await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1023'))!);
 		await fireEvent.blur(compte);

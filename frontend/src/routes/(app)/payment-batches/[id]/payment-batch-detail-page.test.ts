@@ -5,7 +5,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import type { PaymentBatchResponse } from '$lib/features/payment-batches/payment-batches.types';
 
@@ -28,6 +28,11 @@ vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
 import Page from './+page.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// #2343 — les gestes des lots ne s'offrent qu'à qui peut les faire.
+beforeEach(() => {
+	authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 }, { broadcast: false });
+});
 
 function lot(over: Partial<PaymentBatchResponse> = {}): PaymentBatchResponse {
 	return {

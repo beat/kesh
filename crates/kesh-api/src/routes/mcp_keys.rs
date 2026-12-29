@@ -29,9 +29,9 @@
 //! toute écriture et sans audit ; les messages passent par `t`/`t_args`, repli
 //! égal à la valeur fr-CH (garde G9 de `textes_coherents.rs`).
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use kesh_core::dates::expiration_stockable;
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,7 @@ use kesh_i18n::FluentArgs;
 use crate::AppState;
 use crate::auth::api_key::generate_mcp_key;
 use crate::errors::{AppError, t, t_args};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 use super::tx::{begin, commit};

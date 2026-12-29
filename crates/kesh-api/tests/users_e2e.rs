@@ -186,12 +186,19 @@ async fn create_user_success(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn create_user_invalid_role_returns_422(pool: MySqlPool) {
+async fn create_user_invalid_role_returns_400(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let token = login_admin(&app, &pool).await;
 
     let resp = create_user_api(&app, &token, "bob", "secure-password-12chars", "SuperAdmin").await;
-    assert_eq!(resp.status(), 422);
+    assert_eq!(resp.status(), 400);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "VALIDATION_ERROR", "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("role") && message.contains("Comptable"),
+        "le champ et les valeurs admises : {message}"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

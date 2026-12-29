@@ -1272,6 +1272,8 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::ForeignKeyViolation(_)
         | DbError::CheckConstraintViolation(_)
         | DbError::IllegalStateTransition(_)
+        // #2337 — le refus d'une facture fournisseur : le recodage n'en écrit pas.
+        | DbError::SupplierInvoiceRefused(_)
         // Story 84-1 — un refus de décompte de TVA n'est rendu par aucun geste
         // du recodage : s'il en sortait un, il viendrait du lot entier.
         | DbError::VatReturnRefused(_)

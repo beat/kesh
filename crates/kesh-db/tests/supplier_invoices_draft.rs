@@ -666,7 +666,15 @@ async fn validation_rechecks_accounts_and_project_changed_since_the_draft(pool: 
         .await
         .unwrap();
     let err = validation_refusee(&pool, &seeded, &d).await;
-    assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
+    assert!(
+        matches!(
+            err,
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::ProjectArchived { project_id }
+            ) if project_id == p
+        ),
+        "{err:?}"
+    );
 }
 
 /// AC-10 — **course pilotée** (M20) : A valide le brouillon sans valider sa

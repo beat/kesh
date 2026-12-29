@@ -393,9 +393,10 @@ function buildHeaders(
 
 /**
  * Le message d'une réponse d'erreur que le serveur n'a pas décrite (Story
- * 28-2, AC2 ; 106-6, #950) — traduit. Un 422 sans description (rejet d'un corps
- * par l'extracteur `Json`, texte brut) dit en clair qu'une valeur est refusée ;
- * le corps texte n'est jamais lu (préfixe technique anglais). Les autres statuts
+ * 28-2, AC2 ; 106-6, #950) — traduit. Un corps refusé rend désormais un `400
+ * VALIDATION_ERROR` décrit (#2156) : le 422 sans description ne vient plus que d'un
+ * intermédiaire ou d'un serveur plus ancien, et dit en clair qu'une valeur est
+ * refusée ; le corps texte n'est jamais lu. Les autres statuts
  * gardent « Erreur serveur (statut) ». Deux appels `i18nMsg` à clé littérale
  * (une clé choisie par un ternaire échapperait au garde). ⚠️ Le repli porte la
  * variable sous forme Fluent `{ $status }`, jamais en gabarit JS.

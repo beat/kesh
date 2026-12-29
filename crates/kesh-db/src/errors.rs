@@ -346,8 +346,9 @@ impl FxDesignation {
 /// Inventaire **clos** des sites de configuration : les quatorze rôles (dix
 /// avant la Story tva1-4a, douze avant la 81-1c), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
-/// bancaire, le compte de produit par défaut d'un article et la contrepartie
-/// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
+/// bancaire et le compte de produit par défaut d'un article. La contrepartie d'une
+/// règle d'affectation n'en est plus un (#1484) : la règle se rejuge à la revue et à
+/// l'acceptation, et l'écran avertit. Un lien compte **quel que soit l'état** de
 /// l'objet qui désigne (archivé, supprimé logiquement).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrencyUseSite {
@@ -360,8 +361,6 @@ pub enum CurrencyUseSite {
     BankAccount(i64),
     /// Compte de produit par défaut d'un article.
     Product(i64),
-    /// Contrepartie d'une règle de réconciliation.
-    ReconciliationRule(i64),
 }
 
 impl CurrencyUseSite {
@@ -376,9 +375,6 @@ impl CurrencyUseSite {
                 serde_json::json!({ "site": "bankAccount", "bankAccountId": id })
             }
             Self::Product(id) => serde_json::json!({ "site": "product", "productId": id }),
-            Self::ReconciliationRule(id) => {
-                serde_json::json!({ "site": "reconciliationRule", "ruleId": id })
-            }
         }
     }
 }
@@ -1110,9 +1106,8 @@ pub enum SettlementCancelBlocker {
     MatchedBankTransaction,
     /// Un compte de l'écriture de règlement a été archivé depuis.
     AccountArchived,
-    /// Story 53-6a (#1674, D5) — **sous la datation `OriginDate` seulement**
-    /// (le dé-rapprochement, et depuis la Story 63-1 les annulations depuis la
-    /// fiche : règlement, solde, paiement et facture fournisseur) : l'écriture
+    /// Story 53-6a (#1674, D5), étendue aux annulations depuis la fiche par la
+    /// Story 63-1 (règlement, solde, paiement et facture fournisseur) : l'écriture
     /// examinée est datée **au plus tard**
     /// de la borne du verrou de période (`companies.books_locked_through`,
     /// seuil inclusif), et sa contre-passation, datée d'elle, serait refusée
@@ -1120,8 +1115,7 @@ pub enum SettlementCancelBlocker {
     /// ([`SettlementCancelHit`](crate::repositories::settlement_cancellation::SettlementCancelHit)).
     ///
     /// **Place** : l'ordre réel du socle — après les comptes archivés (étape
-    /// 3), à la place du rang 5, inatteignable sous `OriginDate`. **Code
-    /// réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
+    /// 3). **Code réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
     /// même état du monde.
     PeriodLocked,
     /// Story 85-5, revue de code P3 (M1) — l'écriture examinée porte une ligne
@@ -1152,13 +1146,6 @@ pub enum SettlementCancelBlocker {
     /// [`DbError::AccountFrozen`]. Refusé au clic par le socle (409, avec ses
     /// `details`), dé-rapprochements groupés compris ; annoncé par la lecture.
     AccountFrozen,
-    /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
-    /// serait datée — sous la datation `Today` seulement ; inatteignable sous
-    /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
-    /// (D7) : plus aucune annulation ne passe `Today` à la queue ; la variante
-    /// reste pour l'exhaustivité des `match` et les tests de précédence (retrait :
-    /// issue #1759).
-    NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
     /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
@@ -1193,8 +1180,7 @@ impl SettlementCancelBlocker {
     /// (`INVOICE_CREDITED` de [`UnvalidationBlocker`], `FISCAL_YEAR_CLOSED`,
     /// `LETTERING_ALL_LINES_IN_CLOSED_PERIODS` de
     /// [`DbError::LetteringAllLinesInClosedPeriods`], `MATCHED_BANK_TRANSACTION`,
-    /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`],
-    /// `FISCAL_YEAR_INVALID`) :
+    /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`]) :
     /// un même fait ne reçoit pas un second nom. Seul fait neuf :
     /// `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (Story 87-2b), qu'aucun autre
     /// code ne nommait.
@@ -1213,7 +1199,6 @@ impl SettlementCancelBlocker {
             Self::PeriodLocked => "PERIOD_LOCKED",
             Self::VatPeriodFiled => "VAT_PERIOD_FILED",
             Self::AccountFrozen => "ACCOUNT_FROZEN",
-            Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
             Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",
             Self::VatTransitionPostedForPiece => "VAT_TRANSITION_POSTED_FOR_PIECE",
@@ -1831,6 +1816,28 @@ pub struct CreditorNameTooLong {
     pub contact_id: i64,
     pub contact_name: String,
     pub length: usize,
+}
+
+/// La cause d'un [`DbError::SupplierInvoiceRefused`] (#2337).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SupplierInvoiceRefusal {
+    /// La ligne `line` (rang à partir de 1) a une quantité ou un prix nul ou négatif.
+    LineNotPositive { line: usize },
+    /// Le contact existe, mais il n'est pas marqué comme fournisseur.
+    ContactNotSupplier { contact_id: i64 },
+    /// Le compte analytique de la facture est archivé.
+    ProjectArchived { project_id: i64 },
+}
+
+impl SupplierInvoiceRefusal {
+    /// Le code exposé par l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::LineNotPositive { .. } => "SUPPLIER_INVOICE_LINE_NOT_POSITIVE",
+            Self::ContactNotSupplier { .. } => "SUPPLIER_INVOICE_CONTACT_NOT_SUPPLIER",
+            Self::ProjectArchived { .. } => "PROJECT_ARCHIVED",
+        }
+    }
 }
 
 /// Erreurs des opérations de persistance MariaDB.
@@ -3108,6 +3115,15 @@ pub enum DbError {
         hint: SupplierUnvalidationHint,
     },
 
+    /// **Une facture fournisseur refusée pour une cause nommée** (#2337) :
+    /// ligne au prix ou à la quantité nuls, contact qui n'est plus fournisseur,
+    /// compte analytique archivé. → **409**, le code de
+    /// [`SupplierInvoiceRefusal::code`]. Jusque-là, ces causes sortaient toutes
+    /// du générique [`DbError::IllegalStateTransition`], qui ne les disait qu'au
+    /// journal du serveur.
+    #[error("Facture fournisseur refusée ({})", .0.code())]
+    SupplierInvoiceRefused(SupplierInvoiceRefusal),
+
     /// **Règle 1 du refus de doublon** (Story 48-12a, #975, D1) : une facture
     /// non annulée du même fournisseur porte le même numéro de facture du
     /// fournisseur (blancs retirés, casse ignorée) dans la même **année
@@ -3991,6 +4007,34 @@ impl DbError {
                 || message.ends_with(&format!(".{constraint}'")))
     }
 
+    /// Les `details` du refus [`DbError::SettlementCounterpartyIsClaimAccount`],
+    /// `None` pour toute autre erreur — l'extraction que partagent le
+    /// rapprochement et la création d'un lot (#579).
+    pub fn claim_account_refusal_details(
+        &self,
+        bank_account_id: Option<i64>,
+    ) -> Option<serde_json::Value> {
+        let Self::SettlementCounterpartyIsClaimAccount {
+            account_id,
+            account_number,
+            claim,
+            role,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        Some(
+            crate::repositories::invoice_settlements::claim_account_refusal_details(
+                *account_id,
+                account_number.as_deref(),
+                *claim,
+                *role,
+                bank_account_id,
+            ),
+        )
+    }
+
     /// Code d'erreur structuré pour le mapping API (utilisé par `kesh-api`
     /// pour construire les réponses d'erreur JSON).
     pub fn error_code(&self) -> &'static str {
@@ -4116,6 +4160,7 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
+            Self::SupplierInvoiceRefused(refus) => refus.code(),
             Self::SupplierInvoiceDuplicate { .. } => {
                 crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
                     .error_code()
@@ -4374,7 +4419,18 @@ mod tests {
                 batch: None,
             };
             assert_eq!(err.error_code(), "SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT");
+            // #579 (B-6) — l'extraction partagée ; `None` pour une autre erreur.
+            assert_eq!(
+                err.claim_account_refusal_details(Some(2)).unwrap(),
+                serde_json::json!({ "accountId": 1, "accountNumber": "1100",
+                    "claim": "receivable", "role": role.as_str(), "bankAccountId": 2 })
+            );
         }
+        assert!(
+            DbError::NotFound
+                .claim_account_refusal_details(None)
+                .is_none()
+        );
     }
 
     /// Story 15-6c (#474) — les deux refus de configuration, un code chacun.

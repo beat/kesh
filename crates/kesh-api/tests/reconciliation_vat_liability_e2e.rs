@@ -1490,7 +1490,7 @@ async fn t28_le_corps(pool: MySqlPool) {
     assert_eq!(s, 400, "{b}");
     assert!(
         b["error"]["message"].as_str().unwrap().contains(
-            "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\", \"vat_liability\"]"
+            "invoice, split, rule, supplier_invoice, invoice_group, supplier_invoice_group, vat_liability"
         ),
         "{b}"
     );

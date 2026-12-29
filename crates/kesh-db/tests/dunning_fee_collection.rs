@@ -430,7 +430,6 @@ async fn annuler_le_reglement_retire_la_part_de_frais(pool: MySqlPool) {
         inv,
         settlement_id,
         Acteur::utilisateur(seeded.admin_user_id),
-        kesh_db::repositories::journal_entries::CancellationDating::OriginDate,
     )
     .await
     .expect("annulation");
@@ -567,7 +566,6 @@ async fn cancel_settlement(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, s
         inv,
         settlement_id,
         Acteur::utilisateur(seeded.admin_user_id),
-        kesh_db::repositories::journal_entries::CancellationDating::OriginDate,
     )
     .await
     .expect("annulation du règlement");

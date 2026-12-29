@@ -53,6 +53,9 @@ vi.mock("$lib/features/supplier-invoices/supplier-invoices.api", () => ({
   cancelSupplierInvoice: (id: number) => cancelInvoiceMock(id),
   cancelSupplierInvoiceSettlement: (id: number) => cancelSettlementMock(id),
 }));
+vi.mock("$lib/features/payment-batches/payment-batches.api", () => ({
+  listPaymentBatches: vi.fn(async () => ({ items: [], total: 0 })),
+}));
 vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
   listBankAccounts: vi.fn(async () => []),
 }));
@@ -541,7 +544,7 @@ describe("fiche facture fournisseur — la contrepartie n’est pas le compte cr
     };
   }
   const EMPTY =
-    "Aucun compte bancaire utilisable : le seul compte lié est le compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.";
+    "Aucun compte bancaire utilisable : ceux qui pourraient servir sont reliés au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.";
   const options = (testId: string) =>
     Array.from(
       (document.querySelector(`[data-testid="${testId}"]`) as HTMLSelectElement)

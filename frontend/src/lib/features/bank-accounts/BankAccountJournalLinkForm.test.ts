@@ -318,3 +318,47 @@ describe('BankAccountJournalLinkForm — erreurs (Story 28-2, B11/B12)', () => {
 		expect(erreur.textContent).not.toContain('[object Object]');
 	});
 });
+
+// #827 — changer le compte lié : ce qui est passé sur l'ancien ne se retrouve plus.
+describe('BankAccountJournalLinkForm — avis au changement de compte (#827)', () => {
+	const accounts: AccountResponse[] = [
+		makeAccount(1, '1020', 'Caisse banque', 'Asset'),
+		makeAccount(2, '1030', 'Banque', 'Asset'),
+	];
+	function monter(lie: number | null) {
+		return render(BankAccountJournalLinkForm, {
+			props: {
+				bankAccount: makeBankAccount(lie),
+				accounts,
+				claimAccountIds: new Set<number>(),
+				onSuccess: vi.fn(),
+				onCancel: vi.fn(),
+			},
+		});
+	}
+
+	it('un autre compte : l’avis paraît, le bouton reste actif ; compte remis : il disparaît', async () => {
+		const r = monter(1);
+		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
+		const select = r.getByTestId('journal-account-select');
+		await fireEvent.change(select, { target: { value: '2' } });
+		expect(r.getByTestId('ledger-change-notice').textContent).toContain('ne seront plus proposés');
+		expect((r.getByTestId('submit-link') as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.change(select, { target: { value: '1' } });
+		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
+	});
+
+	it('compte lié : ce que fait Délier se lit avant le geste', () => {
+		const r = monter(1);
+		const hint = r.getByTestId('unlink-hint');
+		expect(hint.textContent).toContain('ne seront plus proposés');
+		expect(r.getByTestId('unlink-button').getAttribute('aria-describedby')).toBe(hint.id);
+	});
+
+	it('premier lien : rien à dire', async () => {
+		const r = monter(null);
+		expect(r.queryByTestId('unlink-hint')).toBeNull();
+		await fireEvent.change(r.getByTestId('journal-account-select'), { target: { value: '2' } });
+		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
+	});
+});

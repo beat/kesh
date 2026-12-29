@@ -311,9 +311,8 @@ async fn an_absent_or_null_threshold_leaves_the_value_intact(pool: MySqlPool) {
     assert_eq!(stored(&pool, seeded.company_id).await.0, dec("0.0360"));
 }
 
-/// AC1 — `"abc"` : la route lit un `Json` nu d'axum ; la désérialisation refuse
-/// le corps, **`422`, sans code d'erreur applicatif** (statut constaté au
-/// développement de la 101-9a, écrit au Dev Agent Record). Rien n'est écrit.
+/// AC1 — `"abc"` : la lecture du corps le refuse, `400 VALIDATION_ERROR` qui nomme
+/// le champ (#2156). Rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_non_numeric_threshold_is_refused_by_deserialization(pool: MySqlPool) {
     let (app, seeded) = setup(&pool).await;
@@ -321,7 +320,9 @@ async fn a_non_numeric_threshold_is_refused_by_deserialization(pool: MySqlPool) 
     let (status, resp) = app
         .put_settings(app.threshold_body(json!("abc")).await)
         .await;
-    assert_eq!(status, 422, "{resp}");
+    assert_eq!(status, 400, "{resp}");
+    let resp = resp.to_string();
+    assert!(resp.contains("VALIDATION_ERROR"), "{resp}");
     assert_eq!(stored(&pool, seeded.company_id).await, before, "rien écrit");
 }
 

@@ -6,11 +6,12 @@
 //!
 //! - **classe C** (aucun refus JSON) : [`date`] et [`date_opt`], à poser en
 //!   `#[serde(deserialize_with = …)]`. Le refus est celui d'une date mal formée
-//!   sur le site : 400 en texte sur un `Query`, 422 en texte sur un corps `Json`.
+//!   sur le site : 400 en texte sur un `Query`, `400 VALIDATION_ERROR` en JSON sur
+//!   un corps ([`crate::extractors::Json`], #2156).
 //! - **classe B** (un refus JSON existe, une autre valeur passait) : [`borner`]
 //!   et [`borner_opt`], appelés dans le handler avant tout usage de la date,
-//!   400 JSON `VALIDATION_ERROR`. Un `deserialize_with` y rendrait 422 en texte
-//!   là où le site répond en JSON.
+//!   400 JSON `VALIDATION_ERROR`. Un `deserialize_with` y rendrait un
+//!   message moins précis que celui du site.
 //! - **classe A** (déjà refusé en 4xx) : rien n'est posé.
 //!
 //! La garde `tests/dates_recues_garde.rs` tient l'inventaire : tout champ daté
@@ -19,7 +20,7 @@
 //!
 //! ⚠️ **Un `Option` en `deserialize_with` perd le « champ absent = `None` »** :
 //! chaque usage de [`date_opt`] porte `default` en plus, sans quoi un champ
-//! facultatif devient requis, en 422 sur des appels qui marchaient.
+//! facultatif devient requis, et refuse des appels qui marchaient.
 
 use chrono::NaiveDate;
 use kesh_core::dates::annee_stockable;
@@ -28,7 +29,7 @@ use serde::{Deserialize, Deserializer};
 use crate::errors::AppError;
 
 /// Le texte commun à tous les refus de plage : c'est lui qui rend décidable un
-/// test sur corps partiel (un champ requis manquant rend aussi 422).
+/// test sur corps partiel (un champ requis manquant rend le même code).
 pub(crate) const HORS_PLAGE: &str = "année hors de 1000 à 9999";
 
 fn dans_la_plage<'de, D: Deserializer<'de>>(jour: NaiveDate) -> Result<NaiveDate, D::Error> {

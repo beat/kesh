@@ -11,6 +11,7 @@ import type {
 	PaymentBatchItemResponse,
 	PaymentBatchResponse,
 	PaymentBatchStatus,
+	PaymentBatchWarningResponse,
 } from './payment-batches.types';
 
 /**
@@ -197,7 +198,7 @@ export function failedItemLabel(code: string, details?: unknown): string {
 		case 'SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED':
 			return i18nMsg(
 				'payment-batches-failed-purchase-entry-malformed',
-				"Écriture d'achat sans ligne de crédit : facture à vérifier"
+				'Écriture d’achat sans ligne de crédit : facture à vérifier'
 			);
 		// Story 89-1 (#1873, #1913, M-3 ; revue de code P1 MEDIUM-4) — la facture est retenue
 		// par un lot téléchargé, à l'état inconnu, confirmé (téléchargé ou non) ou annulé
@@ -226,7 +227,7 @@ export function failedItemLabel(code: string, details?: unknown): string {
 			const d = (details ?? {}) as { totalAmount?: string };
 			return i18nMsg(
 				'payment-batches-failed-supplier-invoice-total-not-at-centime',
-				'Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
+				'Total de { $amount } : plus de deux décimales. Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
 				{ amount: formatAmountOr(d.totalAmount, d.totalAmount ?? '', 4) },
 			);
 		}
@@ -242,6 +243,32 @@ export function failedItemLabel(code: string, details?: unknown): string {
 		}
 		default:
 			return code;
+	}
+}
+
+/**
+ * #2319 — l'avertissement d'un texte du lot que la banque peut refuser : le texte et les signes en
+ * cause, séparés d'une espace. `invoice` : le libellé court de la facture (communication seulement).
+ */
+export function batchWarningLabel(w: PaymentBatchWarningResponse, invoice: string): string {
+	const signs = [...w.characters].join(' ');
+	switch (w.field) {
+		case 'creditorName':
+			return i18nMsg(
+				'payment-batches-warning-creditor-name',
+				'Nom du fournisseur « { $name } » : { $signs }',
+				{ name: w.contactName ?? '', signs },
+			);
+		case 'reference':
+			return i18nMsg(
+				'payment-batches-warning-reference',
+				'Référence de la facture { $invoice } : { $signs }',
+				{ invoice, signs },
+			);
+		case 'companyName':
+			return i18nMsg('payment-batches-warning-company-name', 'Nom de votre société : { $signs }', {
+				signs,
+			});
 	}
 }
 

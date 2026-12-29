@@ -24,6 +24,7 @@
  */
 
 import type { AccountResponse, AccountType } from './accounts.types';
+import { otherClass } from './plan-warnings';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import { bankAccountName } from '$lib/features/bank-accounts/format';
 
@@ -114,6 +115,7 @@ export type ProposalMessageCode =
 	// avertissements
 	| 'root'
 	| 'mixedNames'
+	| 'otherClass'
 	| 'reuseNotPostable'
 	// informations
 	| 'attachExisting'
@@ -493,6 +495,9 @@ function judgeAlone(
 			if (parent?.currencyLocked === true) {
 				push(p, 'error', 'parentHasEntries', { number: parent.number, name: parent.name });
 			}
+			if (parent && otherClass(number, parent.number)) {
+				push(p, 'warning', 'otherClass', { numbers: number, parent: parent.number });
+			}
 			const bank = links.get(parentId);
 			if (parent && bank !== undefined) {
 				push(p, 'error', 'parentBankLinked', { number: parent.number, name: parent.name, bank });
@@ -507,6 +512,10 @@ function judgeAlone(
 	const targetId = p.kind === 'create' ? null : (existing?.id ?? null);
 	const already = targetId === null ? [] : included.filter((m) => m.parentId === targetId);
 	p.moves = targetId === null ? included : included.filter((m) => m.parentId !== targetId);
+	const strangers = p.moves.filter((m) => otherClass(m.number, number));
+	if (strangers.length > 0) {
+		push(p, 'warning', 'otherClass', { numbers: strangers.map((m) => m.number).join(', '), parent: number });
+	}
 	if (already.length > 0) {
 		push(p, 'info', 'alreadyInGroup', { numbers: already.map((m) => m.number).join(', ') });
 	}

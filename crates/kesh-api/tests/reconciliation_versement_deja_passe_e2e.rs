@@ -513,7 +513,7 @@ async fn ac1_ac2_ac3_ac5_reception_d_un_versement_stripe(pool: MySqlPool) {
     assert_eq!(
         ctx.deja(v.reception).await,
         json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1,
-                "providerPostedCount": 1 })
+                "providerPostedCount": 1, "fullyMatchedCount": 0 })
     );
     let avant = ctx.empreinte().await;
     let etat = ctx.etat(v.reception).await;

@@ -2079,6 +2079,38 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		);
 	});
 
+	// #1034 — un virement déjà rapproché de ses deux côtés : rien à rattacher, la confirmation du
+	// rejet ne conseille donc pas le rattachement.
+	const enDouble = (id: number) => {
+		const p = signalee(id, [0, 0, 0]);
+		return { ...p, alreadyBooked: { ...p.alreadyBooked!, fullyMatchedCount: 1 } };
+	};
+
+	it.each([
+		[[enDouble(1)], [0], /^Cette transaction est peut-être en double/],
+		[[enDouble(1), enDouble(2)], [0, 1], /^Chaque transaction ci-dessous est peut-être en double.*2 transactions/],
+	])('Rejeter des lignes sans écriture à rattacher ⇒ leur propre texte (#1034, cas %#)', async (lignes, indices, texte) => {
+		const view = await monter(lignes);
+		await cocherEtRejeter(view, indices);
+		await view.findByTestId('already-booked-confirm');
+		const intro = view.getByTestId('already-booked-confirm-intro').textContent?.trim();
+		expect(intro).toMatch(texte);
+		expect(intro).not.toContain('Rattacher à une écriture existante');
+		expect(view.queryByTestId('already-booked-confirm-double-note')).toBeNull();
+	});
+
+	it('Rejeter les deux sortes ensemble ⇒ le texte général, et une phrase pour les doubles (#1034)', async () => {
+		const view = await monter([signalee(1, [0, 1, 0]), enDouble(2)]);
+		await cocherEtRejeter(view, [0, 1]);
+		await view.findByTestId('already-booked-confirm');
+		expect(view.getByTestId('already-booked-confirm-intro').textContent?.trim()).toBe(
+			introRejetDes(2),
+		);
+		expect(view.getByTestId('already-booked-confirm-double-note').textContent).toContain(
+			'aucune écriture à rattacher',
+		);
+	});
+
 	// Story 58-6 (#1093) : les bornes du compte. Deux cas (1 cochée → 1, 2 cochées → 2) ne
 	// distinguent pas un nombre plafonné à 2 d'un nombre exact : trois cochées, dont une seule
 	// signalée, le font ; et toutes les lignes cochées signalées nomment autant d'éléments qu'il y
@@ -3819,7 +3851,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 			expect(c?.value).toContain('6960');
 			return c;
 		})) as HTMLInputElement;
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await fireEvent.input(champ, { target: { value: '6900' } });
 		const option = (await view.findAllByRole('option')).find((o) => o.textContent?.includes('6900'));
 		await fireEvent.mouseDown(option as HTMLElement);

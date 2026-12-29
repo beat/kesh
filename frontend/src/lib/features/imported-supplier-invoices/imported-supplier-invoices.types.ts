@@ -57,6 +57,14 @@ export function hasQr(row: ImportedSupplierInvoice): boolean {
 }
 
 /**
+ * #1811 — un QR-IBAN sans référence QR : la norme SIX l'interdit, et la création de la facture
+ * serait refusée (`IBAN_REFERENCE_MISMATCH`). Le document s'importe ; la liste le signale.
+ */
+export function qrIbanWithoutReference(row: ImportedSupplierInvoice): boolean {
+	return row.isQrIban === true && row.referenceType !== 'QRR';
+}
+
+/**
  * Date d'import (`createdAt`, horodatage naïf UTC) au format suisse — partagée par la
  * liste « Documents à traiter » et le sélecteur de la fiche (Story 30-2c, AC20).
  * Depuis la 0.17.4 (#889), la date suisse de l'instant (horodatage entier) — non plus

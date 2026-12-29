@@ -4525,7 +4525,7 @@ impl ReversalAuthority {
 ///
 /// `dating` : la datation de l'inverse (Story 53-6a), cf. [`reverse_in_tx`]. Le
 /// dé-rapprochement et, depuis la Story 63-1, les trois gestes depuis la fiche
-/// passent `OriginDate` ; `Today` ne sert plus qu'aux tests de la queue (#1759).
+/// passent `OriginDate`.
 pub async fn reverse_owned_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
@@ -4560,9 +4560,8 @@ pub async fn reverse_owned_in_tx(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancellationDating {
     /// Datée **du jour** reçu (lu une fois sur l'horloge de la requête, Story
-    /// 35-5a0), dans l'exercice ouvert qui le couvre — `/reverse` seul (et les
-    /// tests de la queue, #1759) : depuis la Story 63-1, aucune annulation
-    /// depuis la fiche ne le passe plus.
+    /// 35-5a0), dans l'exercice ouvert qui le couvre — `/reverse` seul :
+    /// depuis la Story 63-1, aucune annulation depuis la fiche ne le passe.
     Today(NaiveDate),
     /// Datée de l'**écriture d'origine**, dans **son** exercice, qui doit être
     /// ouvert (rouvert compris) — le dé-rapprochement (Story 53-6a, Q1 du
@@ -4590,8 +4589,8 @@ impl From<CancellationDating> for ReversalDating {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReversalDating {
     /// Datée **du jour**, dans l'exercice ouvert qui couvre ce jour — la
-    /// contre-passation historique (Story 24-4a), celle de `/reverse` seul (et
-    /// des tests de la queue, #1759). Le jour est celui que l'appelant a lu sur
+    /// contre-passation historique (Story 24-4a), celle de `/reverse` seul.
+    /// Le jour est celui que l'appelant a lu sur
     /// l'horloge de la requête (Story 35-5a0).
     Today(NaiveDate),
     /// Datée du **premier jour de l'exercice qui suit** celui de l'origine,

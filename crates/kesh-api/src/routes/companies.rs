@@ -4,7 +4,6 @@
 //! réglage multi-devises (37-1), du nom (v0190-nom-societe) et du numéro IDE (96-6).
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +17,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, companies};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::onboarding::company_update_of;

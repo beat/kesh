@@ -1259,7 +1259,14 @@ async fn les_autres_chemins_refusent_un_compte_stripe(pool: MySqlPool) {
         .post("/api/v1/bank-accounts", json!({ "bankName": "Stripe", "journalAccountId": ctx.eur,
             "stripe": { "account": "Stripe EUR" }, "openingBalance": { "amount": "10.00", "side": "debit" } }))
         .await;
-    assert_eq!(code(&b), "ACCOUNT_REQUIRES_CURRENCY", "{s} {b}");
+    assert_eq!((s, code(&b)), (400, "ACCOUNT_IN_FOREIGN_CURRENCY"), "{b}");
+    assert_eq!(
+        b["error"]["details"],
+        json!({ "accountId": ctx.eur, "currency": "EUR" }),
+        "{b}"
+    );
+    let message = b["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Soldes de départ"), "{message}");
     assert_eq!(
         ctx.count("SELECT COUNT(*) FROM bank_accounts").await,
         comptes

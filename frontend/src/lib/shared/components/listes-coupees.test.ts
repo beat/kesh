@@ -1,4 +1,7 @@
-/** #998 : une liste de choix coupée le dit, et ne le dit que si elle l'est. */
+/**
+ * #998 : une liste de choix coupée le dit, et ne le dit que si elle l'est. Les comptes n'y sont
+ * plus : leur liste est entière (`AccountAutocomplete.test.ts`).
+ */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/svelte';
 
@@ -18,39 +21,12 @@ vi.mock('$lib/features/products/products.api', async (orig) => ({
 	listProducts,
 }));
 
-import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 import ContactPicker from '$lib/components/invoices/ContactPicker.svelte';
 import ProductPicker from '$lib/components/invoices/ProductPicker.svelte';
 
-const comptes = (n: number) =>
-	Array.from({ length: n }, (_, i) => ({ id: i + 1, number: String(1000 + i), name: `Compte ${i}`, active: true, postable: true, accountType: 'Asset' })) as never;
 const avis = () => document.querySelector('[data-testid="truncated-list-notice"]');
 
 afterEach(() => cleanup());
-
-describe('compte de contrepartie', () => {
-	it('vingt et un comptes : vingt montrés, l’avis est sous la liste, le champ y renvoie', async () => {
-		const { getByRole, getAllByRole } = render(AccountAutocomplete, { accounts: comptes(21), value: null, onSelect: () => {} });
-		await fireEvent.focus(getByRole('combobox'));
-		expect(getAllByRole('option')).toHaveLength(20);
-		expect(avis()?.textContent).toContain('20 résultats affichés sur 21');
-		expect(getByRole('combobox').getAttribute('aria-describedby')).toBe(avis()!.id);
-		expect(getByRole('listbox').contains(avis()), 'hors de la zone qui défile').toBe(false);
-		// Un clic sur l'avis ne prend pas le focus : la liste et la saisie restent.
-		expect(await fireEvent.mouseDown(avis()!)).toBe(false);
-	});
-
-	it('vingt comptes, ou une saisie qui en garde moins : aucun avis', async () => {
-		const { getByRole, rerender } = render(AccountAutocomplete, { accounts: comptes(20), value: null, onSelect: () => {} });
-		await fireEvent.focus(getByRole('combobox'));
-		expect(avis()).toBeNull();
-		await rerender({ accounts: comptes(21) });
-		expect(avis()).not.toBeNull();
-		await fireEvent.input(getByRole('combobox'), { target: { value: '1020' } });
-		expect(avis()).toBeNull();
-		expect(getByRole('combobox').getAttribute('aria-describedby')).toBeNull();
-	});
-});
 
 describe('contacts et produits', () => {
 	it.each([
@@ -65,6 +41,8 @@ describe('contacts et produits', () => {
 		expect(avis() !== null).toBe(dit);
 		expect(getByRole('combobox').getAttribute('aria-describedby')).toBe(avis()?.id ?? null);
 		expect(getByRole('listbox').contains(avis())).toBe(false);
+		// Un clic sur l'avis ne prend pas le focus : la liste et la saisie restent.
+		if (dit) expect(await fireEvent.mouseDown(avis()!)).toBe(false);
 	});
 
 	it('contacts : l’avis s’ajoute à la description du champ, sans la remplacer (mutation : un seul des deux identifiants)', async () => {

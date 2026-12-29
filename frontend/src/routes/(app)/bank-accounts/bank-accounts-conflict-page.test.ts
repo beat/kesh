@@ -152,6 +152,19 @@ beforeEach(() => {
 	archiveBankAccountMock.mockResolvedValue({});
 });
 
+describe('modification — changer le compte lié (#827)', () => {
+	it('un avis dit que les paiements passés ne se retrouveront plus ; l’envoi reste possible', async () => {
+		const r = render(Page);
+		await openEdit(r);
+		expect(r.queryByTestId('ledger-change-notice')).toBeNull();
+		await fireEvent.change(r.getByTestId('edit-journal-account'), { target: { value: String(AUTRE.id) } });
+		expect(r.getByTestId('ledger-change-notice').textContent).toContain('ne seront plus proposés');
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(1));
+		expect(updateBankAccountMock.mock.calls[0][1]).toMatchObject({ journalAccountId: AUTRE.id });
+	});
+});
+
 describe('modification — 409 OPTIMISTIC_LOCK_CONFLICT (Story 73-1a, D1, AC1)', () => {
 	it('relit, reprend le champ non touché, nomme la valeur, et le second clic part à la version fraîche', async () => {
 		const r = render(Page);

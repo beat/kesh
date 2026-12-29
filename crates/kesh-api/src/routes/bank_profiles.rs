@@ -20,9 +20,8 @@
 //! BANK_CSV_PROFILE_INVALID`.
 //!
 //! `debitSign` (`"positive"` / `"negative"`) est **obligatoire** dans la
-//! requête : sans lui, ou avec une autre valeur, l'extracteur `Json`
-//! d'axum rejette en `422` (corps texte brut, comme toute erreur de
-//! désérialisation de cette route).
+//! requête : sans lui, ou avec une autre valeur, l'extracteur du corps rend
+//! `400 VALIDATION_ERROR` (#2156).
 //!
 //! `columnMapping.currency` (Story 27-2, #624) : index **facultatif** de la
 //! colonne Devise. Réglé, l'import lit la devise de chaque ligne et refuse un
@@ -31,9 +30,9 @@
 //! propre (`ColumnMapping`) ; une collision avec une autre colonne rend
 //! `422 BANK_CSV_PROFILE_INVALID`.
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::bank_profile::{BankProfile, NewBankProfile};
@@ -43,6 +42,7 @@ use kesh_import::{ColumnMapping, CsvError, CsvProfile, DebitSign};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 
@@ -102,7 +102,7 @@ pub struct CreateOrUpdateBankProfileRequest {
     pub encoding: Option<String>,
     pub header_row_count: u8,
     /// Sens des débits (Story 26-1, #620) — **sans `#[serde(default)]`** :
-    /// le réglage est explicite, un client qui l'omet est refusé (422).
+    /// le réglage est explicite, un client qui l'omet est refusé (400).
     pub debit_sign: DebitSign,
 }
 

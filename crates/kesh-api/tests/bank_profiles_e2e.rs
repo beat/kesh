@@ -690,8 +690,8 @@ async fn post_ubs_profile_with_negative_debits_and_nine_rows(pool: MySqlPool) {
 }
 
 /// AC10/AC15 (M27) : `debitSign` est obligatoire — sans lui, ou avec une
-/// valeur hors domaine, l'extracteur `Json` d'axum rejette en 422 (corps
-/// texte brut, non asserté) et rien n'est écrit.
+/// valeur hors domaine, l'extracteur du corps rend `400
+/// VALIDATION_ERROR` (#2156) et rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn post_profile_without_or_with_unknown_debit_sign_is_rejected(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -701,13 +701,15 @@ async fn post_profile_without_or_with_unknown_debit_sign_is_rejected(pool: MySql
 
     let mut missing = valid_profile_payload("Sans");
     missing.as_object_mut().unwrap().remove("debitSign");
-    let (status, _) = post_profile(&app, &token, &missing).await;
-    assert_eq!(status, 422);
+    let (status, body) = post_profile(&app, &token, &missing).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("VALIDATION_ERROR"), "{body}");
 
     let mut unknown = valid_profile_payload("Autre");
     unknown["debitSign"] = json!("autre");
-    let (status, _) = post_profile(&app, &token, &unknown).await;
-    assert_eq!(status, 422);
+    let (status, body) = post_profile(&app, &token, &unknown).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("VALIDATION_ERROR"), "{body}");
 
     assert_eq!(profile_count(&pool).await, 0, "rien en base");
 }

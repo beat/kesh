@@ -43,6 +43,11 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
 	getVatSettings: async () => ({ registrations: [], years: [], rules: [] }),
 }));
 
+// #1484 — les règles d'affectation qui désignent le compte modifié.
+vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
+	listRules: async () => ({ items: [{ label: 'Hébergement', counterpartyAccountId: 50 }], total: 1 }),
+}));
+
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
@@ -174,6 +179,18 @@ describe('multi-devises', () => {
 		expect(screen.getByTestId('account-edit-dialog-fx-company').textContent).toContain(
 			'6840 Différences de change',
 		);
+	});
+
+	it('une devise posée sur un compte désigné par une règle : avis, et l’envoi part (#1484)', async () => {
+		fetchAccountsMock.mockResolvedValue([CHF, GAIN, OTHER]);
+		render(Page);
+		await openEdit('6500');
+		expect(screen.queryByTestId('account-currency-rules-notice')).toBeNull();
+		await fireEvent.change(screen.getByTestId('account-edit-dialog-currency'), { target: { value: 'USD' } });
+		await screen.findByTestId('account-currency-rules-notice');
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1));
+		expect(updateAccountMock.mock.calls[0][1]).toMatchObject({ currency: 'USD' });
 	});
 
 	it('« par défaut » sans changement : ni devise ni comptes envoyés', async () => {

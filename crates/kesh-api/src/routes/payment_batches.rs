@@ -16,7 +16,6 @@
 //! aucun autre lot sans libération. Cf. `kesh_db::repositories::payment_batches`.
 
 use axum::Extension;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -30,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{Json, impl_validation_extractor};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -202,6 +201,23 @@ pub struct CreatePaymentBatchResponse {
     /// les factures valides de la demande ne sont ni dans un lot, ni dans `failed`.
     pub batch: Option<PaymentBatchResponse>,
     pub failed: Vec<PaymentBatchFailedItemResponse>,
+    /// Les textes du lot créé que la banque peut refuser (#2319) ; vide sinon.
+    pub warnings: Vec<PaymentBatchWarningResponse>,
+}
+
+/// Un texte du lot écrit avec des signes que la banque n'admet pas (#2319) : le lot est
+/// créé, rien n'est translittéré.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentBatchWarningResponse {
+    /// `creditorName`, `reference` ou `companyName`.
+    pub field: &'static str,
+    /// `null`, comme les deux champs suivants, pour le nom de la société.
+    pub supplier_invoice_id: Option<i64>,
+    pub contact_id: Option<i64>,
+    pub contact_name: Option<String>,
+    /// Les signes en cause, chacun une fois.
+    pub characters: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +279,7 @@ pub struct CancelPaymentBatchDeclaredRequest {
 }
 
 // Story 89-1 (M-4, LOW-1) — un corps mal formé, un champ manquant ou un motif
-// inconnu rend `400 VALIDATION_ERROR` (et non le `422` natif d'axum).
+// inconnu rend `400 VALIDATION_ERROR` (comme tout corps refusé).
 impl_validation_extractor!(
     ReleasePaymentBatchItemBody,
     ReleasePaymentBatchItemRequest,
@@ -342,9 +358,24 @@ pub async fn create_payment_batch(
             details: f.details,
         })
         .collect();
+    let warnings = outcome
+        .warnings
+        .into_iter()
+        .map(|w| PaymentBatchWarningResponse {
+            field: w.field.as_str(),
+            supplier_invoice_id: w.supplier_invoice_id,
+            contact_id: w.contact_id,
+            contact_name: w.contact_name,
+            characters: w.characters,
+        })
+        .collect();
     Ok((
         StatusCode::OK,
-        Json(CreatePaymentBatchResponse { batch, failed }),
+        Json(CreatePaymentBatchResponse {
+            batch,
+            failed,
+            warnings,
+        }),
     ))
 }
 

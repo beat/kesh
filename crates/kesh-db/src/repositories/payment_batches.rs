@@ -69,6 +69,45 @@ const CREDITOR_NAME_TOO_LONG: &str = "SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG";
 pub struct CreateBatchOutcome {
     pub batch: Option<PaymentBatchWithItems>,
     pub failed: Vec<PaymentBatchFailedItem>,
+    /// Les textes du lot **créé** que la banque peut refuser (#2319) ; vide sans lot.
+    pub warnings: Vec<PaymentBatchWarning>,
+}
+
+/// Le texte d'un lot qui porte des signes hors du jeu de la banque (#2319).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentBatchTextField {
+    /// Le nom du fournisseur.
+    CreditorName,
+    /// La communication de la facture (virement sur un IBAN ordinaire).
+    Reference,
+    /// Le nom de la société, qui paie.
+    CompanyName,
+}
+
+impl PaymentBatchTextField {
+    /// Le nom exposé.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CreditorName => "creditorName",
+            Self::Reference => "reference",
+            Self::CompanyName => "companyName",
+        }
+    }
+}
+
+/// Un avertissement de [`create_batch`] (#2319) : le lot est créé, mais la banque peut
+/// rejeter son fichier à cause de `characters`, écrits tels quels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentBatchWarning {
+    pub field: PaymentBatchTextField,
+    /// La facture et son fournisseur ; `None` pour le nom de la société.
+    pub supplier_invoice_id: Option<i64>,
+    pub contact_id: Option<i64>,
+    pub contact_name: Option<String>,
+    /// Les signes en cause, chacun une fois ([`unsupported_characters`]).
+    ///
+    /// [`unsupported_characters`]: kesh_payment::pain001::unsupported_characters
+    pub characters: String,
 }
 
 /// Les colonnes de l'entité [`PaymentBatch`].
@@ -216,6 +255,7 @@ pub enum ReleaseWhich {
 struct Accepted {
     supplier_invoice_id: i64,
     amount: Decimal,
+    warnings: Vec<PaymentBatchWarning>,
 }
 
 async fn fetch_items(pool: &MySqlPool, batch_id: i64) -> Result<Vec<PaymentBatchItem>, DbError> {
@@ -419,7 +459,11 @@ pub async fn create_batch(
         if accepted.is_empty() || failed.iter().any(|f| f.error_code == CREDITOR_NAME_TOO_LONG) {
             // Rien à payer, ou un nom à raccourcir d'abord (#2297) → pas de lot.
             // Rollback (les verrous tombent).
-            return Ok(CreateBatchOutcome { batch: None, failed });
+            return Ok(CreateBatchOutcome {
+                batch: None,
+                failed,
+                warnings: Vec::new(),
+            });
         }
 
         // (2) INSERT lot (msg_id/payment_info_id calculés depuis l'id, ≤35).
@@ -541,9 +585,38 @@ pub async fn create_batch(
         )
         .await?;
 
+        // #2319 — ce que la banque peut refuser, sans rien bloquer. Un fournisseur n'est
+        // nommé qu'une fois, même s'il a plusieurs factures dans le lot.
+        let mut warnings: Vec<PaymentBatchWarning> = Vec::new();
+        let company_name: String = sqlx::query_scalar("SELECT name FROM companies WHERE id = ?")
+            .bind(company_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        let characters = kesh_payment::pain001::unsupported_characters(&company_name);
+        if !characters.is_empty() {
+            warnings.push(PaymentBatchWarning {
+                field: PaymentBatchTextField::CompanyName,
+                supplier_invoice_id: None,
+                contact_id: None,
+                contact_name: None,
+                characters,
+            });
+        }
+        for w in accepted.into_iter().flat_map(|a| a.warnings) {
+            let deja = w.field == PaymentBatchTextField::CreditorName
+                && warnings
+                    .iter()
+                    .any(|x| x.field == w.field && x.contact_id == w.contact_id);
+            if !deja {
+                warnings.push(w);
+            }
+        }
+
         Ok(CreateBatchOutcome {
             batch: Some(PaymentBatchWithItems { batch, items }),
             failed,
+            warnings,
         })
     }
     .await;
@@ -636,8 +709,7 @@ async fn validate_invoice_for_batch(
     .await
     .map_err(map_db_error)?;
 
-    let Some((status, iban, qr_iban, _reference, total_amount, purchase_entry_id, contact_id)) =
-        row
+    let Some((status, iban, qr_iban, reference, total_amount, purchase_entry_id, contact_id)) = row
     else {
         return Ok(fail(sid, "SUPPLIER_INVOICE_NOT_FOUND"));
     };
@@ -741,28 +813,16 @@ async fn validate_invoice_for_batch(
     )
     .await
     {
-        return match &refusal {
+        return match refusal.claim_account_refusal_details(Some(bank_account_id)) {
             // Le refus métier devient un item de `failed[]`, `details` par le
             // helper commun (mêmes clés que le rapprochement et le mapping HTTP).
-            DbError::SettlementCounterpartyIsClaimAccount {
-                account_id,
-                account_number,
-                claim,
-                role,
-                ..
-            } => Ok(Err(PaymentBatchFailedItem {
+            Some(details) => Ok(Err(PaymentBatchFailedItem {
                 supplier_invoice_id: sid,
                 error_code: refusal.error_code().to_string(),
-                details: Some(invoice_settlements::claim_account_refusal_details(
-                    *account_id,
-                    account_number.as_deref(),
-                    *claim,
-                    *role,
-                    Some(bank_account_id),
-                )),
+                details: Some(details),
             })),
             // Erreur SQL de la lecture du numéro : échec infra de toute la création.
-            _ => Err(refusal),
+            None => Err(refusal),
         };
     }
 
@@ -783,9 +843,33 @@ async fn validate_invoice_for_batch(
         }));
     }
 
+    // #2319 — les deux textes libres que le fichier écrira pour cette facture ; la
+    // référence n'est une communication que sans QR-IBAN (`generate_pain001_xml_in`).
+    let communication = if qr_iban.is_none() { reference } else { None };
+    let warnings = [
+        (
+            PaymentBatchTextField::CreditorName,
+            Some(contact_name.as_str()),
+        ),
+        (PaymentBatchTextField::Reference, communication.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(field, texte)| {
+        let characters = kesh_payment::pain001::unsupported_characters(texte?);
+        (!characters.is_empty()).then(|| PaymentBatchWarning {
+            field,
+            supplier_invoice_id: Some(sid),
+            contact_id: Some(contact_id),
+            contact_name: Some(contact_name.clone()),
+            characters,
+        })
+    })
+    .collect();
+
     Ok(Ok(Accepted {
         supplier_invoice_id: sid,
         amount: total_amount,
+        warnings,
     }))
 }
 

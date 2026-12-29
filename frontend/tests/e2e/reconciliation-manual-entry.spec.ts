@@ -117,7 +117,7 @@ test('une écriture manuelle se passe sur un compte de classe 2, jamais sur celu
 
 		// Le dialogue ne propose pas le compte de la banque, et propose le compte de classe 2.
 		const champ = modal.locator('input[aria-autocomplete="list"]');
-		await champ.focus();
+		await champ.click();
 		// Revue de code P1 (B1-3, E1-4, A1-1) : ancre positive d'abord — la liste est chargée et
 		// montre les voisins de classe 1 (`1100`), sans le compte de la banque ; l'absence qui
 		// suit ne peut donc pas passer à vide.
@@ -215,7 +215,7 @@ test('le champ quitté sans choisir réaffiche le compte qui part au serveur (#1
 		await expect(modal).toBeVisible();
 
 		const champ = modal.locator('input[aria-autocomplete="list"]');
-		await champ.focus();
+		await champ.click();
 		await champ.fill('2000');
 		const option = modal.getByRole('option').filter({ hasText: '2000' });
 		await expect(option).toHaveCount(1);
@@ -300,7 +300,7 @@ test('une écriture manuelle sans description reçoit le texte de la transaction
 		await expect(modal).toBeVisible();
 
 		const champ = modal.locator('input[aria-autocomplete="list"]');
-		await champ.focus();
+		await champ.click();
 		await champ.fill('2000');
 		const option = modal.getByRole('option').filter({ hasText: '2000' });
 		await expect(option).toHaveCount(1);

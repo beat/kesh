@@ -139,7 +139,7 @@ describe('JournalEntryForm — saisie non enregistrée (#1317)', () => {
 			[1, '1020']
 		] as const) {
 			const input = screen.getAllByRole('combobox', { name: 'Compte' })[i];
-			await fireEvent.focus(input);
+			await fireEvent.click(input);
 			const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number))!;
 			await fireEvent.mouseDown(option);
 			await fireEvent.blur(input);
@@ -160,7 +160,7 @@ describe('JournalEntryForm — saisie non enregistrée (#1317)', () => {
 			[1, '1020']
 		] as const) {
 			const input = screen.getAllByRole('combobox', { name: 'Compte' })[i];
-			await fireEvent.focus(input);
+			await fireEvent.click(input);
 			await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number))!);
 			await fireEvent.blur(input);
 		}

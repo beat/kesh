@@ -60,6 +60,9 @@ vi.mock('$lib/features/supplier-invoices/supplier-invoices.api', () => ({
 	unvalidateSupplierInvoice: (...args: unknown[]) => unvalidateMock(...args),
 	deleteSupplierInvoice: vi.fn(),
 }));
+vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
+	listPaymentBatches: vi.fn(async () => ({ items: [], total: 0 })),
+}));
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 	listBankAccounts: vi.fn(async () => []),
 }));

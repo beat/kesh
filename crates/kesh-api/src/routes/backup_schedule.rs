@@ -24,7 +24,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
@@ -43,6 +42,7 @@ use crate::auto_backup::{
     is_success_in_future, next_due_at,
 };
 use crate::errors::{AppError, t};
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::api_keys::ensure_not_pat;
 

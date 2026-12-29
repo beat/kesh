@@ -106,7 +106,10 @@ function unmatchedSentence(n: number): string | null {
  * - (c′) `m > 0`, `k − m > 0` : (a) **pour les `k − m` non rapprochées seules**, puis les `m`
  *   écritures de virement déjà rapprochées de l'autre côté, au singulier ou au pluriel (revue
  *   P1, B1-1 : « N non rapprochées … l'une d'elles est déjà rapprochée » se contredisait) ;
- * - rien si `k = 0` et `m = 0`, ni pour `alreadyBooked: null`. Jamais « 0 écriture ».
+ * - (d) `k = 0`, `m = 0`, `fullyMatchedCount > 0` (#1034) : un virement déjà rapproché de ses
+ *   deux côtés ; rien à rattacher, la transaction est peut-être en double. Une autre forme passe
+ *   avant : elle offre déjà une écriture à rattacher ;
+ * - rien si tous sont nuls, ni pour `alreadyBooked: null`. Jamais « 0 écriture ».
  *
  * Les clés sont littérales, une par appel : une clé calculée échapperait aux gardes i18n.
  */
@@ -155,7 +158,23 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
 			),
 		);
 	}
-	return parts.length > 0 ? parts.join(' ') : null;
+	return parts.length > 0 ? parts.join(' ') : bothSidesNotice(counts.fullyMatchedCount ?? 0);
+}
+
+/** #1034 — la phrase (d) pour `n` virements déjà rapprochés de leurs deux côtés, ou `null`. */
+function bothSidesNotice(n: number): string | null {
+	if (n <= 0) return null;
+	if (n === 1) {
+		return i18nMsg(
+			'reconciliation-labels-already-booked-both-sides-one',
+			'Un virement du même montant, à cinq jours au plus, est déjà comptabilisé et rapproché de ses deux côtés. Si cette transaction est en double, rejetez-la ; sinon, passez son écriture.',
+		);
+	}
+	return i18nMsg(
+		'reconciliation-labels-already-booked-both-sides-other',
+		'{ $count } virements du même montant, à cinq jours au plus, sont déjà comptabilisés et rapprochés de leurs deux côtés. Si cette transaction est en double, rejetez-la ; sinon, passez son écriture.',
+		{ count: n },
+	);
 }
 
 /**
@@ -170,6 +189,22 @@ export function sharedLedgerNotice(p: ReconciliationProposal, ledgerShared: bool
 	return i18nMsg(
 		'reconciliation-labels-already-booked-shared-ledger',
 		'Un autre de vos comptes bancaires est relié au même compte du grand livre : cette transaction peut être sans rapport avec le virement. Vérifiez la date et le libellé avant de la rattacher.',
+	);
+}
+
+/**
+ * #1034 — la ligne n'est signalée que par la forme (d) : rien ne s'y rattache, la transaction est
+ * peut-être en double. La confirmation de *Rejeter* le dit alors, au lieu de conseiller le
+ * rattachement.
+ */
+export function isOnlyFullyMatched(p: ReconciliationProposal): boolean {
+	const c = p.alreadyBooked;
+	return (
+		!!c &&
+		c.settlementCount + c.entryCount <= 0 &&
+		c.matchedElsewhereCount <= 0 &&
+		c.providerPostedCount <= 0 &&
+		(c.fullyMatchedCount ?? 0) > 0
 	);
 }
 

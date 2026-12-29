@@ -33,7 +33,13 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// #2343 — les gestes des lots ne s'offrent qu'à qui peut les faire.
+beforeEach(() => {
+	authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 }, { broadcast: false });
+});
 
 // Story v0174-correctifs-3 (#889, AC-3.6, site 11) — à 00 h 30 le 5 novembre à Zurich, la
 // date d'exécution proposée est le 5, non la veille (UTC).
@@ -330,7 +336,7 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 			openPaymentBatchId: null,
 		};
 	}
-	const RESULT = { batch: { id: 9 }, failed: [] };
+	const RESULT = { batch: { id: 9 }, failed: [], warnings: [] };
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -514,7 +520,7 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 			.map((b) => (b as HTMLInputElement).checked);
 
 	it('dit qu’aucun lot n’est créé, nomme le fournisseur et garde la sélection', async () => {
-		const r = await envoyer({ batch: null, failed: [refusNom] });
+		const r = await envoyer({ batch: null, failed: [refusNom], warnings: [] });
 		const texte = r.getByTestId('payment-batch-result').textContent ?? '';
 		expect(texte).toContain("Aucun lot n'a été créé.");
 		expect(texte).toContain('« Nom long »');
@@ -523,7 +529,7 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 	});
 
 	it('le refus s’annonce', async () => {
-		const r = await envoyer({ batch: null, failed: [refusNom] });
+		const r = await envoyer({ batch: null, failed: [refusNom], warnings: [] });
 		expect(r.getByRole('alert').textContent).toContain('« Nom long »');
 	});
 
@@ -532,17 +538,17 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 		listSupplierInvoicesMock
 			.mockResolvedValueOnce({ items: [facture(1), facture(2), facture(3)], total: 3 })
 			.mockResolvedValue({ items: [facture(2), { ...facture(3), openPaymentBatchId: 5 }], total: 2 });
-		const r = await envoyer({ batch: null, failed: [refusNom] });
+		const r = await envoyer({ batch: null, failed: [refusNom], warnings: [] });
 		expect(coches(r)).toEqual([true, false]);
-		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [] });
+		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [], warnings: [] });
 		await fireEvent.submit(r.getByTestId('payment-batch-form'));
 		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(2));
 		expect(createPaymentBatchMock.mock.calls[1][0].supplierInvoiceIds).toEqual([2]);
 	});
 
 	it('l’envoi suivant porte les mêmes factures, puis la sélection se vide', async () => {
-		const r = await envoyer({ batch: null, failed: [refusNom] });
-		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [] });
+		const r = await envoyer({ batch: null, failed: [refusNom], warnings: [] });
+		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [], warnings: [] });
 		await fireEvent.submit(r.getByTestId('payment-batch-form'));
 		await vi.waitFor(() => expect(coches(r)).toEqual([false, false]));
 		expect(createPaymentBatchMock.mock.calls[1][0].supplierInvoiceIds).toEqual([1, 2]);
@@ -552,6 +558,7 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 		const r = await envoyer({
 			batch: null,
 			failed: [{ supplierInvoiceId: 1, errorCode: 'INVALID_IBAN', details: null }],
+			warnings: [],
 		});
 		const texte = r.getByTestId('payment-batch-result').textContent ?? '';
 		expect(texte).toContain('Factures non incluses');
@@ -608,7 +615,7 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 
 	it('un clic sur la case grisée ne la sélectionne pas ; l’envoi ne porte pas la facture', async () => {
 		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1, 7), facture(2)], total: 2 });
-		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [], warnings: [] });
 		const { boxes, form } = await ouvrir();
 		// `click()` natif : sur une case inactive, il ne fait rien (un `fireEvent.click`
 		// synthétique, lui, force le `checked` dans jsdom).
@@ -638,11 +645,38 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 		expect(form.textContent).not.toContain('Aucune facture fournisseur validée à payer');
 	});
 
+	// #2319 — le lot est créé ; l'avis nomme chaque texte et ses signes.
+	it('des signes que la banque n’admet pas : le lot est annoncé, l’avis nomme les textes', async () => {
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1), facture(2)], total: 2 });
+		createPaymentBatchMock.mockResolvedValue({
+			batch: { id: 9 },
+			failed: [],
+			warnings: [
+				{ field: 'companyName', supplierInvoiceId: null, contactId: null, contactName: null, characters: 'Кеш' },
+				{ field: 'creditorName', supplierInvoiceId: 1, contactId: 4, contactName: 'Αθήνα SA', characters: 'Α🌷' },
+				{ field: 'reference', supplierInvoiceId: 2, contactId: 4, contactName: 'Αθήνα SA', characters: 'ч' },
+			],
+		});
+		const { boxes, form, findByTestId } = await ouvrir();
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		await fireEvent.click(boxes[0]);
+		form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+		const avis = await findByTestId('payment-batch-warnings');
+		expect((await findByTestId('payment-batch-result')).textContent).toContain('Lot créé');
+		expect(Array.from(avis.querySelectorAll('li')).map((l) => l.textContent?.trim())).toEqual([
+			'Nom de votre société : К е ш',
+			'Nom du fournisseur « Αθήνα SA » : Α 🌷',
+			'Référence de la facture FF-2 : ч',
+		]);
+	});
+
 	it('AC 5 — après la création d’un lot, la relecture grise les factures qui y sont entrées', async () => {
 		listSupplierInvoicesMock
 			.mockResolvedValueOnce({ items: [facture(1), facture(2)], total: 2 })
 			.mockResolvedValueOnce({ items: [facture(1, 9), facture(2)], total: 2 });
-		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [], warnings: [] });
 		const { boxes, form, findByTestId } = await ouvrir();
 		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
 			target: { value: '1' },
@@ -759,7 +793,7 @@ describe('page des lots de virements — date d’exécution bornée (Story 106-
 			total: 1,
 		});
 		createPaymentBatchMock.mockReset();
-		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [], warnings: [] });
 		const { findByTestId, findAllByTestId, container } = render(Page);
 		await fireEvent.click(await findByTestId('payment-batch-new'));
 		const form = (await findByTestId('payment-batch-form')) as HTMLFormElement;
@@ -787,5 +821,25 @@ describe('page des lots de virements — date d’exécution bornée (Story 106-
 		await fireEvent.input(date, { target: { value: '2026-06-30' } });
 		envoyer();
 		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
+	});
+});
+
+describe('page des lots de virements — selon le rôle (#2343)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+	});
+
+	it.each([
+		['Consultation', false],
+		['Comptable', true],
+		['Admin', true],
+	])('%s : « Créer un lot » offert = %s', async (role, offert) => {
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 }, { broadcast: false });
+		const { findByText, queryByTestId } = render(Page);
+		await findByText('Aucun lot de paiement.');
+		expect(queryByTestId('payment-batch-new') !== null).toBe(offert);
 	});
 });

@@ -341,7 +341,10 @@ test('(#1165) Entrée sur une ligne sans compte enregistre le défaut société,
 	await page.goto(`/invoices/${invoiceId}/edit`);
 	const field = page.locator('input[aria-autocomplete="list"]').nth(1);
 	await expect(field).toHaveValue('');
+	// #2300 : la seule arrivée du curseur n'ouvre pas la liste ; le clic l'ouvre.
 	await field.focus();
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await field.click();
 	await expect(page.getByRole('listbox')).toBeVisible();
 
 	// Aujourd'hui (défaut) : la liste s'ouvre avec le premier compte en

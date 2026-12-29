@@ -7,6 +7,7 @@ import { formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { isForeignCurrencyAccount, type AccountResponse } from '$lib/features/accounts/accounts.types';
 import { admitsLedgerType } from './credit-card';
 import { isAmbiguousThousands } from '$lib/shared/utils/amount-ambiguity';
+import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 // F17 Pass 1 code review : factoriser `shortIban` entre `+page.svelte`
 // homepage et `bank-accounts/+page.svelte` pour éviter la divergence de
 // seuil (4 vs 8 caractères).
@@ -90,10 +91,21 @@ export function formatChfBalance(balance: string | Big): string {
 
 /**
  * Longueur maximale, en caractères, de la description d'un compte bancaire
- * (Story 26-2a, #622). Alimente les `maxlength` des formulaires ; la borne
- * serveur est `BANK_ACCOUNT_DESCRIPTION_MAX_CHARS` (`kesh_db`).
+ * (Story 26-2a, #622). La borne serveur est `BANK_ACCOUNT_DESCRIPTION_MAX_CHARS`
+ * (`kesh_db`).
  */
 export const BANK_ACCOUNT_DESCRIPTION_MAX = 60;
+
+/**
+ * Le refus d'une description trop longue, ou `null` (#1005). Compte comme le serveur : en
+ * caractères Unicode, blancs de bord ôtés. Un `maxlength` compterait en unités UTF-16 et
+ * couperait en silence un texte collé.
+ */
+export function descriptionTooLongMessage(description: string): string | null {
+	return [...description.trim()].length > BANK_ACCOUNT_DESCRIPTION_MAX
+		? i18nMsg('bank-accounts-error-description-too-long', 'La description est trop longue (60 caractères au plus).')
+		: null;
+}
 
 /** Séparateur banque / description / IBAN : tiret cadratin (U+2014) entouré d'espaces. */
 const SEPARATOR = ' \u2014 ';

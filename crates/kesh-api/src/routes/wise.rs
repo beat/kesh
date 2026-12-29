@@ -66,8 +66,8 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 
+use axum::Extension;
 use axum::extract::{Query, State};
-use axum::{Extension, Json};
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::{ForeignAmount, NewJournalEntryLine, ReconciliationRule};
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
@@ -96,7 +96,7 @@ use super::contrepartie_tva::{
     ChoixTva, ContrepartieRevue, appliquer_codage, remplir_vat_revue, vat_code_id_positif,
 };
 use super::provider_accept::{
-    self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
+    self, AcceptBody, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     FX_RATE_INVALID_MESSAGE, PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted,
     Refusal, ReviewQuery, ReviewResponse, SameAmountReceivedView, check_counterparty,
     check_counterparty_account, db_refusal, entry_refusal, failed, judge_counterparty,
@@ -107,6 +107,7 @@ use super::reconciliation::{
 };
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 // ---------------------------------------------------------------------------
@@ -819,7 +820,7 @@ fn remove_transactions(review: &mut Review<WiseProposal>, ids: &HashSet<i64>) {
 pub async fn accept_proposals(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    AcceptBodyExtractor(body): AcceptBodyExtractor<WiseProposal>,
+    Json(body): Json<AcceptBody<WiseProposal>>,
 ) -> Result<Json<ProviderAcceptResponse>, AppError> {
     let prepared =
         provider_accept::prepare_accept(&state.pool, &current_user, &SPEC, body, &[]).await?;

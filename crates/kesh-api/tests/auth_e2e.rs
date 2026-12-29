@@ -479,7 +479,7 @@ async fn protected_route_accepts_lowercase_bearer_scheme(pool: MySqlPool) {
 }
 
 /// Patch #16 : logout avec refreshToken manquant ou null doit être
-/// rejeté par serde avant d'atteindre le handler (422 Unprocessable Entity).
+/// rejeté avant d'atteindre le handler.
 /// Document le comportement attendu et prévient toute future régression
 /// vers un 500 ou un 204 silencieux.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -487,7 +487,7 @@ async fn logout_with_missing_refresh_token_field_returns_204(pool: MySqlPool) {
     // Story 10-5 (T2.3) : LogoutRequest.refresh_token est maintenant Option<String>
     // pour permettre le logout cookie-only (sans body). Donc un POST /logout
     // avec body `{}` est valide → 204 No Content (logout idempotent sans token).
-    // Pré-Story 10-5 : refresh_token required → serde rejetait avec 422.
+    // Pré-Story 10-5 : refresh_token required → la lecture du corps le refusait.
     let app = spawn_app(pool).await;
 
     let resp = app

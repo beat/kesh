@@ -602,7 +602,7 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 				.soft(tableau!.x + tableau!.width, 'le tableau tient dans le dialogue')
 				.toBeLessThanOrEqual(boite!.x + boite!.width);
 			// Et la liste du champ de compte, large comme sa cellule : elle s'ouvre dans la fenêtre.
-			await champCompte(t.modal, 1).focus();
+			await champCompte(t.modal, 1).click();
 			const liste = t.modal.getByTestId('split-row-1').getByRole('listbox');
 			await expect(liste).toBeVisible();
 			const l = await liste.boundingBox();
@@ -645,13 +645,13 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 	}, testInfo) => {
 		const cents = centimesUniques(20000);
 		await avecEclatement(page, cents, 'R0 (h)', async (t) => {
-			// Le champ de compte de la ligne 1 a le focus à l'ouverture, et sa liste ouverte couvre
-			// *Ajouter une ligne* : le quitter d'abord (clic sur le rappel de la transaction).
-			await t.modal.getByTestId('split-tx-summary').click();
+			// Le champ de compte de la ligne 1 a le focus à l'ouverture, sans ouvrir sa liste (#2300) :
+			// *Ajouter une ligne* reste libre.
+			await expect(t.modal.getByRole('listbox')).toHaveCount(0);
 			for (let k = 0; k < 4; k++) await t.modal.getByTestId('split-add-line').click();
 			await expect(t.modal.getByTestId('split-row-5')).toBeVisible();
 			const champ = champCompte(t.modal, 5);
-			await champ.focus();
+			await champ.click();
 			const premiere = optionsDeCompte(t.modal, 5).first();
 			await expect(premiere).toBeVisible();
 			const style = await t.modal.evaluate((el) => {
@@ -673,7 +673,7 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			expect.soft(style.overflowY, 'AC6 b : le dialogue ne défile pas').toBe('visible');
 			expect.soft(style.maxHeight, 'AC6 b : le dialogue n’a pas de hauteur maximale').toBe('none');
 
-			// Le seuil de #1181 : lignes ajoutées une à une jusqu'à ce que le bouton sorte (relevé).
+			// #1181 : lignes ajoutées une à une, le bouton reste dans la fenêtre jusqu'à la cinquantième.
 			await t.modal.getByTestId('split-tx-summary').click();
 			let seuil = 'jamais (50 lignes)';
 			for (let n = 6; n <= 50; n++) {
@@ -687,6 +687,11 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			const ligne = `R0 (h) seuil_1181=${seuil}`;
 			console.log(ligne);
 			await testInfo.attach('R0 (h) seuil', { body: ligne, contentType: 'text/plain' });
+			expect(seuil, '#1181 : Éclater reste en vue').toBe('jamais (50 lignes)');
+			await t.modal.getByTestId('split-row-49').scrollIntoViewIfNeeded();
+			await champCompte(t.modal, 49).click();
+			await expect(optionsDeCompte(t.modal, 49).first()).toBeInViewport();
+			await page.screenshot({ path: r0Capture(testInfo, 'h-cinquante-lignes-liste') });
 		});
 	});
 });

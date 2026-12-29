@@ -40,7 +40,8 @@ async function bankAccountsUsing(id: number): Promise<{ open: string[]; closed: 
 	};
 }
 
-async function rulesUsing(id: number): Promise<string[]> {
+/** Les règles d'affectation actives dont `id` est la contrepartie. */
+export async function rulesUsing(id: number): Promise<string[]> {
 	const names: string[] = [];
 	for (let page = 1; ; page++) {
 		const res = await listRules(page, RULES_PAGE, true);

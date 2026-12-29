@@ -12,7 +12,8 @@
 
   #2300 : la liste s'ouvre à la frappe, au clic ou à la flèche, non au seul focus.
   Le focus posé sur le premier champ en erreur laisse ainsi lire les erreurs
-  suivantes. Exception : un brouillon gardé (D4) rouvre ses propositions.
+  suivantes. Un brouillon gardé (D4) ne fait pas exception : au retour, il reste
+  affiché, et le même geste, ou *Entrée*, rouvre ses propositions.
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -334,6 +335,12 @@
 			reinitialiser();
 			return;
 		}
+		if (!open && !searching && results.length === 0) {
+			// Retour sur un brouillon gardé (D4) : sa recherche a été abandonnée au départ, on la
+			// relance ; sans cela, la liste dirait « Aucun contact » sans avoir cherché.
+			ouvrir();
+			return;
+		}
 		open = true;
 		saisieAnnulee = false;
 		if (!searching && results.length > 0) highlighted = 0;
@@ -404,10 +411,6 @@
 		type="text"
 		value={query}
 		oninput={onInput}
-		onfocus={() => {
-			// #2300 : le focus seul n'ouvre pas, sauf sur un brouillon gardé (D4).
-			if (draft !== null) ouvrir();
-		}}
 		onclick={() => {
 			if (!open) ouvrir();
 		}}

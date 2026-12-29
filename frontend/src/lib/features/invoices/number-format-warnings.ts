@@ -10,6 +10,17 @@ import { MAX_RENDERED_LEN, SEQ_RE, previewInvoiceNumber, utf8Length } from './in
 const QR_REFUSED_RE =
 	/[^\u0020-\u007E\u00A0-\u017F\u0218-\u021B\u20AC\u2018\u2019\u201C\u201D\u2010\u2011\u2013\u2014\u2212]/u;
 
+/**
+ * Les signes de `texte` que la QR-facture refuse, chacun une fois (#952). Un signe invisible se
+ * montre par son code (`U+200B`).
+ */
+export function qrRefusedChars(texte: string): string[] {
+	const refuses = [...texte.normalize('NFC')].filter((c) => QR_REFUSED_RE.test(c));
+	return [...new Set(refuses)].map((c) =>
+		/[\p{C}\p{Z}\p{M}]/u.test(c) ? `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}` : c,
+	);
+}
+
 /** Un rang assez grand pour que l'avis vienne avant le refus. */
 const LARGE_RANK = 999_999;
 

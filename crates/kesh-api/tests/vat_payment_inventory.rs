@@ -247,9 +247,9 @@ const ECRIVAINS: &[(&str, &str, usize, &str)] = &[
 const DELIENS: &[(&str, &str, usize, &str)] = &[
     (
         "kesh-db/src/repositories/reconciliation_cancel.rs",
-        "cancel_in_tx",
-        2,
-        "le lien (étape 5) : défait le paiement de TVA (AC-14 — refine_vat_liability puis \
+        "unlink_transaction_in_tx",
+        1,
+        "appelée par cancel_in_tx seule : le lien (étape 5) : défait le paiement de TVA (AC-14 — refine_vat_liability puis \
          clear_payment_in_tx) ; les lignes sœurs d'un paiement de prestataire (étape 5 bis) : \
          inatteignable — compte de prestataire, aucune proposition vat_liability (AC-5)",
     ),

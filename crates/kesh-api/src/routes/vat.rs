@@ -14,15 +14,16 @@
 //! **Multi-tenant** : toutes les lectures exigent `company_id` ; aucune fuite
 //! cross-tenant possible.
 
+use axum::Extension;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::MySqlPool;
+use sqlx::{MySql, Transaction};
 
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{NewVatRate, UpdateVatRate, VatRate};
@@ -32,7 +33,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, onboarding, vat_rates};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
-use crate::extractors::SansRequete;
+use crate::extractors::{Json, SansRequete};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::services::parametres::parametre_inconnu;
@@ -254,6 +255,27 @@ pub struct UpdateVatRateBody {
     pub version: i32,
 }
 
+/// Corps de `POST /api/v1/vat-rates/{id}/change` (#1763).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeVatRateBody {
+    /// Le nouveau taux, en pour-cent.
+    pub rate: Decimal,
+    /// La date de bascule : fin (exclue) de l'ancien taux, début du nouveau.
+    pub valid_from: NaiveDate,
+    /// Verrou optimiste de l'ancien taux.
+    pub version: i32,
+}
+
+/// Réponse de `POST /api/v1/vat-rates/{id}/change` : l'ancien taux clos et le
+/// nouveau.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeVatRateResponse {
+    pub closed: VatRateResponse,
+    pub created: VatRateResponse,
+}
+
 /// Corps de `DELETE /api/v1/vat-rates/{id}` (désactivation soft — porte le
 /// `version` pour le verrou optimiste).
 #[derive(Debug, Deserialize)]
@@ -312,40 +334,58 @@ fn validate_dates(valid_from: NaiveDate, valid_to: Option<NaiveDate>) -> Result<
     Ok(())
 }
 
-/// `POST /api/v1/vat-rates` — crée un taux TVA (Administrateur).
-pub async fn create_vat_rate(
-    State(state): State<AppState>,
-    Extension(current_user): Extension<CurrentUser>,
-    _: SansRequete,
-    Json(body): Json<CreateVatRateBody>,
-) -> Result<(StatusCode, Json<VatRateResponse>), AppError> {
-    borner(body.valid_from, "validFrom")?;
-    borner_opt(body.valid_to, "validTo")?;
-    assert_onboarding_complete(&state.pool).await?;
+/// Un taux à créer, sa forme déjà jugée ([`taux_a_creer`]).
+struct TauxACreer {
+    category: String,
+    label: String,
+    rate: Decimal,
+    valid_from: NaiveDate,
+    valid_to: Option<NaiveDate>,
+}
 
-    let category = validate_category(&body.category)?;
+/// La forme d'un taux à créer, sans rien lire en base : catégorie, libellé, taux,
+/// dates. Commune à la création et au changement de taux (#1763).
+fn taux_a_creer(
+    category: &str,
+    label: Option<&str>,
+    rate: Decimal,
+    valid_from: NaiveDate,
+    valid_to: Option<NaiveDate>,
+) -> Result<TauxACreer, AppError> {
+    let category = validate_category(category)?;
     // Le `label` d'affichage est optionnel ; s'il est vide, défaut = la
     // catégorie (la contrainte DB `chk_vat_rates_label_not_empty` exige un
     // label non vide ; l'UI affiche de toute façon la catégorie en priorité).
-    let label = match validate_label(body.label.as_deref())? {
+    let label = match validate_label(label)? {
         s if s.is_empty() => category.clone(),
         s => s,
     };
-    validate_rate(&body.rate)?;
-    validate_dates(body.valid_from, body.valid_to)?;
+    validate_rate(&rate)?;
+    validate_dates(valid_from, valid_to)?;
+    Ok(TauxACreer {
+        category,
+        label,
+        rate,
+        valid_from,
+        valid_to,
+    })
+}
 
-    let mut tx = begin(&state).await?;
-
-    bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
-
+/// Crée un taux suisse et l'audite dans la transaction de l'appelant, **sous le
+/// verrou de la société**. Commune à `POST /vat-rates` et au changement de taux.
+async fn creer_dans(
+    tx: &mut Transaction<'_, MySql>,
+    current_user: &CurrentUser,
+    taux: TauxACreer,
+) -> Result<VatRate, AppError> {
     // Invariant de non-chevauchement par catégorie (exclude_id=0 : pas d'id réel à 0).
     if vat_rates::has_overlap_in_category(
-        &mut tx,
+        tx,
         current_user.company_id,
         Juridiction::CH,
-        &category,
-        body.valid_from,
-        body.valid_to,
+        &taux.category,
+        taux.valid_from,
+        taux.valid_to,
         0,
     )
     .await?
@@ -359,13 +399,13 @@ pub async fn create_vat_rate(
     let new = NewVatRate {
         company_id: current_user.company_id,
         jurisdiction: Juridiction::CH,
-        category: category.clone(),
-        label,
-        rate: body.rate,
-        valid_from: body.valid_from,
-        valid_to: body.valid_to,
+        category: taux.category,
+        label: taux.label,
+        rate: taux.rate,
+        valid_from: taux.valid_from,
+        valid_to: taux.valid_to,
     };
-    let created = vat_rates::create_for_company(&mut tx, &new).await?;
+    let created = vat_rates::create_for_company(tx, &new).await?;
 
     let details = serde_json::json!({
         "vat_rate_id": created.id,
@@ -375,7 +415,7 @@ pub async fn create_vat_rate(
         "valid_to": created.valid_to,
     });
     audit_log::insert_in_tx(
-        &mut tx,
+        tx,
         NewAuditLogEntry::for_actor(
             current_user.user_id,
             current_user.api_key_id,
@@ -386,7 +426,103 @@ pub async fn create_vat_rate(
         ),
     )
     .await?;
+    Ok(created)
+}
 
+/// Le taux **suisse** `id` de la société, ou `404`.
+///
+/// Story 81-1c (AC-3, C-1c-23) : la route suisse ne modifie qu'un taux suisse ;
+/// un taux d'une autre juridiction rend `404`, avant le contrôle de
+/// chevauchement (qui le jugerait contre les taux suisses).
+async fn taux_suisse(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<VatRate, AppError> {
+    vat_rates::find_by_id_for_company(tx, company_id, id)
+        .await?
+        .filter(|r| r.juridiction() == Some(Juridiction::CH))
+        .ok_or(AppError::Database(DbError::NotFound))
+}
+
+/// Modifie le taux `existing` et l'audite dans la transaction de l'appelant,
+/// **sous le verrou de la société**. Commune à `PUT /vat-rates/{id}` et au
+/// changement de taux.
+async fn modifier_dans(
+    tx: &mut Transaction<'_, MySql>,
+    current_user: &CurrentUser,
+    existing: &VatRate,
+    fields: UpdateVatRate,
+    version: i32,
+) -> Result<VatRate, AppError> {
+    // `valid_to` doit rester > `valid_from` (figé) du taux.
+    validate_dates(existing.valid_from, fields.valid_to)?;
+
+    // Si le taux reste/devient actif, re-vérifier le non-chevauchement (en
+    // s'excluant soi-même). Un taux désactivé ne contraint pas la grille.
+    if fields.active
+        && vat_rates::has_overlap_in_category(
+            tx,
+            current_user.company_id,
+            Juridiction::CH,
+            &existing.category,
+            existing.valid_from,
+            fields.valid_to,
+            existing.id,
+        )
+        .await?
+    {
+        return Err(AppError::Validation(
+            "Un autre taux actif de cette catégorie chevauche cette période de validité.".into(),
+        ));
+    }
+
+    let updated =
+        vat_rates::update_for_company(tx, current_user.company_id, existing.id, &fields, version)
+            .await?;
+
+    let details = serde_json::json!({
+        "vat_rate_id": updated.id,
+        "category": updated.category,
+        "before": { "valid_to": existing.valid_to, "active": existing.active, "version": existing.version },
+        "after": { "valid_to": updated.valid_to, "active": updated.active, "version": updated.version },
+    });
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "vat_rate.updated",
+            "vat_rate",
+            updated.id,
+            Some(details),
+        ),
+    )
+    .await?;
+    Ok(updated)
+}
+
+/// `POST /api/v1/vat-rates` — crée un taux TVA (Administrateur).
+pub async fn create_vat_rate(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
+    Json(body): Json<CreateVatRateBody>,
+) -> Result<(StatusCode, Json<VatRateResponse>), AppError> {
+    borner(body.valid_from, "validFrom")?;
+    borner_opt(body.valid_to, "validTo")?;
+    assert_onboarding_complete(&state.pool).await?;
+    let taux = taux_a_creer(
+        &body.category,
+        body.label.as_deref(),
+        body.rate,
+        body.valid_from,
+        body.valid_to,
+    )?;
+
+    let mut tx = begin(&state).await?;
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
+    let created = creer_dans(&mut tx, &current_user, taux).await?;
     commit(tx).await?;
 
     Ok((StatusCode::CREATED, Json(VatRateResponse::from(created))))
@@ -406,16 +542,8 @@ pub async fn update_vat_rate(
     let validated_label = validate_label(body.label.as_deref())?;
 
     let mut tx = begin(&state).await?;
-
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
-
-    // Story 81-1c (AC-3, C-1c-23) : la route suisse ne modifie qu'un taux suisse ;
-    // un taux d'une autre juridiction rend `404`, avant le contrôle de
-    // chevauchement (qui le jugerait contre les taux suisses).
-    let existing = vat_rates::find_by_id_for_company(&mut tx, current_user.company_id, id)
-        .await?
-        .filter(|r| r.juridiction() == Some(Juridiction::CH))
-        .ok_or(AppError::Database(DbError::NotFound))?;
+    let existing = taux_suisse(&mut tx, current_user.company_id, id).await?;
 
     // Label vide → défaut = catégorie (contrainte DB non-vide ; cf. create).
     let label = if validated_label.is_empty() {
@@ -423,60 +551,55 @@ pub async fn update_vat_rate(
     } else {
         validated_label
     };
-
-    // `valid_to` doit rester > `valid_from` (figé) du taux.
-    validate_dates(existing.valid_from, body.valid_to)?;
-
-    // Si le taux reste/devient actif, re-vérifier le non-chevauchement (en
-    // s'excluant soi-même). Un taux désactivé ne contraint pas la grille.
-    if body.active
-        && vat_rates::has_overlap_in_category(
-            &mut tx,
-            current_user.company_id,
-            Juridiction::CH,
-            &existing.category,
-            existing.valid_from,
-            body.valid_to,
-            id,
-        )
-        .await?
-    {
-        return Err(AppError::Validation(
-            "Un autre taux actif de cette catégorie chevauche cette période de validité.".into(),
-        ));
-    }
-
     let fields = UpdateVatRate {
         label,
         valid_to: body.valid_to,
         active: body.active,
     };
-    let updated =
-        vat_rates::update_for_company(&mut tx, current_user.company_id, id, &fields, body.version)
-            .await?;
-
-    let details = serde_json::json!({
-        "vat_rate_id": updated.id,
-        "category": updated.category,
-        "before": { "valid_to": existing.valid_to, "active": existing.active, "version": existing.version },
-        "after": { "valid_to": updated.valid_to, "active": updated.active, "version": updated.version },
-    });
-    audit_log::insert_in_tx(
-        &mut tx,
-        NewAuditLogEntry::for_actor(
-            current_user.user_id,
-            current_user.api_key_id,
-            "vat_rate.updated",
-            "vat_rate",
-            updated.id,
-            Some(details),
-        ),
-    )
-    .await?;
-
+    let updated = modifier_dans(&mut tx, &current_user, &existing, fields, body.version).await?;
     commit(tx).await?;
 
     Ok(Json(VatRateResponse::from(updated)))
+}
+
+/// `POST /api/v1/vat-rates/{id}/change` — change un taux, **tout ou rien**
+/// (Administrateur, #1763) : clôt le taux `id` à `validFrom` et crée, dès cette
+/// date, le nouveau taux de sa catégorie, dans une seule transaction. Mêmes
+/// contrôles et mêmes refus que `PUT` puis `POST` ; un refus, quel qu'il soit,
+/// laisse l'ancien taux tel qu'il était. Un rejeu après une réponse perdue porte
+/// l'ancienne `version` : `409`, aucun doublon.
+pub async fn change_vat_rate(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
+    Path(id): Path<i64>,
+    Json(body): Json<ChangeVatRateBody>,
+) -> Result<(StatusCode, Json<ChangeVatRateResponse>), AppError> {
+    borner(body.valid_from, "validFrom")?;
+    assert_onboarding_complete(&state.pool).await?;
+
+    let mut tx = begin(&state).await?;
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
+    let existing = taux_suisse(&mut tx, current_user.company_id, id).await?;
+    let taux = taux_a_creer(&existing.category, None, body.rate, body.valid_from, None)?;
+
+    // La clôture d'abord : l'invariant de non-chevauchement l'impose.
+    let fields = UpdateVatRate {
+        label: existing.label.clone(),
+        valid_to: Some(body.valid_from),
+        active: existing.active,
+    };
+    let closed = modifier_dans(&mut tx, &current_user, &existing, fields, body.version).await?;
+    let created = creer_dans(&mut tx, &current_user, taux).await?;
+    commit(tx).await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ChangeVatRateResponse {
+            closed: closed.into(),
+            created: created.into(),
+        }),
+    ))
 }
 
 /// `DELETE /api/v1/vat-rates/{id}` — désactive (soft-delete) un taux (Administrateur).

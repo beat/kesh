@@ -42,6 +42,12 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 
 import { goto } from '$app/navigation';
 import Page from './+page.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+
+// #2343 — les gestes des lots ne s'offrent qu'à qui peut les faire.
+beforeEach(() => {
+	authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 }, { broadcast: false });
+});
 
 const gotoMock = vi.mocked(goto);
 
@@ -132,7 +138,7 @@ function compte(): BankAccountSummary {
 
 const perdue = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
 const panne = { code: 'INTERNAL', status: 500, message: 'panne de lecture' };
-const RESULT = { batch: { id: 9 }, failed: [] };
+const RESULT = { batch: { id: 9 }, failed: [], warnings: [] };
 
 beforeEach(() => {
 	vi.clearAllMocks();

@@ -116,7 +116,7 @@ fn check_len(field: &'static str, s: &str, max: usize) -> Result<(), PaymentErro
 /// espace, les contrôles et les invisibles disparaissent ; puis les accents se composent
 /// (NFC) et les blancs de bord se rognent. Rien n'allonge le texte (en alphabet latin) :
 /// « … » donne **un** point. Un caractère sans équivalent (grec, cyrillique, emoji…) reste
-/// tel quel, et le fichier n'est alors pas conforme (limite écrite au manuel).
+/// tel quel, et le fichier n'est alors pas conforme : [`unsupported_characters`] le dit.
 ///
 /// La QR-facture a sa propre table, `texte_code` (`kesh-qrbill/src/texte.rs`), voisine mais
 /// différente (elle refuse « … » et les guillemets bas) ; cette crate n'a aucune dépendance
@@ -189,6 +189,24 @@ pub fn check_party_name(nom: &str) -> Result<(), PartyNameTooLong> {
         return Err(PartyNameTooLong { len, max: MAX_NAME });
     }
     Ok(())
+}
+
+/// Les signes que le fichier écrirait hors du jeu de SIX (`SPSText` : latin de base,
+/// Latin-1, latin étendu A et « €ȘșȚț »), chacun une fois, dans l'ordre du texte — vide si
+/// le texte convient. Jugés sur le texte écrit ([`texte_du_fichier`]) : un guillemet
+/// courbe, que Kesh remplace, n'y figure pas.
+///
+/// La banque peut rejeter le lot entier pour un seul signe : `create_batch` de `kesh-db`
+/// en avertit, sans refuser (#2319). Rien n'est translittéré.
+pub fn unsupported_characters(texte: &str) -> String {
+    let mut signes = String::new();
+    for c in texte_du_fichier(texte).chars() {
+        let admis = matches!(c, '\0'..='\u{17F}' | '€' | 'Ș' | 'ș' | 'Ț' | 'ț');
+        if !admis && !signes.contains(c) {
+            signes.push(c);
+        }
+    }
+    signes
 }
 
 /// Élément feuille `<name>text</name>` (texte échappé automatiquement).
@@ -736,6 +754,23 @@ mod tests {
                 Err(PartyNameTooLong { len: 71, max: 70 })
             );
         }
+    }
+
+    /// #2319 — les signes sont jugés sur le texte écrit, chacun une fois.
+    #[test]
+    fn unsupported_characters_juge_le_texte_du_fichier() {
+        for bon in [
+            "Müller & Söhne AG",
+            "L\u{2019}Atelier \u{201E}Süd\u{201C} \u{2013} Cie\u{2026}",
+            "Œuvre Č ș Ț €",
+            "Rene\u{301}\u{200B}",
+            "",
+        ] {
+            assert_eq!(unsupported_characters(bon), "", "{bon:?}");
+        }
+        assert_eq!(unsupported_characters("Αθήνα SA"), "Αθήνα");
+        assert_eq!(unsupported_characters("ООО Ромашка"), "ОРомашк");
+        assert_eq!(unsupported_characters("Fleurs 🌷🌷 ™"), "🌷™");
     }
 
     #[test]

@@ -18,9 +18,7 @@
  *
  * Story 63-1 (#1752, #1753, #1754) : les annulations depuis la fiche sont datées
  * de l'écriture d'origine ; la queue annonce donc la **période verrouillée**
- * (`PERIOD_LOCKED`, borne du verrou en étiquette), et le rang « aucun exercice
- * ouvert au jour » (`FISCAL_YEAR_INVALID`) n'est plus produit par la fiche — son
- * texte reste, la variante aussi (issue #1759).
+ * (`PERIOD_LOCKED`, borne du verrou en étiquette).
  */
 // ⚠️ Le seul formateur de date suisse du frontend vit dans `lib/shared/utils/swiss-date.ts`
 // (`reports.api` le ré-exporte) : la couche partagée ne remonte pas vers `features/`.
@@ -40,9 +38,7 @@ export type SettlementCancelTailCode =
   // TVA déposée : la contre-passation, qui la recopie, serait refusée.
   | "VAT_PERIOD_FILED"
   // #2016 — l'écriture touche un compte gelé à sa date ; numéro du compte en étiquette.
-  | "ACCOUNT_FROZEN"
-  // Inatteignable depuis la fiche depuis la Story 63-1 ; gardé (issue #1759).
-  | "FISCAL_YEAR_INVALID";
+  | "ACCOUNT_FROZEN";
 
 /**
  * La phrase qui nomme la **borne** du verrou de période (`AAAA-MM-JJ`), en date
@@ -152,13 +148,6 @@ export function settlementCancelTailMessage(
           "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         label,
-      );
-    // Inatteignable depuis la fiche depuis la Story 63-1 (datée de l'origine,
-    // dont l'exercice, ouvert, couvre la date) ; clé et repli gardés (#1759).
-    case "FISCAL_YEAR_INVALID":
-      return i18nMsg(
-        "settlement-cancel-blocked-no-fiscal-year",
-        "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
       );
     default: {
       const exhaustive: never = code;

@@ -2729,8 +2729,8 @@ async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
                 .unwrap_or_else(|| panic!("details n'est pas un objet : {f}"))
                 .keys()
                 .collect::<Vec<_>>(),
-            ["message"],
-            "message est le seul champ de details : {f}"
+            ["field", "message", "reason"],
+            "les trois champs de details (#1045) : {f}"
         );
         details["message"].as_str().unwrap().to_string()
     };
@@ -2738,6 +2738,27 @@ async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
     let m = message_de(ve_vey_invoice);
     assert!(m.contains("localité du client"), "{m}");
     assert!(m.contains("U+2192"), "{m}");
+    let contrat_de = |id: i64| {
+        let f = failed.iter().find(|f| f["invoiceId"] == id).unwrap();
+        (
+            f["details"]["reason"].clone(),
+            f["details"]["field"].clone(),
+        )
+    };
+    assert_eq!(
+        contrat_de(ve_vey_invoice),
+        (
+            json!("character_not_allowed"),
+            json!("contact.addressStructured.city")
+        )
+    );
+    assert_eq!(
+        contrat_de(sans_adresse_invoice),
+        (
+            json!("client_address_required"),
+            json!("contact.addressStructured")
+        )
+    );
 
     assert_eq!(
         message_de(sans_adresse_invoice),
@@ -2799,7 +2820,7 @@ async fn send_reminder_batch_entete_qui_deborde_porte_le_message(pool: MySqlPool
     let attendu = phrase_fr("error-invoice-pdf-header-overflow", None);
     assert_eq!(
         failed[0]["details"],
-        json!({ "message": attendu }),
+        json!({ "message": attendu, "reason": "header_too_tall", "field": null }),
         "{body}"
     );
     assert_eq!(mock.sent_emails().len(), 0, "rien n'est parti");
@@ -2861,7 +2882,11 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
     );
     let refus = echec(longue);
     assert_eq!(refus["errorCode"], "INVOICE_NOT_PDF_READY", "{refus}");
-    assert_eq!(refus["details"], json!({ "message": attendu }), "{refus}");
+    assert_eq!(
+        refus["details"],
+        json!({ "message": attendu, "reason": "line_too_tall", "field": null }),
+        "{refus}"
+    );
     let message = refus["details"]["message"].as_str().unwrap();
     assert!(
         !message.contains(['\u{2068}', '\u{2069}']),

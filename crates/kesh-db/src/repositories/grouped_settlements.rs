@@ -135,8 +135,9 @@ pub enum IneligibleReason {
     NothingDue,
     /// Fournisseur : pas `open` (`supplier_invoice_not_open`) — 43-1b.
     SupplierNotOpen,
-    /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b.
-    SupplierInPaymentBatch,
+    /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b ;
+    /// le lot est nommé, comme pour une facture seule (#1260).
+    SupplierInPaymentBatch { payment_batch_id: i64 },
     /// La pièce a changé depuis sa lecture (`race_during_update`) : son
     /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19). Côté
     /// fournisseur, seul le contrôle de l'instantané le rend : la version qui
@@ -153,7 +154,7 @@ impl IneligibleReason {
             Self::JournalEntryNotSet => "invoice_journal_entry_not_set",
             Self::NothingDue => "nothing_due",
             Self::SupplierNotOpen => "supplier_invoice_not_open",
-            Self::SupplierInPaymentBatch => "supplier_invoice_in_payment_batch",
+            Self::SupplierInPaymentBatch { .. } => "supplier_invoice_in_payment_batch",
             Self::RaceDuringUpdate => "race_during_update",
         }
     }
@@ -2006,6 +2007,10 @@ async fn detached_debt_lines(
 /// dans la même transaction que l'écriture) — un **recoupement**, jamais la
 /// source d'une valeur (revue P2, LOW-1) : le compte d'écart se relit toujours
 /// sur l'écriture. `None` si l'entrée manque ou n'est pas unique.
+///
+/// L'entrée se cherche par la transaction rapprochée de l'écriture (#1258) : la vue
+/// n'existe que rapprochée, et `idx_audit_log_entity` évite le parcours du journal de
+/// toute la société.
 async fn group_size_at_payment(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2014,11 +2019,13 @@ async fn group_size_at_payment(
     let sizes: Vec<Option<i64>> = sqlx::query_scalar(
         "SELECT JSON_LENGTH(details_json, '$.supplier_invoices') FROM audit_log \
          WHERE company_id = ? AND entity_type = 'bank_transaction' \
+           AND entity_id IN (SELECT id FROM bank_transactions WHERE matched_entry_id = ?) \
            AND action = 'reconciliation.accepted' \
            AND JSON_VALUE(details_json, '$.proposal_type') = 'supplier_invoice_group' \
            AND JSON_VALUE(details_json, '$.journal_entry_id') = ?",
     )
     .bind(company_id)
+    .bind(entry_id)
     .bind(entry_id.to_string())
     .fetch_all(&mut *conn)
     .await
@@ -2061,7 +2068,7 @@ pub fn is_savepoint_lost(err: &DbError) -> bool {
 ///
 /// La queue est jugée sous la datation **`OriginDate`** (Story 53-6a, #1674) :
 /// défaire un groupe le contre-passe à la date de son écriture — d'où le rang
-/// `PeriodLocked` à la place du rang 5. Aucune date du jour n'est lue.
+/// `PeriodLocked`. Aucune date du jour n'est lue.
 pub(crate) async fn group_cancel_blocker(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2101,7 +2108,6 @@ pub(crate) async fn group_cancel_blocker(
             company_id,
             entry_id,
             Some(unlinking),
-            super::journal_entries::CancellationDating::OriginDate,
         )
         .await?
         .map(|hit| {
@@ -2156,7 +2162,6 @@ async fn supplier_group_cancel_blocker(
             company_id,
             entry_id,
             Some(unlinking),
-            super::journal_entries::CancellationDating::OriginDate,
         )
         .await?
         .map(|hit| (hit, piece(&first))),
@@ -3329,9 +3334,9 @@ async fn supplier_lock_refusal(
         R::BankAccountNotFound => GroupRefusal::BankAccountNotFound,
         R::BankAccountClosed => GroupRefusal::BankAccountClosed,
         R::BankAccountNotConfigured => GroupRefusal::BankAccountNotConfigured,
-        R::InGeneratedBatch { .. } => GroupRefusal::InvoiceNotEligible {
+        R::InGeneratedBatch { payment_batch_id } => GroupRefusal::InvoiceNotEligible {
             piece: piece_of(tx, company_id, id).await?,
-            reason: IneligibleReason::SupplierInPaymentBatch,
+            reason: IneligibleReason::SupplierInPaymentBatch { payment_batch_id },
         },
         R::HeldByPaymentBatch {
             supplier_invoice_id,

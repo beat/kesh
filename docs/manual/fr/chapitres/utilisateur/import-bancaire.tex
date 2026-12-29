@@ -406,7 +406,7 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
     \item L'aperçu d'un fichier signale une période déjà saisie à la main sur le même compte, en tout ou en partie, et mène au relevé saisi. L'import reste possible. % R098
     \item L'aperçu et la vérification signalent un relevé dont la période sort, en tout ou en partie, des exercices de la société. C'est souvent une année mal saisie, ou un exercice pas encore créé. L'enregistrement reste possible.
     \item Les montants se saisissent en francs suisses. Un compte bancaire se lie à un compte comptable en francs suisses (\S\ref{sec:multi-devises}), sauf un compte PayPal, Stripe ou Wise. % R099
-    \item Kesh compare le solde de départ au relevé précédent qui porte un solde et finit avant la période. Un relevé sans soldes est sauté. % R099
+    \item Kesh compare le solde de départ au relevé précédent qui porte un solde et finit avant la période, ou le jour où elle commence. Si plusieurs relevés finissent ce jour-là, le solde de l'un d'eux suffit. Un relevé sans soldes est sauté. Si les mouvements de ce jour commun sont dans les deux relevés, l'avertissement est sans objet~: confirmez. % R099
     \item Sans solde de départ saisi, Kesh ne compare rien. % R099
 \end{itemize}
 

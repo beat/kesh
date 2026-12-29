@@ -84,7 +84,6 @@ describe('InvoiceSettlements', () => {
 			['MATCHED_BANK_TRANSACTION', 'annulez d\'abord le rapprochement'],
 			['ACCOUNT_ARCHIVED', '(1000)'],
 			['ACCOUNT_FROZEN', '(1000)'],
-			['FISCAL_YEAR_INVALID', 'Aucun exercice ouvert'],
 		];
 		for (const [code, extrait] of cas) {
 			const { queryByTestId, getByTestId } = render(InvoiceSettlements, {

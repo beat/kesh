@@ -127,7 +127,7 @@ Un taux négatif ou supérieur à 100 est aussi refusé, en nommant la ligne («
 Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
 refusé pour un taux~: le taux ne se saisit qu'à la complétion.
 
-\paragraph{Les limites d'une facture fournisseur.} La quantité nulle ou négative, le prix négatif et les trois plafonds d'une ligne sont ceux de la facture client (\S\ref{sec:lignes-facture})~; le message du serveur s'affiche en tête du formulaire. La facture fournisseur refuse en plus un \textbf{prix nul}~: «~Transition d'état interdite~», au moment d'enregistrer. % R1872
+\paragraph{Les limites d'une facture fournisseur.} La quantité nulle ou négative, le prix négatif et les trois plafonds d'une ligne sont ceux de la facture client (\S\ref{sec:lignes-facture})~; le message du serveur s'affiche en tête du formulaire. La facture fournisseur refuse en plus un \textbf{prix nul}, au moment d'enregistrer~: «~Ligne~2~: la quantité et le prix unitaire doivent être plus grands que zéro~». La \emph{Valeur déclarée} d'une ligne de TVA d'importation ne dépasse pas 1'000'000'000'000. % R1872
 \begin{itemize}
     \item Une facture fournisseur n'a \textbf{pas de limite du nombre de lignes}, à la différence de la facture client (200 lignes). % R1873
     \item Son \textbf{total TTC} ne dépasse pas 100~000~000~000~000 (cent mille milliards)~; au-delà, Kesh la refuse sans rien enregistrer~: «~Total de la facture trop élevé~». La limite protège le grand livre d'une erreur de saisie~; aucune facture réelle n'en approche. Le total se juge sur les montants et les taux saisis, avant l'application des codes TVA~: tout près de la limite, une facture peut être refusée un peu avant ou acceptée un peu au-delà. % R1874
@@ -557,6 +557,14 @@ du lot. Si la banque a exécuté le lot, confirmez-le. Pour un lot confirmé, ou
 téléchargement ou d'état inconnu, la facture se paie depuis sa fiche, mais n'entre dans aucun
 autre lot (\S\ref{sec:lot-telecharge}).
 
+\textbf{Facture retenue par un lot annulé~:} la fiche d'une facture validée ou en brouillon nomme
+le lot. La banque a pu recevoir son fichier~: vérifiez l'e-banking et le relevé avant de payer la
+facture ou de changer son montant. Si le lot a été annulé parce que son débit figure au relevé, la
+fiche renvoie à la réconciliation. Si la banque n'a pas exécuté le paiement, un administrateur peut
+libérer une facture validée depuis la fiche du lot (\S\ref{sec:lot-telecharge}). L'avis figure en
+haut de la fiche et au-dessus de \emph{Payer}, qui reste offert~: Kesh avertit, il ne bloque pas.
+Pendant que Kesh contrôle les lots annulés, la fiche le dit au-dessus de \emph{Payer}~: attendez le résultat.
+
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
 même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,
@@ -895,7 +903,7 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
 
-\paragraph{Les signes du fichier.} Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, «~\ldots~» un point~; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe que les lettres latines d'Europe et la ponctuation courante (grec, cyrillique, emoji, «~™~», ligature «~ﬁ~»…) y reste tel quel~: votre banque peut refuser le fichier.
+\paragraph{Les signes du fichier.} Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, «~\ldots~» un point~; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe que les lettres latines d'Europe et la ponctuation courante (grec, cyrillique, emoji, «~™~», ligature «~ﬁ~»…) y reste tel quel~: votre banque peut refuser le fichier. À la création du lot, Kesh nomme le texte et les signes en cause~: le nom d'un fournisseur, la référence d'une facture ou le nom de votre société. Le lot est créé quand même. Pour corriger, annulez-le sans télécharger son fichier, changez le texte, puis créez un nouveau lot.
 
 \paragraph{Un nom trop long.}\label{sec:lot-nom-trop-long} La banque n'admet pas un nom de plus de 70 caractères. Si celui d'un fournisseur est plus long, Kesh le nomme et ne crée \textbf{aucun lot}, pas même pour les autres factures. Raccourcissez son nom dans le carnet d'adresses, puis créez le lot. Pour garder votre sélection de factures, ouvrez le carnet d'adresses dans un autre onglet du navigateur. Une facture déjà refusée pour un autre motif garde ce motif et n'empêche pas le lot. Pour un lot déjà créé, c'est le téléchargement qui nomme le fournisseur~: corrigez le nom, puis téléchargez de nouveau. Si le fournisseur est archivé, réactivez-le d'abord (\S\ref{sec:archiver-contact}). Si c'est le nom de votre société qui est trop long, le téléchargement le dit~: un administrateur le raccourcit dans \emph{Paramètres} → \emph{Organisation}.
 
@@ -1190,7 +1198,10 @@ conservé}~: il disparaît en quittant la page, notez ce qui doit l'être avant.
 
 Chaque ligne de la liste porte le nom du fichier, sa date d'import et un badge~:
 \begin{itemize}
-    \item \textbf{QR-facture}, avec le créancier, le montant et la référence lus dans le QR~;
+    \item \textbf{QR-facture}, avec le créancier, le montant et la référence lus dans le QR. Si
+          le QR porte un \textbf{QR-IBAN sans référence QR}, ce que la norme suisse n'admet pas,
+          un avis le signale~: Kesh ne pourra pas créer la facture depuis ce document. Demandez
+          une QR-facture corrigée au fournisseur~;
     \item \textbf{Aucune QR-facture exploitable}~: Kesh n'a lu aucune QR-facture exploitable
           sur le document --- il ne porte aucun QR, ou un autre QR qu'une QR-facture, ou son
           QR n'a pas pu être lu (un scan de mauvaise qualité peut échapper à la lecture), ou

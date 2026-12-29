@@ -1247,6 +1247,63 @@ describe('groupes à corriger (#1706)', () => {
 	});
 });
 
+describe('avis du formulaire : parent et rôle (#1434, #276)', () => {
+	const ouvrir = async () => {
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-row-6500-edit-button'));
+		await screen.findByTestId('account-edit-dialog-submit');
+	};
+
+	it('parent d’une autre classe et rôle de fonds propres sur un actif : dits, et l’envoi part', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '1', name: 'Actifs', accountType: 'Asset', postable: false }),
+			account({ accountType: 'Asset', parentId: 1, role: 'EquityOther' }),
+		]);
+		await ouvrir();
+		expect(screen.getByTestId('account-edit-parent-other-class').textContent).toContain('6500');
+		expect(screen.getByTestId('account-edit-equity-on-asset').textContent).toContain("à l'actif");
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('à la création : les deux avis paraissent au choix du parent et du rôle', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '2', name: 'Passifs', accountType: 'Liability', postable: false }),
+		]);
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await screen.findByTestId('account-create-dialog-submit');
+		await fireEvent.input(document.querySelector('#create-number')!, { target: { value: '1090' } });
+		const choisir = async (declencheur: string, texte: RegExp) => {
+			const t = document.querySelector(declencheur) as HTMLElement;
+			await fireEvent.click(t);
+			await fireEvent.keyDown(t, { key: 'ArrowDown' });
+			const option = await waitFor(() => {
+				const o = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((x) => texte.test(x.textContent ?? ''));
+				if (!o) throw new Error('option absente');
+				return o;
+			});
+			await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse' });
+		};
+		expect(screen.queryByTestId('account-create-parent-other-class')).toBeNull();
+		expect(screen.queryByTestId('account-create-equity-on-asset')).toBeNull();
+		await choisir('#create-parent', /Passifs/);
+		expect((await screen.findByTestId('account-create-parent-other-class')).textContent).toContain('1090');
+		await choisir('#create-role', /Autres fonds propres/);
+		expect(await screen.findByTestId('account-create-equity-on-asset')).toBeTruthy();
+	});
+
+	it('même classe, et rôle sur un passif : aucun avis', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '6', name: 'Charges', postable: false }),
+			account({ accountType: 'Liability', parentId: 1, role: 'EquityOther' }),
+		]);
+		await ouvrir();
+		expect(screen.queryByTestId('account-edit-parent-other-class')).toBeNull();
+		expect(screen.queryByTestId('account-edit-equity-on-asset')).toBeNull();
+	});
+});
+
 describe('ouverture sur un compte (`?account=`, #1774)', () => {
 	const scroll = vi.fn();
 	const avant = Element.prototype.scrollIntoView;

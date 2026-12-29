@@ -37,6 +37,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
+	import LedgerChangeNotice from '$lib/features/bank-accounts/LedgerChangeNotice.svelte';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
@@ -97,10 +98,10 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import {
-		BANK_ACCOUNT_DESCRIPTION_MAX,
 		bankAccountFullId,
 		bankAccountName,
 		defaultOpeningSide,
+		descriptionTooLongMessage,
 		formatChfBalance,
 		formatChfExact,
 		linkableLedgerAccounts,
@@ -954,6 +955,12 @@
 		return formDescription.trim() === '' ? null : formDescription;
 	}
 
+	/** Retourne false (et positionne `formError`) si la description est trop longue (#1005). */
+	function validateDescription(): boolean {
+		formError = descriptionTooLongMessage(formDescription);
+		return formError === null;
+	}
+
 	/** Retourne false (et positionne `formError`) si le QR-IBAN saisi n'en est pas un. */
 	function validateQrIbanField(): boolean {
 		const qrIban = formQrIban.trim();
@@ -970,6 +977,7 @@
 	async function submitCreate(e: Event) {
 		e.preventDefault();
 		formError = null;
+		if (!validateDescription()) return;
 		if (!isCard && !validateQrIbanField()) return;
 		if (!validateCardFields()) return;
 		if (!validateProviderFields()) return;
@@ -1074,6 +1082,7 @@
 	async function submitUpdateFull(e: Event, id: number) {
 		e.preventDefault();
 		formError = null;
+		if (!validateDescription()) return;
 		if (!isCard && !validateQrIbanField()) return;
 		if (!validateCardFields()) return;
 		if (!validateProviderFields()) return;
@@ -1713,7 +1722,7 @@
 					</div>
 					<div>
 						<label for="form-description" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-description', 'Description (optionnelle)')}</label>
-						<Input id="form-description" bind:value={formDescription} maxlength={BANK_ACCOUNT_DESCRIPTION_MAX} data-testid="form-description" />
+						<Input id="form-description" bind:value={formDescription} data-testid="form-description" />
 						<p class="mt-1 text-xs text-text-muted" data-testid="form-description-help">{i18nMsg('bank-accounts-help-description', 'Par exemple « Personnel » ou « Épargne » : pour distinguer deux comptes de la même banque. 60 caractères au plus.')}</p>
 					</div>
 					{#if isCard}
@@ -2033,7 +2042,7 @@
 											</div>
 											<div>
 												<label for="edit-description" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-description', 'Description (optionnelle)')}</label>
-												<Input id="edit-description" bind:value={formDescription} maxlength={BANK_ACCOUNT_DESCRIPTION_MAX} data-testid="edit-description" />
+												<Input id="edit-description" bind:value={formDescription} data-testid="edit-description" />
 												{@render conflictLine('description')}
 												<p class="mt-1 text-xs text-text-muted" data-testid="edit-description-help">{i18nMsg('bank-accounts-help-description', 'Par exemple « Personnel » ou « Épargne » : pour distinguer deux comptes de la même banque. 60 caractères au plus.')}</p>
 											</div>
@@ -2074,6 +2083,7 @@
 													{/each}
 												</select>
 												{@render conflictLine('journalAccountId')}
+												<LedgerChangeNotice stored={formStored?.journalAccountId ?? null} selected={formJournalAccountId} />
 											</div>
 											{#if !isCard && !isProviderForm}
 												<div class="col-span-2 flex items-center gap-2">

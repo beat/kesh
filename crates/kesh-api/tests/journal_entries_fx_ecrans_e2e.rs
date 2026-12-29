@@ -377,7 +377,7 @@ async fn ouverture_au_cours_deduit_qui_redonne_le_cours_afc(pool: MySqlPool) {
     assert_eq!(body["lines"][0]["foreign"]["rate"], "0.91193", "{body}");
 }
 
-/// Refus de la génération : statuts et codes (jamais un 422 d'axum).
+/// Refus de la génération : statuts et codes (jamais le refus de l'extracteur).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ouverture_refus_par_cause(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -401,7 +401,7 @@ async fn ouverture_refus_par_cause(pool: MySqlPool) {
             400,
             "FX_ACCOUNT_IN_CHF",
         ),
-        // `rateSource: "revaluation"` : 400, non le 422 d'axum.
+        // `rateSource: "revaluation"` : 400 du handler.
         (
             json!({ "lines": [
                 { "accountId": ctx.usd, "debit": "88.46", "credit": "0",

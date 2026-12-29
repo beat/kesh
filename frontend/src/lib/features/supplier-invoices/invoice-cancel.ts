@@ -14,8 +14,7 @@
  * les mêmes clés quand il refuse (`crates/kesh-api/src/errors.rs`).
  *
  * Story 63-1 (#1754) : l'annulation est datée de l'écriture d'achat ; sous la
- * borne du verrou, le serveur rend `PERIOD_LOCKED` (borne en étiquette), et
- * `FISCAL_YEAR_INVALID` n'est plus produit (variante gardée, issue #1759).
+ * borne du verrou, le serveur rend `PERIOD_LOCKED` (borne en étiquette).
  */
 import { i18nMsg } from "$lib/shared/utils/i18n.svelte";
 import {
@@ -43,8 +42,6 @@ export type SupplierInvoiceCancelCode =
   | "VAT_PERIOD_FILED"
   // #2016 — l'écriture d'achat touche un compte gelé à sa date.
   | "ACCOUNT_FROZEN"
-  // Inatteignable depuis la Story 63-1 ; gardé (issue #1759).
-  | "FISCAL_YEAR_INVALID"
   | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH"
   // Story 87-3b (AC-5, site 7) — une écriture de transition TVA (art. 106 OTVA) porte sur la
   // facture (87-3a, AC-11) ; code de `supplier_invoice_cancel_blocker`, après le lot de paiement.
@@ -121,12 +118,6 @@ export function supplierInvoiceCancelMessage(
           "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         label,
-      );
-    // Inatteignable depuis la Story 63-1 (datée de l'achat) ; clé et repli gardés.
-    case "FISCAL_YEAR_INVALID":
-      return i18nMsg(
-        "supplier-invoices-cancel-blocked-no-fiscal-year",
-        "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
       );
     case "SUPPLIER_INVOICE_IN_PAYMENT_BATCH":
       return i18nMsg(

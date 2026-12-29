@@ -17,8 +17,8 @@
 //! après coup ne bloque pas l'enregistrement des réglages. Ce n'est **pas** une
 //! garde à l'usage — celle des comptes de réglage est portée par la Story 15-5d.
 
+use axum::Extension;
 use axum::extract::State;
-use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use kesh_core::invoice_format;
@@ -29,6 +29,7 @@ use kesh_db::repositories::{accounts, company_invoice_settings};
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 

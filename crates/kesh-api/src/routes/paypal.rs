@@ -17,15 +17,16 @@
 //! l'enveloppe `crate::retry::retry_app_on_deadlock` (opération
 //! `paypal::accept`), non par `retry_with`.
 
+use axum::Extension;
 use axum::extract::{Query, State};
-use axum::{Extension, Json};
 use kesh_reconciliation::paypal::SPEC;
 
 use super::provider_accept::{
-    self, AcceptBodyExtractor, BatchOutcome, ProviderAcceptResponse, ReviewQuery, ReviewResponse,
+    self, AcceptBody, BatchOutcome, ProviderAcceptResponse, ReviewQuery, ReviewResponse,
 };
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::Json;
 use crate::middleware::auth::CurrentUser;
 
 /// `GET /api/v1/paypal/review` — voir l'en-tête du module.
@@ -43,7 +44,7 @@ pub async fn review(
 pub async fn accept_proposals(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    AcceptBodyExtractor(body): AcceptBodyExtractor,
+    Json(body): Json<AcceptBody>,
 ) -> Result<Json<ProviderAcceptResponse>, AppError> {
     let prepared =
         provider_accept::prepare_accept(&state.pool, &current_user, &SPEC, body, &[]).await?;

@@ -589,7 +589,7 @@ async fn create_form_of_later_line_wins_over_non_postable_account(pool: MySqlPoo
     .await
     .unwrap_err();
     assert!(
-        matches!(err, DbError::IllegalStateTransition(_)),
+        matches!(err, DbError::SupplierInvoiceRefused(_)),
         "got {err:?}"
     );
 }
@@ -615,7 +615,7 @@ async fn create_form_of_later_line_wins_over_archived_account(pool: MySqlPool) {
     .await
     .unwrap_err();
     assert!(
-        matches!(err, DbError::IllegalStateTransition(_)),
+        matches!(err, DbError::SupplierInvoiceRefused(_)),
         "got {err:?}"
     );
 }
@@ -929,7 +929,9 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
     )
     .await
     .unwrap_err();
-    assert!(matches!(err, DbError::IllegalStateTransition(_)));
+    assert!(
+        matches!(err, DbError::SupplierInvoiceRefused(kesh_db::errors::SupplierInvoiceRefusal::ContactNotSupplier { contact_id }) if contact_id == client_id)
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -1116,8 +1118,13 @@ async fn create_with_archived_project_is_rejected(pool: MySqlPool) {
     .await
     .unwrap_err();
     assert!(
-        matches!(err, kesh_db::errors::DbError::IllegalStateTransition(_)),
-        "projet archivé → IllegalStateTransition, got {err:?}"
+        matches!(
+            err,
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::ProjectArchived { .. }
+            )
+        ),
+        "projet archivé → ProjectArchived, got {err:?}"
     );
 }
 
@@ -1523,7 +1530,6 @@ async fn cancel_settlement_composes_and_rolls_back(pool: MySqlPool) {
             ctx.seeded.company_id,
             id,
             Acteur::utilisateur(ctx.seeded.admin_user_id),
-            CancellationDating::Today(crate::jour::aujourd_hui_test()),
         )
         .await
         .expect("annulation dans la transaction");
@@ -1650,14 +1656,9 @@ async fn another_company_cannot_cancel_the_settlement(pool: MySqlPool) {
     .expect_err("autre société");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
     let mut conn = pool.acquire().await.unwrap();
-    let err = supplier_invoices::supplier_settlement_cancel_blocker(
-        &mut conn,
-        other,
-        id,
-        CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect_err("autre société — lecture");
+    let err = supplier_invoices::supplier_settlement_cancel_blocker(&mut conn, other, id)
+        .await
+        .expect_err("autre société — lecture");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
     for (t, n) in tables.iter().zip(avant) {
         assert_eq!(
@@ -1695,7 +1696,11 @@ async fn figer(
 /// `D = aujourd'hui − 60 j`, avec ou sans exercice couvrant le jour, compte de
 /// caisse archivé et exercice du règlement clos selon `motifs`. Même calendrier
 /// que le montage client de la 25-3-a-1 (raccourcissement en SQL, dit tel).
-async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Ctx, i64) {
+async fn monter(
+    pool: &MySqlPool,
+    motifs: &[SettlementCancelBlocker],
+    exercice_du_jour: bool,
+) -> (Ctx, i64) {
     kesh_db::test_fixtures::truncate_all(pool)
         .await
         .expect("truncate");
@@ -1709,7 +1714,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Ctx, i
         .execute(pool)
         .await
         .expect("raccourcir l'exercice");
-    if !motifs.contains(&SettlementCancelBlocker::NoOpenFiscalYearToday) {
+    if exercice_du_jour {
         fiscal_years::create(
             pool,
             Acteur::utilisateur(ctx.seeded.admin_user_id),
@@ -1763,43 +1768,37 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Ctx, i
 }
 
 /// ⛔ **La queue commune, par le chemin fournisseur** : chaque motif atteignable
-/// seul, et la paire compte archivé + exercice du jour absent — la lecture
-/// annonce le motif, l'écriture refuse pour CE MÊME motif.
+/// seul — la lecture annonce le motif, l'écriture refuse pour CE MÊME motif.
 ///
 /// Rang **2 bis** (Story 15-1a2-0, AC2 c) : seul, puis contre chacun de ses
 /// voisins de la queue. ⛔ La tête `SupplierInvoiceNotPaid` × 2 bis **n'existe
 /// pas** : une facture non payée n'a pas de règlement, donc pas de groupe
 /// `document` — nommée ici, non montée.
 ///
-/// Story 63-1 (AC-11) : la queue sous `Today` reste testée (D7, #1759) — lecture
-/// et clic par la forme `_in_tx` sous `Today` ; le geste de la fiche, daté de
-/// l'origine, est joué par [`s631_tail_motives_through_the_supplier_gesture`].
+/// Lecture, puis clic par la forme `_in_tx` ; le geste de la fiche est joué par
+/// [`s631_tail_motives_through_the_supplier_gesture`].
 #[sqlx::test(migrations = "./test-schema")]
 async fn tail_motives_through_the_supplier_path(pool: MySqlPool) {
     queue_fournisseur(&pool, false).await;
 }
 
 /// Story 63-1 (#1753, AC-9, AC-11, D2) — **le geste de la fiche**
-/// (`supplier_invoices::cancel_settlement`, sans date) et la lecture sous
-/// `OriginDate` : mêmes cas ; « aucun exercice ouvert au jour » n'est plus un
-/// motif (lecture `None`, clic accepté), et ne masque plus rien dans les paires.
-/// Tue M2 et M5 au niveau du dépôt.
+/// (`supplier_invoices::cancel_settlement`, sans date) et la lecture : mêmes
+/// cas ; et sans exercice au jour, aucun motif et un clic accepté. Tue M2 et M5
+/// au niveau du dépôt.
 #[sqlx::test(migrations = "./test-schema")]
 async fn s631_tail_motives_through_the_supplier_gesture(pool: MySqlPool) {
     queue_fournisseur(&pool, true).await;
 }
 
-/// Les cas de la queue par le chemin fournisseur : sous `Today` (lecture, puis
-/// clic par `cancel_settlement_in_tx`, transaction annulée) ou, `fiche`, sous
-/// `OriginDate` (lecture, puis clic par le geste public).
+/// Les cas de la queue par le chemin fournisseur : lecture, puis clic par
+/// `cancel_settlement_in_tx` (transaction annulée) ou, `fiche`, par le geste public.
 async fn queue_fournisseur(pool: &MySqlPool, fiche: bool) {
     use SettlementCancelBlocker::*;
     let pool = pool.clone();
-    let cas: [(&[SettlementCancelBlocker], SettlementCancelBlocker); 8] = [
+    let cas: [(&[SettlementCancelBlocker], SettlementCancelBlocker); 5] = [
         (&[FiscalYearClosed], FiscalYearClosed),
         (&[AccountArchived], AccountArchived),
-        (&[NoOpenFiscalYearToday], NoOpenFiscalYearToday),
-        (&[AccountArchived, NoOpenFiscalYearToday], AccountArchived),
         (
             &[DocumentLetteringInClosedPeriods],
             DocumentLetteringInClosedPeriods,
@@ -1812,42 +1811,18 @@ async fn queue_fournisseur(pool: &MySqlPool, fiche: bool) {
             &[DocumentLetteringInClosedPeriods, AccountArchived],
             DocumentLetteringInClosedPeriods,
         ),
-        (
-            &[DocumentLetteringInClosedPeriods, NoOpenFiscalYearToday],
-            DocumentLetteringInClosedPeriods,
-        ),
     ];
     for (motifs, attendu) in cas {
-        let (ctx, id) = monter(&pool, motifs).await;
-        let dating = if fiche {
-            CancellationDating::OriginDate
-        } else {
-            CancellationDating::Today(crate::jour::aujourd_hui_test())
-        };
+        let (ctx, id) = monter(&pool, motifs, true).await;
         let mut conn = pool.acquire().await.unwrap();
         let lu = supplier_invoices::supplier_settlement_cancel_blocker(
             &mut conn,
             ctx.seeded.company_id,
             id,
-            dating,
         )
         .await
         .expect("lecture");
         drop(conn);
-        // Sous `OriginDate`, l'exercice du jour ne compte plus : le cas
-        // `NoOpenFiscalYearToday` seul n'a aucun motif, et le clic passe.
-        if fiche && attendu == NoOpenFiscalYearToday {
-            assert!(lu.is_none(), "lecture, motifs {motifs:?} : {lu:?}");
-            supplier_invoices::cancel_settlement(
-                &pool,
-                ctx.seeded.company_id,
-                id,
-                Acteur::utilisateur(ctx.seeded.admin_user_id),
-            )
-            .await
-            .expect("sans exercice au jour, l'annulation datée de l'origine passe");
-            continue;
-        }
         assert_eq!(
             lu.as_ref().map(|h| h.0),
             Some(attendu),
@@ -1872,7 +1847,6 @@ async fn queue_fournisseur(pool: &MySqlPool, fiche: bool) {
                 ctx.seeded.company_id,
                 id,
                 Acteur::utilisateur(ctx.seeded.admin_user_id),
-                dating,
             )
             .await
             .expect_err("refusée");
@@ -1893,10 +1867,31 @@ async fn queue_fournisseur(pool: &MySqlPool, fiche: bool) {
                 }
             ),
             AccountArchived => matches!(err, DbError::ReversalAccountsArchived(_)),
-            NoOpenFiscalYearToday => matches!(err, DbError::FiscalYearInvalid),
             _ => false,
         };
         assert!(ok, "écriture, motifs {motifs:?} : reçu {err:?}");
+    }
+    // L'exercice du jour ne compte pas : la contre-passation est datée de l'origine.
+    if fiche {
+        let (ctx, id) = monter(&pool, &[], false).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let lu = supplier_invoices::supplier_settlement_cancel_blocker(
+            &mut conn,
+            ctx.seeded.company_id,
+            id,
+        )
+        .await
+        .expect("lecture");
+        drop(conn);
+        assert!(lu.is_none(), "sans exercice au jour : {lu:?}");
+        supplier_invoices::cancel_settlement(
+            &pool,
+            ctx.seeded.company_id,
+            id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("sans exercice au jour, l'annulation datée de l'origine passe");
     }
 }
 
@@ -1905,7 +1900,7 @@ async fn queue_fournisseur(pool: &MySqlPool, fiche: bool) {
 /// validée qu'une fois l'annulation vue en attente d'un verrou sur l'exercice.
 #[sqlx::test(migrations = "./test-schema")]
 async fn a_concurrent_close_waits_for_the_cancellation(pool: MySqlPool) {
-    let (ctx, id) = monter(&pool, &[]).await;
+    let (ctx, id) = monter(&pool, &[], true).await;
     let mut closing = pool.begin().await.unwrap();
     sqlx::query("UPDATE fiscal_years SET status = 'Closed' WHERE id = ?")
         .bind(ctx.seeded.fiscal_year_id)
@@ -2032,11 +2027,13 @@ async fn engager_dans_un_lot(pool: &MySqlPool, ctx: &Ctx, supplier_invoice_id: i
 /// Monte une facture fournisseur dont l'ACHAT est daté dans un exercice
 /// raccourci à `D = aujourd'hui − 60 j` (même calendrier que [`monter`]),
 /// payée ou non, puis applique les motifs demandés : exercice clos, compte de
-/// charge 4000 archivé, aucun exercice couvrant le jour, lot `generated`.
+/// charge 4000 archivé, lot `generated`. `exercice_du_jour` : un second exercice
+/// couvre-t-il le jour ?
 async fn monter_achat(
     pool: &MySqlPool,
     motifs: &[SettlementCancelBlocker],
     payee: bool,
+    exercice_du_jour: bool,
 ) -> (Ctx, i64) {
     kesh_db::test_fixtures::truncate_all(pool)
         .await
@@ -2051,7 +2048,7 @@ async fn monter_achat(
         .execute(pool)
         .await
         .expect("raccourcir l'exercice");
-    if !motifs.contains(&SettlementCancelBlocker::NoOpenFiscalYearToday) {
+    if exercice_du_jour {
         fiscal_years::create(
             pool,
             Acteur::utilisateur(ctx.seeded.admin_user_id),
@@ -2144,7 +2141,7 @@ async fn monter_achat(
 /// refuse pour ce même motif.
 ///
 /// Rang **2 bis** (Story 15-1a2-0, AC2 c), sur une facture **payée** : seul,
-/// puis contre l'exercice clos, le compte archivé et l'exercice du jour.
+/// puis contre l'exercice clos et le compte archivé.
 /// ⛔ Le rang 6 (`SupplierInvoiceInPaymentBatch`) × 2 bis est
 /// **INATTEIGNABLE**, nommé et non monté : il suppose une facture payée dans un
 /// lot `generated`, et `supplier_invoices.rs` l'écrit — « une facture `paid` ne
@@ -2154,17 +2151,15 @@ async fn monter_achat(
 /// sur n'importe quelle facture : « montable » serait toujours vrai.
 ///
 /// Story 63-1 (#1754, AC-8 b et c, AC-9, AC-11, D2) : l'annulation d'une facture
-/// est datée de l'achat, et le bloqueur n'a plus d'autre datation. Les lignes
-/// `NoOpenFiscalYearToday` (aucun exercice ne couvre le jour) deviennent
-/// « lecture `None`, clic accepté » : le rang 5 est inatteignable pour cette
-/// famille (D7, #1759). Les lignes `PeriodLocked` (achat au jour de la borne)
+/// est datée de l'achat : sans exercice qui couvre le jour, lecture `None` et
+/// clic accepté. Les lignes `PeriodLocked` (achat au jour de la borne)
 /// s'ajoutent : annoncé par la lecture, refusé au clic par le socle
 /// (`DbError::PeriodLocked`), après le compte archivé et avant le lot. Tue M3 et
 /// M6 au niveau du dépôt.
 #[sqlx::test(migrations = "./test-schema")]
 async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
     use SettlementCancelBlocker::*;
-    let cas: [(&[SettlementCancelBlocker], bool, SettlementCancelBlocker); 16] = [
+    let cas: [(&[SettlementCancelBlocker], bool, SettlementCancelBlocker); 14] = [
         (&[PeriodLocked], false, PeriodLocked),
         (&[PeriodLocked], true, PeriodLocked),
         (&[AccountArchived, PeriodLocked], false, AccountArchived),
@@ -2189,15 +2184,9 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
             true,
             DocumentLetteringInClosedPeriods,
         ),
-        (
-            &[DocumentLetteringInClosedPeriods, NoOpenFiscalYearToday],
-            true,
-            DocumentLetteringInClosedPeriods,
-        ),
         (&[FiscalYearClosed], false, FiscalYearClosed),
         (&[FiscalYearClosed], true, FiscalYearClosed),
         (&[AccountArchived], false, AccountArchived),
-        (&[NoOpenFiscalYearToday], false, NoOpenFiscalYearToday),
         (
             &[SupplierInvoiceInPaymentBatch],
             false,
@@ -2214,8 +2203,26 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
             AccountArchived,
         ),
     ];
+    // Sans exercice au jour, l'annulation datée de l'achat passe.
+    let (ctx, id) = monter_achat(&pool, &[], false, false).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let lu =
+        supplier_invoices::supplier_invoice_cancel_blocker(&mut conn, ctx.seeded.company_id, id)
+            .await
+            .expect("lecture");
+    drop(conn);
+    assert!(lu.is_none(), "sans exercice au jour : {lu:?}");
+    supplier_invoices::cancel(
+        &pool,
+        ctx.seeded.company_id,
+        id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("sans exercice au jour, l'annulation datée de l'achat passe");
+
     for (motifs, payee, attendu) in cas {
-        let (ctx, id) = monter_achat(&pool, motifs, payee).await;
+        let (ctx, id) = monter_achat(&pool, motifs, payee, true).await;
         let mut conn = pool.acquire().await.unwrap();
         let lu = supplier_invoices::supplier_invoice_cancel_blocker(
             &mut conn,
@@ -2225,19 +2232,6 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
         .await
         .expect("lecture");
         drop(conn);
-        // Story 63-1 : sans exercice au jour, l'annulation datée de l'achat passe.
-        if attendu == NoOpenFiscalYearToday {
-            assert!(lu.is_none(), "lecture, motifs {motifs:?} : {lu:?}");
-            supplier_invoices::cancel(
-                &pool,
-                ctx.seeded.company_id,
-                id,
-                Acteur::utilisateur(ctx.seeded.admin_user_id),
-            )
-            .await
-            .expect("sans exercice au jour, l'annulation datée de l'achat passe");
-            continue;
-        }
         assert_eq!(
             lu.as_ref().map(|h| h.0),
             Some(attendu),
@@ -2283,7 +2277,7 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn a_lifted_freeze_never_hides_the_payment_batch(pool: MySqlPool) {
     let motifs = [SettlementCancelBlocker::SupplierInvoiceInPaymentBatch];
-    let (ctx, id) = monter_achat(&pool, &motifs, false).await;
+    let (ctx, id) = monter_achat(&pool, &motifs, false, true).await;
     let geler = "UPDATE accounts SET frozen_amounts_through = ? WHERE id = ?";
     let charge = ctx.seeded.accounts["4000"];
     sqlx::query(geler)
@@ -2373,7 +2367,7 @@ async fn a_second_cancellation_is_refused_with_its_code(pool: MySqlPool) {
 /// l'instantané, figé avant l'attente, relirait l'exercice « ouvert »).
 #[sqlx::test(migrations = "./test-schema")]
 async fn a_concurrent_close_waits_for_the_invoice_cancellation(pool: MySqlPool) {
-    let (ctx, id) = monter_achat(&pool, &[], true).await;
+    let (ctx, id) = monter_achat(&pool, &[], true, true).await;
     let mut closing = pool.begin().await.unwrap();
     sqlx::query("UPDATE fiscal_years SET status = 'Closed' WHERE id = ?")
         .bind(ctx.seeded.fiscal_year_id)
@@ -3131,7 +3125,7 @@ async fn pay_by_a_bank_account_linked_to_the_payable_account_is_refused(pool: My
 #[sqlx::test(migrations = "./test-schema")]
 async fn supplier_invoice_cancel_letters_a_pair_that_cannot_be_dissolved_by_hand(pool: MySqlPool) {
     use kesh_db::repositories::letterings::{self, Actor, Mode};
-    let (ctx, id) = monter_achat(&pool, &[], false).await;
+    let (ctx, id) = monter_achat(&pool, &[], false, true).await;
     let achat: i64 =
         sqlx::query_scalar("SELECT purchase_journal_entry_id FROM supplier_invoices WHERE id = ?")
             .bind(id)
@@ -3230,14 +3224,10 @@ async fn supplier_cancels_are_refused_under_a_frozen_lettering(pool: MySqlPool) 
     let user = ctx.seeded.admin_user_id;
 
     let mut conn = pool.acquire().await.unwrap();
-    let paiement_lu = supplier_invoices::supplier_settlement_cancel_blocker(
-        &mut conn,
-        company_id,
-        id,
-        CancellationDating::Today(crate::jour::aujourd_hui_test()),
-    )
-    .await
-    .expect("prédicteur du paiement");
+    let paiement_lu =
+        supplier_invoices::supplier_settlement_cancel_blocker(&mut conn, company_id, id)
+            .await
+            .expect("prédicteur du paiement");
     let facture_lue = supplier_invoices::supplier_invoice_cancel_blocker(&mut conn, company_id, id)
         .await
         .expect("prédicteur de la facture");
@@ -3662,9 +3652,9 @@ async fn create_judges_positivity_before_the_centime(pool: MySqlPool) {
         .await
         .expect_err("ligne négative");
         match err {
-            DbError::IllegalStateTransition(m) => {
-                assert!(m.contains("strictement positifs"), "{m}")
-            }
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::LineNotPositive { line },
+            ) => assert_eq!(line, 1),
             other => panic!("attendu le refus de positivité pour {q} × {p}, reçu {other:?}"),
         }
     }
@@ -3748,7 +3738,7 @@ fn purchase_lines_form_orders_its_refusals() {
     // Positivité avant le centime.
     assert!(matches!(
         supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))], false),
-        Err(DbError::IllegalStateTransition(_))
+        Err(DbError::SupplierInvoiceRefused(_))
     ));
 }
 
@@ -4266,7 +4256,7 @@ async fn pay_with_foreign_currency_internal_account_is_rejected(pool: MySqlPool)
 /// `Today`, l'inverse y tombait et le tenait). Tue M3.
 #[sqlx::test(migrations = "./test-schema")]
 async fn s631_ac12_l_annulation_tient_l_exercice_de_l_achat_et_non_celui_du_jour(pool: MySqlPool) {
-    let (ctx, id) = monter(&pool, &[]).await;
+    let (ctx, id) = monter(&pool, &[], true).await;
     let courant: i64 =
         sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? AND name = 'Courant'")
             .bind(ctx.seeded.company_id)

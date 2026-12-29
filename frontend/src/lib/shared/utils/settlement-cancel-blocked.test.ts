@@ -51,11 +51,10 @@ describe("motifs d’annulation d’un règlement", () => {
           "VAT_PERIOD_FILED",
           "ACCOUNT_FROZEN",
           "PERIOD_LOCKED",
-          "FISCAL_YEAR_INVALID",
         ] as const
       ).map((c) => settlementCancelTailMessage(c, null)),
     );
-    expect(textes.size).toBe(8);
+    expect(textes.size).toBe(7);
   });
 
   // Story 85-5 (revue de code P3, M1) — une écriture codée dans une période de TVA déposée.
@@ -154,7 +153,6 @@ describe("motifs d’annulation d’un règlement", () => {
       "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
       "MATCHED_BANK_TRANSACTION",
       "ACCOUNT_ARCHIVED",
-      "FISCAL_YEAR_INVALID",
     ] as const) {
       expect(invoiceSettlementCancelMessage(c, "1000")).toBe(
         settlementCancelTailMessage(c, "1000"),

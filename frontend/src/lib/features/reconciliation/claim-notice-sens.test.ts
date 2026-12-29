@@ -84,7 +84,7 @@ describe('claimNoticeRole', () => {
 /** Choisit le compte `numero` dans `racine`, avec le vrai champ. */
 async function choisir(racine: ParentNode, numero: string) {
 	const champ = racine.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
-	await fireEvent.focus(champ);
+	await fireEvent.click(champ);
 	const option = await waitFor(() => {
 		const o = Array.from(racine.querySelectorAll<HTMLElement>('[role="option"]')).find((e) =>
 			e.textContent?.includes(numero),

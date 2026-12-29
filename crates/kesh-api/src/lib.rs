@@ -62,8 +62,11 @@ use std::sync::atomic::AtomicBool;
 
 use axum::Router;
 use axum::handler::Handler;
+use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
+use kesh_db::errors::DbError;
 use sqlx::MySqlPool;
+use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::config::Config;
@@ -319,6 +322,11 @@ fn service_statique(static_dir: &str) -> mcp::ServiceStatique {
     ServeDir::new(static_dir).fallback(ServeFile::new(format!("{}/index.html", static_dir)))
 }
 
+/// Vrai pour un chemin de l'API : `/api` et tout ce qui est dessous.
+fn est_un_chemin_de_l_api(chemin: &str) -> bool {
+    chemin == "/api" || chemin.starts_with("/api/")
+}
+
 /// [`build_router`] avec un registre d'outils MCP choisi — pour les tests.
 ///
 /// ⚠️ Exige un runtime Tokio : le pool des outils du MCP
@@ -374,6 +382,11 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-rates/{id}",
             put(routes::vat::update_vat_rate).delete(routes::vat::deactivate_vat_rate),
+        )
+        // #1763 : clôture et création du taux dans une seule transaction.
+        .route(
+            "/api/v1/vat-rates/{id}/change",
+            post(routes::vat::change_vat_rate),
         )
         // Story tva1-1a (#394) : mutations des codes TVA (Admin). Le GET
         // /vat-codes reste dans les routes authentifiées (tous rôles).
@@ -2134,8 +2147,24 @@ pub fn build_router_avec_registre(
     // PAS le fallback qui est un Service séparé). Le filtre content-type
     // dans `csp_html` n'émet le header que pour les réponses HTML, donc
     // application globale safe (pas de pollution JSON `/api/v1/*`).
+    //
+    // #2000 — une route de l'API qui n'est pas montée rend `404 NOT_FOUND` en JSON, et
+    // non la page de l'application. Un **service**, comme le fichier statique qu'il
+    // enveloppe : `/mcp` non servi reste indiscernable d'une route absente (ci-dessus).
+    let repli = tower::service_fn(move |requete: axum::extract::Request| {
+        let statique = fallback.clone();
+        async move {
+            if est_un_chemin_de_l_api(requete.uri().path()) {
+                return Ok(errors::AppError::from(DbError::NotFound).into_response());
+            }
+            statique
+                .oneshot(requete)
+                .await
+                .map(IntoResponse::into_response)
+        }
+    });
     main_router
-        .fallback_service(fallback)
+        .fallback_service(repli)
         .layer(axum::middleware::from_fn(crate::middleware::csp::csp_html))
         .with_state(state)
 }

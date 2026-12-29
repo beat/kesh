@@ -13,9 +13,9 @@
 
 use std::str::FromStr;
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::{Extension, Json};
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ use kesh_db::repositories::{
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::{AppError, FxChfConflict};
-use crate::extractors::SansRequete;
+use crate::extractors::{Json, SansRequete};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -81,7 +81,7 @@ pub struct CreateJournalEntryLineRequest {
     /// via `Decimal::from_str` — rejet 400 si format invalide.
     ///
     /// Story 37-3a (AC-6, V2) : facultatif. Une ligne CHF exige `debit` **et**
-    /// `credit` (400 sinon — et non plus 422) ; sur une ligne en devise, un
+    /// `credit` (400 sinon) ; sur une ligne en devise, un
     /// seul fourni vaut l'autre à 0, aucun fourni → le serveur pose le CHF du
     /// côté `foreign.side`.
     #[serde(default)]
@@ -106,13 +106,12 @@ pub struct CreateJournalEntryLineRequest {
 
 /// `vat` d'une ligne du corps (Story tva1-4a, AC-5). Les quatre champs sont
 /// facultatifs à la désérialisation : un champ requis absent (ou `null`) rend
-/// le `400` de forme nommant le champ (`lines[i].vat.codeId`…), et non le `422`
-/// « missing field » d'axum. `role` et `baseAmount` sont des **chaînes** (une
-/// chaîne invalide rend 400, patron [`ForeignLineRequest`] ; un **nombre** JSON
-/// à leur place, ou un `vat` qui n'est pas un objet, rend le `422` de
-/// désérialisation d'axum) ; `codeId` et `group` des entiers `i64` (un `group`
-/// hors 1-999, même 40000, rend le 400 de forme, et non un 422 de dépassement
-/// d'`i16` ; un non-entier rend 422).
+/// le `400` de forme nommant le champ (`lines[i].vat.codeId`…). `role` et
+/// `baseAmount` sont des **chaînes** (une chaîne invalide rend ce même refus,
+/// patron [`ForeignLineRequest`]) ; `codeId` et `group` des entiers `i64` (un
+/// `group` hors 1-999, même 40000, rend le refus de forme). Un nombre JSON à la
+/// place d'une chaîne, un non-entier, ou un `vat` qui n'est pas un objet : le
+/// `400` de l'extracteur du corps ([`crate::extractors::Json`], #2156).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VatLineRequest {
@@ -142,8 +141,8 @@ pub struct VatLineRequest {
 /// l'API seule, sans calcul du client (V1, V2).
 ///
 /// ⚠️ Tous les champs sont des **chaînes** analysées dans le handler : une
-/// énumération ou un nombre JSON échouerait à la désérialisation d'axum, qui
-/// rend 422 et non le 400 attendu.
+/// énumération ou un nombre JSON échouerait à la lecture du corps, dont le
+/// refus est moins précis que celui du handler.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ForeignLineRequest {
@@ -851,7 +850,7 @@ pub async fn reverse_journal_entry(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<(StatusCode, Json<JournalEntryResponse>), AppError> {
     let confirmee =
         super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeSettledTransition")?
@@ -1398,9 +1397,9 @@ pub async fn create_journal_entry(
 ///
 /// ⚠️ **Tous les champs sont facultatifs à la désérialisation** et jugés dans le
 /// handler, pour qu'un champ absent ou mal formé rende le `400 VALIDATION_ERROR`
-/// qui le nomme, et non le `422` en texte d'axum (patron [`VatLineRequest`]).
+/// qui le nomme (patron [`VatLineRequest`]).
 /// `kind`, `date`, `amount` et `invoicedVat` sont des chaînes ; un identifiant
-/// qui n'est pas un entier JSON rend le `422` d'axum, comme `codeId` au `POST`.
+/// qui n'est pas un entier JSON rend le `400` de l'extracteur, comme `codeId` au `POST`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VatAssistantRequest {
@@ -2074,8 +2073,8 @@ pub async fn update_journal_entry(
 /// Corps de `PATCH /api/v1/journal-entries/{id}/line-attributes` (Story 82-2a,
 /// AC-1). `description` : absent = inchangé, chaîne = le libellé, `null` → `400`.
 /// `lines` : facultatif. Tout autre champ est **capturé** (`extra`) pour être
-/// refusé par son nom : `deny_unknown_fields` rendrait le `422` d'Axum sans le
-/// nommer (et ne se combine pas avec `flatten`).
+/// refusé par son nom : `deny_unknown_fields` ne se combine pas avec
+/// `flatten`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineAttributesRequest {
