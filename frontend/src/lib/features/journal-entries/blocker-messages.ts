@@ -48,7 +48,7 @@ export function reversalBlockerLabel(code: ReversalBlocker): string {
 		case 'OWNED_BY_SETTLEMENT':
 			return i18nMsg(
 				'journal-entries-reverse-blocked-settlement',
-				"Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible."
+				"Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture ; s'il est rapproché d'une transaction bancaire, annulez d'abord le rapprochement."
 			);
 		// Story tva4b-6 (AC-10) — la clé et le texte de tva4b-1 (`errors.rs`), recopiés en repli : cette
 		// story n'écrit ni l'une ni l'autre.

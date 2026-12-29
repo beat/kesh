@@ -4680,7 +4680,7 @@ fn reversal_blocker_message(blocker: ReversalBlocker) -> (&'static str, &'static
         ),
         ReversalBlocker::OwnedBySettlement => (
             "journal-entries-reverse-blocked-settlement",
-            "Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible.",
+            "Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture ; s'il est rapproché d'une transaction bancaire, annulez d'abord le rapprochement.",
         ),
         ReversalBlocker::MatchedBankTransaction => (
             "journal-entries-reverse-blocked-bank-match",
